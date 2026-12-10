@@ -94,6 +94,12 @@ else exists before it is needed.
 │   ├── settings.json              # requires the superpowers plugin
 │   ├── rules/                     # always-loaded rules: test-first, spec and plan per milestone
 │   └── skills/                    # project skills: git-commit, diary
+├── AGENTS.md                      # Codex instructions and links to the development rules
+├── .agents/
+│   ├── rules/                     # copies of the milestone and testing rules
+│   └── skills/                    # project skills for Grok and Codex
+├── .cursor/
+│   └── rules/                     # the same rules, loaded every Grok session
 ├── pyproject.toml                 # metadata, extras, dev group, tool configuration (M0)
 ├── uv.lock                        # committed; development and CI only (M0)
 ├── .pre-commit-config.yaml        # M0
@@ -118,6 +124,9 @@ else exists before it is needed.
 | `docs/` | [docs/README.md](README.md) | no |
 | `docs/dev/` — the plans | [docs/README.md](README.md#plans) | no |
 | `.claude/` | [contributing.md § 2](contributing.md#2-before-you-open-a-pull-request), the rules themselves | no |
+| `AGENTS.md` | [contributing.md](contributing.md) and the rules in `.claude/rules/` | no |
+| `.agents/` | the skills and rules themselves, with the same obligations as their `.claude/` counterparts | no |
+| `.cursor/rules/` | the rules themselves; same obligations as `.claude/rules/` | no |
 | `SECURITY.md` | [security.md § 8](security.md#8-reporting-a-vulnerability) | no |
 | `CHANGELOG.md` | [contributing.md § 9](contributing.md#9-releasing) | no |
 
@@ -145,7 +154,9 @@ local build never ships an untracked file ([stack.md § 5](stack.md#5-packaging)
 | A plan or a checklist | `docs/dev/<name>.md` — committed, not normative | the plans table in docs/README.md |
 | A milestone spec | `docs/dev/superpowers/specs/YYYY-MM-DD-mN-<topic>-design.md` — git-ignored | the milestone in docs/dev/v1-todo.md |
 | A milestone plan | `docs/dev/superpowers/plans/YYYY-MM-DD-mN-<k>-<topic>.md` — git-ignored | the milestone in docs/dev/v1-todo.md |
-| A rule for every session | `.claude/rules/<topic>.md` | contributing.md, if people follow it too |
+| A rule for every Claude session | `.claude/rules/<topic>.md` | contributing.md, if people follow it too; the matching `.cursor/rules/<topic>.mdc` |
+| A rule for every Grok session | `.cursor/rules/<topic>.mdc` | the matching `.claude/rules/<topic>.md`, so the obligations stay aligned |
+| A Grok skill | `.agents/skills/<name>/SKILL.md` | the matching `.claude/skills/<name>/SKILL.md`, when Claude has the same skill |
 | Personal notes | `docs/dev/notes.md`, or `docs/dev/diary/DD-MM-YYYY.md` through the `diary` skill — git-ignored | — |
 
 - **`src/aegis/` imports nothing from outside itself.** `tests/`, `benchmarks/` and `tools/`
