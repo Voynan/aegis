@@ -1,7 +1,21 @@
 # Aegis documentation
 
-Design and architecture documents, written before implementation starts.
-Everything here is normative unless a section says otherwise.
+The design documents below are normative unless a section says otherwise. Each
+topic index points to the document that owns the contract. The original
+design, working plans and diagrams are identified separately below.
+
+## Find a document
+
+| What are you here to do? | Start here |
+| --- | --- |
+| Understand the Python API, key custody or the bytes on disk | [API and format](api/README.md) |
+| Review a design, dependency or performance target | [Architecture](architecture/README.md) |
+| Check a security guarantee or report a vulnerability | [Security](security/README.md) |
+| Find the rationale or alternatives behind a decision | [Decision register](decisions/README.md) |
+| Set up a checkout or prepare a change | [Contributor guides](guides/README.md) |
+| Find the tested contract for a milestone | [Milestone briefs](prds/README.md), [acceptance criteria](stories/README.md) and [quality requirements](requirements/README.md) |
+| Run the tests or trace a requirement to an assertion | [Testing](testing/README.md) |
+| Find current milestone work | [Development records](dev/README.md) |
 
 ## Reading order
 
@@ -42,7 +56,9 @@ files and stay out of git, like the personal `dev/notes.md` and `dev/diary/`
 
 ## Status
 
-Pre-implementation. No code exists yet.
+M0 scaffolding is complete. The published version `0.0.0` reserves the package
+name. Follow the [v1 checklist](dev/v1-todo.md) for implementation status and
+the [M0 traceability guide](testing/trace-check.md) for the existing tests.
 
 The design review of 2026-10-18 revised the format before the freeze
 ([ADR-0026](decisions.md#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap)
@@ -72,11 +88,11 @@ decided or moved to the V2 plan. Q27–Q46 were raised by the review of 2026-10-
 | Claims corrected | Q34, Q35 | security.md §§ 1, 3, 5.2 |
 | Moved to V2 | Q4, Q16, Q39, Q41, Q42 | ADR-0034, [dev/v2-django.md](dev/v2-django.md) |
 
-Two decisions are actions for a person, and both are due now:
+Two decisions called for action by a maintainer:
 
 | Action | Due | Why |
 |---|---|---|
-| Publish the `0.0.0` placeholder that reserves `aegis-voynan` (Q18) | M0 | a pending publisher alone does not reserve the name |
+| Publish the `0.0.0` placeholder that reserves `aegis-voynan` (Q18) | completed at M0 | [release evidence](dev/v1-todo.md#1-next-actions) |
 | Request public review of [file-format.md](file-format.md) (Q19) | before M2 | after the M4 freeze, a format finding costs a new format version |
 
 Questions for the Django adapter (V2-Q1 to V2-Q7) live in [dev/v2-django.md](dev/v2-django.md).

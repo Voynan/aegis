@@ -62,11 +62,22 @@ else exists before it is needed.
 │   └── integration/               # the CLI
 ├── benchmarks/                    # pytest-benchmark suite; never a PR gate
 ├── tools/
-│   └── coverage_gates.py          # per-file coverage thresholds (M0)
+│   ├── coverage_gates.py          # per-file coverage thresholds (M0)
+│   └── trace-check/               # upstream documentation checker and schemas
 ├── docs/
 │   ├── README.md                  # reading order and open questions
 │   ├── *.md                       # one document per question
 │   ├── initial-spec.md            # historical record; never updated
+│   ├── api/                       # public API and file-format index
+│   ├── architecture/              # design and dependency index
+│   ├── security/                  # review and disclosure index
+│   ├── decisions/                 # entry point to the consolidated decision log
+│   ├── guides/                    # contributor onboarding
+│   ├── prds/                      # milestone briefs for tested capabilities
+│   ├── stories/                   # identifiable acceptance criteria
+│   ├── requirements/              # cross-cutting quality requirements
+│   ├── testing/                   # test navigation and trace-check guide
+│   ├── _templates/                # milestone brief and story templates
 │   └── dev/                       # plans and working notes; not normative
 │       ├── v1-todo.md             # the working checklist for 1.0
 │       ├── v2-django.md           # the plan for the Django adapter, after 1.0
@@ -124,10 +135,12 @@ local build never ships an untracked file ([stack.md § 5](stack.md#5-packaging)
 | A test | `tests/<layer>/test_<subject>.py` | tests.md, if it is a new kind of test |
 | A frozen vector | nowhere after M4: a new vector is a new format version | file-format.md § 8 |
 | A benchmark | `benchmarks/bench_<subject>.py` | performance.md § 5, with its objective |
-| A script CI or a contributor runs | `tools/`, standard library only, run with `uv run python tools/…` | stack.md § 7 |
+| A project-authored script CI or a contributor runs | `tools/`, standard library only, run with `uv run python tools/…` | stack.md § 7 |
+| An update to the vendored documentation checker | `tools/trace-check/`, with its upstream schemas and isolated script dependencies | its README and the [trace-check guide](testing/trace-check.md) |
 | A workflow | `.github/workflows/`, actions pinned by commit SHA | stack.md § 7 |
 | Settings for a tool | a `[tool.*]` table in `pyproject.toml` | stack.md § 6.3 |
 | A design document | `docs/<topic>.md` | the reading order in docs/README.md |
+| A traceable milestone brief or story | `docs/prds/PRD-NNN-slug.md` or `docs/stories/US-NNN-slug.md` | the folder index and the tests for its criteria |
 | A decision | a new ADR in `docs/decisions.md`, never a new file | the ADR table |
 | A plan or a checklist | `docs/dev/<name>.md` — committed, not normative | the plans table in docs/README.md |
 | A milestone spec | `docs/dev/superpowers/specs/YYYY-MM-DD-mN-<topic>-design.md` — git-ignored | the milestone in docs/dev/v1-todo.md |

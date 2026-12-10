@@ -54,6 +54,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted |
 | [0039](#adr-0039-milestone-specs-and-plans-are-local-working-files) | Milestone specs and plans are local working files | accepted |
 | [0040](#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock) | The floor job installs the published floors, not the lock | accepted |
+| [0041](#adr-0041-keep-public-document-paths-and-trace-tested-contracts) | Keep public document paths and trace tested contracts | accepted |
 
 ---
 
@@ -1205,6 +1206,28 @@ metadata. *Raise the `click` floor to 8.4.2:* it would impose a linter's require
 *`[tool.uv] conflicts` between the CLI extra and `mutmut`:* it forks the lock to work around a
 problem that `uv pip` does not have. *Hard-code the floors in the workflow:* they would drift
 from `pyproject.toml`.
+
+---
+
+## ADR-0041: Keep public document paths and trace tested contracts
+
+**Status:** accepted (2026-12-10)
+
+**Context.** The published package and disclosure policy link to specific sections of
+the format and security documentation. Review comments and milestone plans also cite
+the consolidated decision log. The Voynan documentation scaffold groups material by
+topic and can map a documented acceptance criterion to the pytest test that verifies it.
+
+**Decision.** Keep the public documents and their anchors in place. Add topic indexes
+for the library's readers, and use the scaffold's milestone briefs, acceptance criteria
+and pytest markers to trace implemented behaviour. Start with the existing M0 suite.
+
+**Why.** A reviewer can follow an old citation to the original text and use the
+[testing guide](testing/trace-check.md) to find the evidence for a tested contract.
+
+**Consequences.** The matrix is generated locally from the briefs, criteria and markers.
+The consolidated ADRs remain addressable through this log. Moving each record into a
+separate scaffold file would require maintaining compatibility for existing section links.
 
 ---
 
