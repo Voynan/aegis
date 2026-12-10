@@ -1,0 +1,92 @@
+# Trace a pytest test to a requirement
+
+Use `trace-check` to answer “which test claims to verify this criterion?” Run
+pytest to see whether the assertion passes. Run the per-file coverage gate to
+check the measured lines and branches. Each command answers a different question.
+
+## Run it on a checkout
+
+From the directory containing `pyproject.toml`, with `uv` available:
+
+```sh
+uv run --script tools/trace-check/trace_check.py --docs docs --tests tests --matrix build/traceability.md
+uv run pytest -m req
+```
+
+The first run uses the script's isolated dependencies, PyYAML and jsonschema.
+Open `build/traceability.md` and follow the file and line number in the
+**Verification** column. The matrix is regenerated on each run and `build/` is
+git-ignored. Omit `--matrix build/traceability.md` to run just the check.
+The second command runs tests bearing the registered `req` marker.
+Use `uv run pytest` for the full suite, including any tests without that marker.
+
+## Worked example from M0
+
+1. [PRD-001](../prds/PRD-001-project-scaffolding.md) identifies the package and
+   tooling work. The [installed-package story](../stories/US-001-installed-package.md)
+   links to it through `prd: PRD-001`.
+2. In that story, `US-001.AC1` requires the module version to match the installed
+   distribution. The [package test](../../tests/unit/test_package.py) marks the
+   assertion it already makes:
+
+   ```python
+   @pytest.mark.req("US-001.AC1")
+   def test_version_matches_the_installed_distribution():
+       assert getattr(aegis, "__version__", None) == metadata.version("aegis-voynan")
+   ```
+
+3. In the generated matrix, find the row for `US-001.AC1`. It identifies `US-001`,
+   `PRD-001` and the marker in `tests/unit/test_package.py`. To rerun just that
+   assertion, use its pytest node ID:
+
+   ```sh
+   uv run pytest tests/unit/test_package.py::test_version_matches_the_installed_distribution
+   ```
+
+| Existing suite | Story | What the assertions cover |
+| --- | --- | --- |
+| [Installed package](../../tests/unit/test_package.py) | [US-001](../stories/US-001-installed-package.md) | Version, import cost, attribute lookup and typing |
+| [Hypothesis profiles](../../tests/unit/test_hypothesis_profiles.py) | [US-002](../stories/US-002-hypothesis-profiles.md) | CI/nightly settings, defaults, selection and invalid names |
+| [Coverage tool](../../tests/unit/test_coverage_gates.py) | [US-003](../stories/US-003-coverage-gates.md) | Per-file thresholds, incomplete data and unusable reports |
+
+The M0 baseline has 14 automatic criteria across these three stories. Pytest collects
+24 cases because `test_rule` exercises one criterion with 11 parameter sets.
+Its marker covers the parametrized function once in the matrix. The coverage tests
+use synthetic reports to exercise the gate itself. The cryptographic vectors and
+invariants for later milestones are described in the [testing strategy](../tests.md).
+
+## Add a criterion or extend a test
+
+1. Find the normative section that specifies the behaviour. Add a criterion to the
+   appropriate [story](../stories/README.md), or use the
+   [template](../_templates/story.md) for a new one. Keep the filename and YAML
+   `id` in agreement and link the story to an existing PRD. Write each criterion on
+   its own line in the form `- **US-NNN.AC1** — observable result`.
+2. Run the checker. A new automatic criterion should report `has no test`.
+3. Write or identify the assertion that demonstrates that result. Place a literal
+   marker above its test function, with the call and quoted IDs on **one line**.
+   A test may also verify a cross-cutting requirement. For example,
+   `@pytest.mark.req("US-003.AC1", "NFR-001")` links the coverage gate to its
+   [per-file policy](../requirements/non-functional.md). Use the specific AC ID
+   when claiming coverage of a criterion. For a behaviour change, follow the
+   [test-first workflow](../contributing.md#4-tests-a-pr-must-carry).
+4. Run both commands above. Check the matrix location against the assertion.
+   The checker scans source text. It can see marker-shaped text in comments and
+   cannot confirm that an assertion executes, passes or proves the claim.
+   An unmarked test adds nothing to the matrix. NFRs can appear with an empty
+   test column without failing the check.
+
+## Read a failure
+
+| Diagnostic or symptom | What to check |
+| --- | --- |
+| `has no test` | Confirm the full AC ID, a one-line decorator, and that the file is under the supplied `--tests` path. |
+| `unknown requirement ID` | Check the definition, spelling and `--docs` path. Define NFRs as headings in a Markdown file under `docs/requirements/`. |
+| Duplicate ID, filename or front matter error | Check the filename, the YAML block and the [schemas](../../tools/trace-check/schemas/). Give a new contract an unused ID. |
+| `folder has no README.md` | Add the folder's purpose and navigation. The checker skips `docs/dev/` and `docs/_templates/`. |
+| `0/0 criteria` | Confirm the working directory and input roots. A scan can exit successfully with no recognized stories. |
+| A missing ADR in the matrix | Follow the [decision log](../decisions.md). Its consolidated records are cited with Markdown links. |
+
+A checker error returns exit code 1. A genuinely manual criterion uses
+`- **US-NNN.AC1** [manual] — observable result`. Record its verification evidence
+in the review. The current M0 criteria all have executable tests.

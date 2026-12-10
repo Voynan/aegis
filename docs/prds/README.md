@@ -1,0 +1,11 @@
+# Milestone briefs
+
+A brief gives a group of related acceptance criteria a common scope. Its `PRD` ID
+lets the checker connect the tests to the milestone that called for the work.
+
+| Brief | Project scope |
+| --- | --- |
+| [PRD-001 — M0 package and test infrastructure](PRD-001-project-scaffolding.md) | Packaging, test profiles and coverage gates |
+
+The [roadmap](../roadmap.md) defines each milestone. Record durable changes to the design
+in the [decision log](../decisions.md).

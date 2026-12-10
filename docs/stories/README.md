@@ -1,0 +1,14 @@
+# Acceptance criteria
+
+Each file describes observable behaviour for a library user or contributor. The
+`prd` field identifies the milestone brief. A criterion's stable ID connects its
+wording to the pytest functions that exercise it.
+
+| Contract | Who relies on it |
+| --- | --- |
+| [US-001 — Inspect the installed Python package](US-001-installed-package.md) | Python developers and type checkers |
+| [US-002 — Select a Hypothesis profile](US-002-hypothesis-profiles.md) | Contributors running the suite locally or in CI |
+| [US-003 — Check coverage evidence](US-003-coverage-gates.md) | Maintainers reviewing a change |
+
+Use the [story template](../_templates/story.md) for a new contract and the
+[trace-check guide](../testing/trace-check.md) to link it to a test.

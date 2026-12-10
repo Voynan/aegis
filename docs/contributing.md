@@ -82,7 +82,10 @@ mode.
 - Assert the specific exception class. `pytest.raises(AegisError)` is not a test.
 - Never assert on a message string; errors carry structured attributes for that.
 
-Full strategy: [tests.md](tests.md).
+For a test that verifies a documented criterion, add the criterion's one-line
+`pytest.mark.req` marker, run the checker and inspect the matching matrix row.
+The [trace-check guide](testing/trace-check.md) walks through an existing M0 test.
+The [testing strategy](tests.md) defines the required evidence for each layer.
 
 ## 5. Code style
 
