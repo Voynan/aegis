@@ -1,0 +1,9 @@
+# Development records
+
+The [v1 checklist](v1-todo.md) records milestone status and evidence. The
+[Django adapter plan](v2-django.md) covers V2. These are working documents.
+The [design documents](../README.md) govern the library's behaviour.
+
+Milestone specs and implementation plans under `superpowers/`, personal notes
+and the developer diary stay local under [ADR-0039](../decisions.md#adr-0039-milestone-specs-and-plans-are-local-working-files).
+Use the [roadmap](../roadmap.md) for the definition of done.

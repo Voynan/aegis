@@ -1,0 +1,15 @@
+# Python API and file format
+
+Start with the contract you need to review. Aegis is pre-1.0. The published
+`0.0.0` package reserves the distribution name. The sealing examples describe the
+planned API.
+
+| If you need to… | Read |
+| --- | --- |
+| Choose a key source, bind a file to context or handle an error | [Usage guide](../usage.md) |
+| Understand the Python entry points and custody interfaces | [Architecture and public API](../architecture.md#22-the-public-api) |
+| Read or review the bytes on disk | [Normative v1 format specification](../file-format.md) |
+| Understand what is safe to do with partially read data | [Streaming trust boundary](../security.md#6-the-streaming-trust-boundary) |
+
+The [v1 checklist](../dev/v1-todo.md) records implementation status. The
+[Django adapter](../dev/v2-django.md) has its own post-1.0 plan.
