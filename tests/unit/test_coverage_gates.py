@@ -127,6 +127,7 @@ CASES = [
 
 
 @pytest.mark.parametrize(("on_disk", "report", "exit_code", "failing"), CASES)
+@pytest.mark.req("US-003.AC1", "NFR-001")
 def test_rule(gates, tmp_path, capsys, on_disk, report, exit_code, failing):
     code, failures = run(gates, tmp_path, capsys, on_disk=on_disk, report=report)
     assert code == exit_code
@@ -136,18 +137,21 @@ def test_rule(gates, tmp_path, capsys, on_disk, report, exit_code, failing):
         assert any(failing in line for line in failures), failures
 
 
+@pytest.mark.req("US-003.AC2")
 def test_missing_report_fails(gates, tmp_path, capsys):
     code, failures = run(gates, tmp_path, capsys, on_disk=[], report=None)
     assert code == 1
     assert any("coverage.json" in line for line in failures), failures
 
 
+@pytest.mark.req("US-003.AC3")
 def test_invalid_json_fails(gates, tmp_path, capsys):
     code, failures = run(gates, tmp_path, capsys, on_disk=[], report="{not json")
     assert code == 1
     assert any("coverage.json" in line for line in failures), failures
 
 
+@pytest.mark.req("US-003.AC4")
 def test_report_without_aegis_files_fails(gates, tmp_path, capsys):
     code, failures = run(gates, tmp_path, capsys, on_disk=[], report={"files": {}})
     assert code == 1

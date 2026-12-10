@@ -240,6 +240,10 @@ compatible tools instead of the locked ones, so CI remains the reference.
 | `pip-audit` | 2.10.1 | known vulnerabilities in the locked dependency tree |
 | `zizmor` | 1.31.1 | security lint of `.github/workflows/` (injection, unpinned actions, token scope) |
 
+The vendored documentation checker declares PyYAML and jsonschema in its script
+metadata. Contributors run it in an isolated environment with `uv run --script`.
+See the [trace-check guide](testing/trace-check.md) for the command and matrix.
+
 - **Updates:** Dependabot opens PRs for `uv.lock` and for GitHub Actions.
 - `mypy` runs in CI, not in `pre-commit`, to keep commits fast.
 - **The `pre-commit` hooks are `repo: local`** and run `uv run ruff …`, so the hook uses the
@@ -258,6 +262,9 @@ the floor's syntax and moves with it when ADR-0023 is decided. The line length i
 (88), because the default is the choice nobody argues about.
 
 ```toml
+[tool.ruff]
+extend-exclude = ["tools/trace-check"]  # keep the vendored upstream files reproducible
+
 [tool.ruff.format]
 docstring-code-format = true           # examples in docstrings are formatted too
 exclude = ["*.md"]                     # docs' code blocks are aligned by hand, for reading
@@ -336,7 +343,10 @@ testpaths = ["tests"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
 filterwarnings = ["error"]              # a deprecation in `cryptography` fails the suite, not a user
-markers = ["slow: the 512 MB memory invariants (tests.md)"]
+markers = [
+  "slow: the 512 MB memory invariants (tests.md)",
+  "req(*ids): acceptance criteria or requirements verified by this test",
+]
 ```
 
 #### `coverage`

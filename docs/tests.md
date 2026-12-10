@@ -363,6 +363,9 @@ must not block a correct change. They do gate a release; objectives and gates ar
 
 ## 10. What a pull request must include
 
+The [trace-check guide](testing/trace-check.md) shows how to link a documented
+criterion to the pytest assertion that verifies it and how to generate the matrix.
+
 - A test that fails before the change and passes after it.
 - For a bug in `stream.py`, `envelope.py`, `format.py` or `context.py`: a **property** or a
   **negative vector**, not only an example.

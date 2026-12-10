@@ -57,6 +57,9 @@ required-version = ">=0.12"
 
 # --- Tool configuration: docs/stack.md § 6.3 -------------------------------------------------
 
+[tool.ruff]
+extend-exclude = ["tools/trace-check"]  # verbatim upstream tool, see its README
+
 [tool.ruff.format]
 docstring-code-format = true           # examples in docstrings are formatted too
 exclude = ["*.md"]                     # docs' code blocks are aligned by hand, for reading
@@ -110,7 +113,10 @@ testpaths = ["tests"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
 filterwarnings = ["error"]              # a deprecation in `cryptography` fails the suite, not a user
-markers = ["slow: the 512 MB memory invariants (tests.md)"]
+markers = [
+  "slow: the 512 MB memory invariants (tests.md)",
+  "req(*ids): acceptance criteria or requirements verified by this test",
+]
 
 [tool.coverage.run]
 branch = true
