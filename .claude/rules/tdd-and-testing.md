@@ -30,6 +30,28 @@ exists gets a sensitivity check: break the code on purpose, watch the test fail,
 - `tests/vectors/*.json` is read-only. If a change makes a vector fail, the code is wrong.
 - The per-file coverage gates and the constant-memory invariants keep holding.
 
+## Trace every new test
+
+For every new pytest test, identify the behaviour its assertions verify. Reuse a
+documented acceptance criterion in `docs/stories/` or a requirement in
+`docs/requirements/`. If the behaviour has no documented ID, add one in the same
+change. Put a literal, single-line `@pytest.mark.req("US-001.AC1")` decorator on the
+test function, using the actual ID. Parameter sets that exercise the same criterion
+can share the function's marker.
+
+Before reporting completion, run these commands from the repository root:
+
+```sh
+uv run --script tools/trace-check/trace_check.py --docs docs --tests tests --matrix build/traceability.md
+uv run pytest
+```
+
+If a new test lives outside `tests/`, include its directory in `--tests` and run it
+with pytest as well. The checker skips unmarked tests. Compare the new tests in the
+diff with the generated matrix and confirm that each test's marker location appears
+under the ID its assertions verify. Report the checker and pytest results. See the
+[trace-check guide](../../docs/testing/trace-check.md) for a worked example.
+
 ## Evidence
 
 - Keep the output of the failing run and of the passing run: a pull request quotes both
