@@ -57,13 +57,14 @@ invariants for later milestones are described in the [testing strategy](../tests
 
 ## M1 pure core
 
-[PRD-002](../prds/PRD-002-pure-core.md) covers 13 criteria so far. Each story includes
+[PRD-002](../prds/PRD-002-pure-core.md) adds 20 criteria. Each story includes
 the corresponding import check from [test_purity.py](../../tests/invariants/test_purity.py).
 
 | Contract | Where to look |
 | --- | --- |
 | [US-004 — Structured errors](../stories/US-004-structured-errors.md) | [Error families, metadata, rendering and worker round-trips](../../tests/unit/test_errors.py) |
 | [US-005 — Exact headers](../stories/US-005-exact-headers.md) | [Literal layouts and rejection order](../../tests/unit/test_format.py), [header properties](../../tests/property/test_format.py) |
+| [US-006 — Canonical context](../stories/US-006-canonical-context.md) | [Encoding and rejection tables](../../tests/unit/test_context.py), [typed round-trip and digest](../../tests/property/test_context.py) |
 
 ## Add a criterion or extend a test
 

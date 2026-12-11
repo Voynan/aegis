@@ -34,7 +34,7 @@ git-ignored.
 | Milestone | State | Blocked by |
 |---|---|---|
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
-| M1 — `errors`, `format`, `context` | in progress | — |
+| M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
 | M2 — `envelope`, `stream` | not started | M1; the Q19 review request should be out |
 | M3 — `keys`, `vault`, `readers`, `info` | not started | M2 |
 | M4 — Freeze 🔒 | not started | M3; format review feedback triaged |
@@ -149,11 +149,17 @@ Every milestone opens with the same first task, and its code is written test-fir
   custody byte, `custody_len`, `payload_len`, padding, zero `key_id`; constants for offsets,
   `MAX_CUSTODY_LEN = 4096` and every label (`aegis-hdr-v1\x00`, `aegis-ctx-v1\x00`,
   `aegis-custody-v1\x00`, `aegis-kek-id\x00`, and the four HKDF infos).
-- [ ] `context.py`: exact types (ADR-0033), `bool` before `int`, every rejection; labelled hash.
-- [ ] Tests: offsets against literals; Hypothesis header round-trip in all three custody modes;
+- [x] `context.py`: exact types (ADR-0033), `bool` before `int`, every rejection; labelled hash.
+- [x] Tests: offsets against literals; Hypothesis header round-trip in all three custody modes;
   `from_bytes` raises nothing outside `FormatError` up to 73 + 4 096 bytes; the context table
   including `IntEnum`, `StrEnum`, `bytearray`.
-- [ ] DoD: 100 % branch coverage on `format.py`; every rejection has a table-driven test.
+- [x] DoD: 100 % branch coverage on `format.py`; every rejection has a table-driven test.
+
+**Local evidence (2026-12-11).** All 331 cases passed on macOS with CPython
+3.11–3.14. The branch report on 3.14 showed zero missing lines and branches
+in `format.py`. The [traceability matrix](../testing/trace-check.md#m1-pure-core)
+covered 34/34 criteria, including 20 for M1. The public format review request
+(Q19) remains open.
 
 ### M2 — `envelope.py` and `stream.py`
 

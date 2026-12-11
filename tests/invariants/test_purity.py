@@ -45,6 +45,11 @@ def test_format_is_pure():
     assert_pure("format", {"errors"})
 
 
+@pytest.mark.req("US-006.AC7")
+def test_context_is_pure():
+    assert_pure("context", {"errors", "format"})
+
+
 @pytest.mark.req("US-004.AC5")
 @pytest.mark.parametrize(
     "source", ["from .errors import *", "from aegis.errors import *"]

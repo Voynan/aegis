@@ -1,9 +1,9 @@
 # Contributor onboarding
 
 1. Read the [project scope](../product.md) and locate the relevant milestone in
-   the [v1 checklist](../dev/v1-todo.md). The repository contains the M0 Python
-   package and development tooling. The [usage guide](../usage.md) describes the
-   API the project is building.
+   the [v1 checklist](../dev/v1-todo.md). The repository contains the M0 tooling
+   and the [M1 pure core](../prds/PRD-002-pure-core.md). The [usage guide](../usage.md)
+   describes the public API the project is building.
 2. From the repository root, set up the environment and run the suite.
 
    ```sh

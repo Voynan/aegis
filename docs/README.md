@@ -56,9 +56,10 @@ files and stay out of git, like the personal `dev/notes.md` and `dev/diary/`
 
 ## Status
 
-M0 scaffolding is complete. The published version `0.0.0` reserves the package
-name. Follow the [v1 checklist](dev/v1-todo.md) for implementation status and
-the [M0 traceability guide](testing/trace-check.md) for the existing tests.
+The checkout includes the M0 tooling and [M1 pure core](prds/PRD-002-pure-core.md).
+The published version `0.0.0` reserves the package name. The public sealing and
+unsealing API is still planned for M3. See the [v1 checklist](dev/v1-todo.md)
+for status and the [traceability guide](testing/trace-check.md) for test evidence.
 
 The design review of 2026-10-18 revised the format before the freeze
 ([ADR-0026](decisions.md#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap)
