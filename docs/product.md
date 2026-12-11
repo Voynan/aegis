@@ -119,7 +119,7 @@ reason, recorded in [decisions.md](decisions.md).
 - **Distribution:** PyPI as `aegis-voynan` (imported as `aegis`,
   [ADR-0018](decisions.md#adr-0018-distribute-as-aegis-voynan-import-as-aegis)). Pure Python;
   no native wheels of our own.
-- **Status:** pre-1.0, pre-implementation. See [roadmap.md](roadmap.md).
+- **Status:** pre-1.0. See the [implementation checklist](dev/v1-todo.md) and [roadmap](roadmap.md).
 - **Security reports:** see [security.md § 8](security.md#8-reporting-a-vulnerability).
 
 ## 8. The honest sentence

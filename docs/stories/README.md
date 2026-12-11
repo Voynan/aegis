@@ -11,6 +11,7 @@ wording to the pytest functions that exercise it.
 | [US-003 — Check coverage evidence](US-003-coverage-gates.md) | Maintainers reviewing a change |
 | [US-004 — Structured exceptions](US-004-structured-errors.md) | Library callers and key source authors |
 | [US-005 — Exact headers](US-005-exact-headers.md) | Readers and writers of the v1 format |
+| [US-006 — Canonical context](US-006-canonical-context.md) | Callers reproducing context for an existing file |
 
 Use the [story template](../_templates/story.md) for a new contract and the
 [trace-check guide](../testing/trace-check.md) to link it to a test.
