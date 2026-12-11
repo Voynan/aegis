@@ -34,7 +34,7 @@ git-ignored.
 | Milestone | State | Blocked by |
 |---|---|---|
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
-| M1 — `errors`, `format`, `context` | not started | — |
+| M1 — `errors`, `format`, `context` | in progress | — |
 | M2 — `envelope`, `stream` | not started | M1; the Q19 review request should be out |
 | M3 — `keys`, `vault`, `readers`, `info` | not started | M2 |
 | M4 — Freeze 🔒 | not started | M3; format review feedback triaged |
@@ -138,9 +138,9 @@ Every milestone opens with the same first task, and its code is written test-fir
 
 ### M1 — The pure core: `errors`, `format`, `context`
 
-- [ ] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
+- [x] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
   approved before any other task.
-- [ ] `errors.py`: the hierarchy of [architecture.md § 9](../architecture.md#9-error-model),
+- [x] `errors.py`: the hierarchy of [architecture.md § 9](../architecture.md#9-error-model),
   `KeyMismatch` and `TruncatedFile` under `UnsealFailed`; structured attributes
   (`UnknownKek.file_key_id`, `.file_custody`, `.available_key_ids`, `KeyMismatch.reason`, …).
 - [ ] `format.py`: the 73-byte core and the custody record ↔ dataclasses; validation in the order

@@ -9,6 +9,7 @@ wording to the pytest functions that exercise it.
 | [US-001 — Inspect the installed Python package](US-001-installed-package.md) | Python developers and type checkers |
 | [US-002 — Select a Hypothesis profile](US-002-hypothesis-profiles.md) | Contributors running the suite locally or in CI |
 | [US-003 — Check coverage evidence](US-003-coverage-gates.md) | Maintainers reviewing a change |
+| [US-004 — Structured exceptions](US-004-structured-errors.md) | Library callers and key source authors |
 
 Use the [story template](../_templates/story.md) for a new contract and the
 [trace-check guide](../testing/trace-check.md) to link it to a test.
