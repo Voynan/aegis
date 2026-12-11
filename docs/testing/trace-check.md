@@ -50,10 +50,19 @@ Use `uv run pytest` for the full suite, including any tests without that marker.
 | [Coverage tool](../../tests/unit/test_coverage_gates.py) | [US-003](../stories/US-003-coverage-gates.md) | Per-file thresholds, incomplete data and unusable reports |
 
 The M0 baseline has 14 automatic criteria across these three stories. Pytest collects
-24 cases because `test_rule` exercises one criterion with 11 parameter sets.
+24 cases for M0 because `test_rule` exercises one criterion with 11 parameter sets.
 Its marker covers the parametrized function once in the matrix. The coverage tests
 use synthetic reports to exercise the gate itself. The cryptographic vectors and
 invariants for later milestones are described in the [testing strategy](../tests.md).
+
+## M1 pure core
+
+[PRD-002](../prds/PRD-002-pure-core.md) covers 6 criteria so far. Each story includes
+the corresponding import check from [test_purity.py](../../tests/invariants/test_purity.py).
+
+| Contract | Where to look |
+| --- | --- |
+| [US-004 — Structured errors](../stories/US-004-structured-errors.md) | [Error families, metadata, rendering and worker round-trips](../../tests/unit/test_errors.py) |
 
 ## Add a criterion or extend a test
 
