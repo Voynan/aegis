@@ -143,7 +143,8 @@ Every milestone opens with the same first task, and its code is written test-fir
 - [x] `errors.py`: the hierarchy of [architecture.md § 9](../architecture.md#9-error-model),
   `KeyMismatch` and `TruncatedFile` under `UnsealFailed`; structured attributes
   (`UnknownKek.file_key_id`, `.file_custody`, `.available_key_ids`, `KeyMismatch.reason`, …).
-- [ ] `format.py`: the 73-byte core and the custody record ↔ dataclasses; validation in the order
+- [x] `format.py`: the 73-byte core and the custody record ↔ dataclasses, exact header buffers
+  ([ADR-0042](../decisions.md#adr-0042-parse-exactly-one-header)), validation in the order
   of [file-format.md § 6.2](../file-format.md#62-unsealing) — magic prefix, version, suite, then
   custody byte, `custody_len`, `payload_len`, padding, zero `key_id`; constants for offsets,
   `MAX_CUSTODY_LEN = 4096` and every label (`aegis-hdr-v1\x00`, `aegis-ctx-v1\x00`,

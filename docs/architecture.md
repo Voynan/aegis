@@ -160,7 +160,7 @@ Vault.seal(src, dst, context)
 Vault.unseal(src, dst, context, key=None)
   │
   ├─ context.canonicalize(context); custody arguments ──▶ UsageError before any read
-  ├─ format.read_header(src) ─────────────────────▶ core + custody record    [pure parsing]
+  ├─ read in stages, pass bytes to format.py ─────▶ core + custody record
   │     └─ raises NotAnAegisFile / UnsupportedVersion / MalformedHeader
   ├─ custody mode against the vault ──────────────▶ UsageError / UnknownKek
   ├─ recover the DEK ─────────────────────────────▶ caller key · envelope.unwrap_local · source.unwrap
@@ -169,6 +169,12 @@ Vault.unseal(src, dst, context, key=None)
   └─ stream.decrypt(body_key, nonce_prefix, aad, src, dst)
         └─ raises UnsealFailed / TruncatedFile (file-format.md § 6.2)
 ```
+
+The caller owns the stream. It checks the magic, version and suite as their bytes arrive
+using the pure validators in `format.py`, then validates the 73-byte core before reading
+exactly `custody_len` more bytes. `Header.from_bytes` takes only that header. A buffer
+containing even one byte of the body raises `MalformedHeader`
+([ADR-0042](decisions.md#adr-0042-parse-exactly-one-header)).
 
 `vault.py` contains no cryptographic decision. It reads as a sequence of named steps — if a
 reviewer cannot follow it aloud, it is wrong.

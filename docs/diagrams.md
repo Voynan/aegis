@@ -253,7 +253,8 @@ flowchart TD
 
     subgraph fromheader["From the header, before any chunk"]
         magic{"magic<br/>matches?"}
-        vers{"version and<br/>suite known?"}
+        vers{"version known?"}
+        suite{"suite known?"}
         wellformed{"header<br/>well formed?"}
         mode{"custody mode<br/>fits the vault?"}
         kid{"key_id<br/>configured?"}
@@ -279,10 +280,15 @@ flowchart TD
     start --> args
     args -- no --> UE
     args -- yes --> magic
-    magic -- no --> NAF
+    magic -- "empty or mismatch" --> NAF
+    magic -- "matching prefix cut short" --> MH
     magic -- yes --> vers
-    vers -- no --> UV
-    vers -- yes --> wellformed
+    vers -- "unknown" --> UV
+    vers -- "missing" --> MH
+    vers -- yes --> suite
+    suite -- "unknown" --> UV
+    suite -- "missing" --> MH
+    suite -- yes --> wellformed
     wellformed -- no --> MH
     wellformed -- yes --> mode
     mode -- "caller-held vs server custody" --> UE
@@ -303,6 +309,9 @@ flowchart TD
     class UE,NAF,UV,MH,UK,KM,TF,UF err
 ```
 
+- **Header boundary.** The reader validates the core before reading the record. It passes
+  exactly `73 + custody_len` bytes to `Header.from_bytes` and keeps the body separate
+  ([ADR-0042](decisions.md#adr-0042-parse-exactly-one-header)).
 - **What `UnsealFailed` still means.** By the time the body is read, the key has passed the
   commitment check. So `UnsealFailed` means a wrong context or damaged data — never a wrong key.
 - **The order of checks.** It is what makes errors actionable: `UnknownKek` means "you are missing

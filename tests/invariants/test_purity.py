@@ -40,6 +40,11 @@ def test_errors_is_leaf():
     assert_pure("errors", set())
 
 
+@pytest.mark.req("US-005.AC7")
+def test_format_is_pure():
+    assert_pure("format", {"errors"})
+
+
 @pytest.mark.req("US-004.AC5")
 @pytest.mark.parametrize(
     "source", ["from .errors import *", "from aegis.errors import *"]
