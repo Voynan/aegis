@@ -55,6 +55,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0039](#adr-0039-milestone-specs-and-plans-are-local-working-files) | Milestone specs and plans are local working files | accepted |
 | [0040](#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock) | The floor job installs the published floors, not the lock | accepted |
 | [0041](#adr-0041-keep-public-document-paths-and-trace-tested-contracts) | Keep public document paths and trace tested contracts | accepted |
+| [0042](#adr-0042-parse-exactly-one-header) | Parse exactly one header | accepted |
 
 ---
 
@@ -1228,6 +1229,32 @@ and pytest markers to trace implemented behaviour. Start with the existing M0 su
 **Consequences.** The matrix is generated locally from the briefs, criteria and markers.
 The consolidated ADRs remain addressable through this log. Moving each record into a
 separate scaffold file would require maintaining compatibility for existing section links.
+
+---
+
+## ADR-0042: Parse exactly one header
+
+**Status:** accepted (2026-12-11)
+
+**Context.** [ADR-0028](#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block)
+defines the boundary between header and body. The internal parser also needs a rule for a
+buffer that crosses that boundary. Both inspection and rotation must leave the body unread
+([P7 and P9](performance.md#3-objectives)).
+
+**Decision.** `Header.from_bytes(data)` accepts exactly the 73-byte core and the
+`custody_len` bytes it declares. After the early checks of
+[file-format.md § 6.2](file-format.md#62-unsealing), a short or oversized header buffer
+raises `MalformedHeader`. The caller handles I/O and can validate the core separately
+before requesting the record.
+
+**Why.** A parser that accepts a header prefix and reports a consumed length also works
+on a complete file in memory. It can hide an accidental overread if the caller discards
+the remainder. Requiring an exact buffer makes that mistake visible on a forward-only source.
+
+**Consequences.** A reader keeps body bytes for chunk processing. The parser never sees
+them on a correct call. A valid header alone says nothing about the presence or validity
+of the body. The v1 bytes, public API and error precedence stay unchanged. See
+[the read flow](architecture.md#52-unseal) and [the parser tests](tests.md#7-unit-tests-worth-naming).
 
 ---
 

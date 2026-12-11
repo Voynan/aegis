@@ -8,5 +8,5 @@
 | Which coverage thresholds does the project enforce? | [Per-file coverage](../tests.md#8-coverage) |
 | Which performance targets block a release? | [Performance objectives](../performance.md) |
 
-Traceability covers [package, tooling and structured error contracts](../stories/README.md).
+Traceability covers [package, tooling, structured error and header contracts](../stories/README.md).
 The [v1 checklist](../dev/v1-todo.md) tracks the implementation of later test layers.

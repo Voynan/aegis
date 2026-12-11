@@ -305,7 +305,9 @@ def test_repr_and_errors_never_contain_key_material():
 - `format.py`: every rejection path of [file-format.md § 2](file-format.md#2-header) — magic,
   version, suite, custody byte, `custody_len` per mode, `payload_len`, padding, zero `key_id`,
   every short read — and the order in which they fire (Q20). Every offset asserted against a
-  literal, so a field cannot move silently.
+  literal, so a field cannot move silently. In every custody mode, an exact header succeeds
+  and the same header with one byte appended raises `MalformedHeader` in `Header.from_bytes`
+  ([ADR-0042](decisions.md#adr-0042-parse-exactly-one-header)).
 - `context.py`: a table of (dict → expected hex) cases; every rejected type, including `IntEnum`,
   `StrEnum`, a `str` subclass, `bytearray` and `memoryview`; `int` bounds at ±2⁶³; a lone surrogate
   in a key; `True` vs `1`; a 4 GiB length rejection (constructed, not allocated).
