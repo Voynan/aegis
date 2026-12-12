@@ -140,12 +140,82 @@ the `main` ruleset.
 
 ## 8. Commits and PRs
 
-- [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `docs:`,
-  `test:`, `refactor:`, `chore:`. A `!` or a `BREAKING CHANGE:` footer for anything that
-  breaks the public API.
-- Imperative subject, ≤ 72 characters. The body explains **why**.
-- Reference the issue or ADR the change comes from.
-- Rebase on `main`; keep history linear.
+### Prepare an atomic commit
+
+Write [Conventional Commits](https://www.conventionalcommits.org) in English.
+Choose a type such as `feat`, `fix`, `docs`, `test`, `refactor`, `chore` or `build`.
+Use an imperative subject of at most 72 characters, including the type and optional
+scope. Explain why the change is needed in the body and reference its issue or ADR.
+Mark a public API break with `!` or a `BREAKING CHANGE:` footer.
+Rebase on `main` and keep history linear.
+
+```text
+feat(format): validate and serialize exact v1 headers
+
+Keep the caller in control of stream reads. Reject trailing bytes so
+an accidental read into the body is visible immediately (ADR-0042).
+```
+
+Stage the paths or hunks for one responsibility. Check `git diff --cached` for
+unrelated changes and missing tests or docs. The [local hooks](../.pre-commit-config.yaml)
+check and format Python files and check the lock when its inputs change. If a hook
+reformats a file, review the diff and stage the intended changes again.
+Keep [local working files](decisions.md#adr-0039-milestone-specs-and-plans-are-local-working-files)
+out of the commit.
+
+### What reviewers check
+
+- Keep each PR independently testable. Include the applicable [documentation updates](#6-documentation-is-part-of-the-change)
+  and the reason for the change. Give each of `format.py`, `envelope.py` and `stream.py`
+  its own [plan and PR](../.claude/rules/milestone-specs-and-plans.md).
+- For code changes, paste the actual failing and passing test output in the PR.
+  Check the [property or negative vector requirements](#4-tests-a-pr-must-carry).
+  Run [trace-check](testing/trace-check.md) and verify each new test's file and
+  marker line under the correct ID in the generated matrix.
+- For the paths in [§ 7](#7-reviewing), answer all six questions in the PR
+  description. Name the independent reader for the M2 and M4 reviews.
+- For a Python dependency update, include the updated `uv.lock`. We recommend
+  running the [Nightly audit](../.github/workflows/nightly.yml) on the full lock
+  before merging. The [release workflow](../.github/workflows/release.yml)
+  requires this audit to pass before building the package.
+
+### What GitHub enforces on main
+
+The [active ruleset](https://github.com/Voynan/aegis/rules/26079166) applies to the
+default branch. These settings were checked on 2026-12-11. To verify the effective
+rules again, run `gh api repos/Voynan/aegis/rules/branches/main`.
+
+| Condition | GitHub setting |
+| --- | --- |
+| Integration | A PR targeting `main` is required. No bypass actors are configured. |
+| Checks | GitHub Actions must report success for `ci-ok`. The ruleset allows a branch behind the base. |
+| Review | Zero approvals while there is one maintainer ([ADR-0038](decisions.md#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge)). Neither a code owner approval nor resolution of every thread is required by GitHub. |
+| History | Linear history only. Rebase and squash are allowed. Merge commits, force pushes and deletion of `main` are blocked. |
+| Commit metadata | The ruleset does not check the subject or require signed commits. [Release tags](#9-releasing) require signatures. |
+
+The [CI workflow](../.github/workflows/ci.yml) runs on PRs and pushes to `main`.
+`ci-ok` combines Ruff, mypy, zizmor, the [test matrix](tests.md#9-ci), dependency
+floor tests, per-file coverage and the frozen-vector guard. Reviewers check the
+written evidence and traceability separately. The nightly audit runs independently.
+
+### Recommended sequence for dependent PRs
+
+1. Rebase on the current `main` before publishing. Start with the prerequisite
+   change. Keep unrelated repairs in a separate PR.
+2. Check the PR's base, changed files and latest commit. Wait for CI to finish
+   and confirm that `ci-ok` passed on that commit. If the head changes, review
+   the new diff and wait for fresh results.
+3. Prefer **Rebase and merge** to preserve atomic commits. **Squash and merge**
+   also fits when the PR should become one commit. Check the resulting commit
+   on `main` and its push workflow.
+4. Start the next branch from the updated `main`. If the work already exists
+   locally, cherry-pick only the next commit. Test that branch on its own.
+   Record milestone completion with the last change that meets the definition of done.
+
+M1 followed this order. The [lock repair](https://github.com/Voynan/aegis/pull/17)
+landed first, followed by [errors](https://github.com/Voynan/aegis/pull/18),
+[headers and their written review](https://github.com/Voynan/aegis/pull/19)
+and [context and milestone evidence](https://github.com/Voynan/aegis/pull/20).
 
 ## 9. Releasing
 
