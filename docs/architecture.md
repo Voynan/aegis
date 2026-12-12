@@ -131,7 +131,7 @@ boundary has been violated.
 
 **Sealing never seeks; unsealing seeks only when it can.** `seal`, `unseal`, `sealed` and
 `rewrap` treat their streams as forward-only, so a pipe, a socket, an HTTP body or a `BytesIO`
-all work identically. Sealing reads one segment ahead in order to know which segment is the
+all work identically. After a full segment, sealing probes one byte to decide whether the segment is the
 last ([file-format.md § 6.1](file-format.md#61-sealing)); it never rewinds to patch what it
 already wrote. `unsealed` seeks when its source is seekable, to authenticate the final chunk
 and to serve random access ([file-format.md § 6.3](file-format.md#63-random-access)). `rotate`

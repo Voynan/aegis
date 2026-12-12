@@ -58,6 +58,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0042](#adr-0042-parse-exactly-one-header) | Parse exactly one header | accepted |
 | [0043](#adr-0043-bind-the-local-wrapping-key-to-the-header-core) | Bind the local wrapping key to the header core | accepted |
 | [0044](#adr-0044-defer-further-public-format-review-requests) | Defer further public format review requests | accepted |
+| [0045](#adr-0045-reject-invalid-write-counts) | Reject invalid write counts | accepted |
 
 ---
 
@@ -1311,6 +1312,24 @@ format. No external reply or renewed solicitation is a prerequisite for implemen
 **Consequences.** Keep the remaining format findings in the M4 triage. The review
 predates the crypto modules. Record their implementation review separately under
 ADR-0038 and retain the published release review requirements.
+
+---
+
+## ADR-0045: Reject invalid write counts
+
+**Status:** accepted (2026-12-12) in the M2 stream plan. Clarifies ADR-0031.
+
+**Context.** ADR-0031 requires writers to drain partial writes and treats
+`None` as a stream error. A sink can also report zero progress or a count
+larger than the buffer it received.
+
+**Decision.** For each nonempty write, advance by the integer count returned
+only when it is in the range `1..remaining`. Raise `UsageError` otherwise.
+
+**Why and consequences.** Retrying zero can loop forever. Accepting an excessive
+count can silently drop bytes. Positive partial writes still drain the entire
+buffer. The rule concerns the caller's I/O contract and changes no v1 byte.
+[Stream criteria](stories/US-008-authenticated-stream.md)
 
 ---
 
