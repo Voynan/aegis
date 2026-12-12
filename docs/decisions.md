@@ -40,7 +40,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0024](#adr-0024-uv-for-development-and-ci) | `uv` for development and CI | accepted — floor job amended by 0040 |
 | [0025](#adr-0025-the-package-lives-in-src) | The package lives in `src/` | accepted |
 | [0026](#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap) | The library draws every data key; key sources only wrap and unwrap | accepted |
-| [0027](#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key) | A per-file salt drives the key schedule, and the header commits to the key | accepted |
+| [0027](#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key) | A per-file salt drives the key schedule, and the header commits to the key | accepted — local wrap amended by 0043 |
 | [0028](#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block) | A typed, bounded custody record replaces the fixed 80-byte block | accepted |
 | [0029](#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor) | Local key sources: `EnvKey`, `FileKey` and `BytesKey`, with an entropy floor | accepted |
 | [0030](#adr-0030-how-a-reader-classifies-truncation-and-when-a-final-chunk-may-be-empty) | How a reader classifies truncation, and when a final chunk may be empty | accepted |
@@ -56,6 +56,8 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0040](#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock) | The floor job installs the published floors, not the lock | accepted |
 | [0041](#adr-0041-keep-public-document-paths-and-trace-tested-contracts) | Keep public document paths and trace tested contracts | accepted |
 | [0042](#adr-0042-parse-exactly-one-header) | Parse exactly one header | accepted |
+| [0043](#adr-0043-bind-the-local-wrapping-key-to-the-header-core) | Bind the local wrapping key to the header core | accepted |
+| [0044](#adr-0044-defer-further-public-format-review-requests) | Defer further public format review requests | accepted |
 
 ---
 
@@ -636,6 +638,9 @@ A KMS adapter is two methods and two attributes. Q12 is resolved by removing the
 about.
 
 ## ADR-0027: A per-file salt drives the key schedule, and the header commits to the key
+
+**Amendment (2026-12-12).** [ADR-0043](#adr-0043-bind-the-local-wrapping-key-to-the-header-core)
+supersedes the local wrap derivation below. The three DEK-derived outputs retain their original definitions.
 
 **Status:** accepted (2026-10-18) — resolves [Q32](architecture.md#16-open-questions) and the
 format half of [Q27](architecture.md#16-open-questions); amends
@@ -1255,6 +1260,57 @@ the remainder. Requiring an exact buffer makes that mistake visible on a forward
 them on a correct call. A valid header alone says nothing about the presence or validity
 of the body. The v1 bytes, public API and error precedence stay unchanged. See
 [the read flow](architecture.md#52-unseal) and [the parser tests](tests.md#7-unit-tests-worth-naming).
+
+---
+
+## ADR-0043: Bind the local wrapping key to the header core
+
+**Status:** accepted (2026-12-12). Amends the local wrap in
+[ADR-0027](#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key).
+
+**Context.** Format review finding A1 identified a difference between sealing and rotation.
+Sealing draws a fresh salt. Rotation and rewrap read the salt from an existing header.
+Two input files can therefore carry the same salt and different committed DEKs. With the
+original derivation, wrapping both under the same destination KEK would use the same GCM
+key and nonce for different plaintexts.
+
+**Decision.** For local custody, derive the 32-byte wrapping key with HKDF-SHA256 from
+the KEK and the file salt. Set `info` to `b"aegis-dek-wrap-v1" ‖ custody_aad`, where
+`custody_aad = SHA256(b"aegis-custody-v1\x00" ‖ header_core)`. Append the raw 32-byte
+digest directly to the ASCII label. Local wrap and unwrap use the same derivation.
+The GCM nonce is twelve zero bytes and its associated data is `custody_aad ‖ kek_id`.
+[Format § 3.3](file-format.md#33-local-kek-custody-custody--0x01)
+
+**Why.** The core includes the DEK commitment. Even with a repeated salt, different
+committed DEKs give different derivation inputs, subject to collision resistance.
+Rewrapping a verified DEK under the same KEK and core reproduces identical GCM inputs.
+Reusing the digest already computed for custody adds no stored field. A nonce-misuse-resistant
+AEAD would introduce another primitive and backend support requirement.
+[HKDF context binding, RFC 5869 § 3.2](https://www.rfc-editor.org/rfc/rfc5869.html#section-3.2)
+and [GCM IV uniqueness, NIST SP 800-38D § 8](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf)
+
+**Consequences.** The 48-byte local payload changes before the M4 freeze. The local
+record occupies 66 bytes under version and suite `0x01`. M2 will pin the revised wrap
+bytes for two distinct committed DEKs under a common salt and KEK. M4 will freeze the
+full container vectors. This amendment applies only to local custody.
+
+---
+
+## ADR-0044: Defer further public format review requests
+
+**Status:** accepted (2026-12-12). Amends the pre-M2 timing of Q19 in ADR-0037.
+
+**Context.** The maintainer reported that the public posts had received no replies.
+The independent agent reviewed the v1 format specification at `fcf4f57` on
+2026-10-19. Its report covers the format design. A1 led to ADR-0043.
+
+**Decision.** Defer further public format review requests indefinitely. Proceed
+with M2 using the collected agent review, the accepted decisions and the normative
+format. No external reply or renewed solicitation is a prerequisite for implementation.
+
+**Consequences.** Keep the remaining format findings in the M4 triage. The review
+predates the crypto modules. Record their implementation review separately under
+ADR-0038 and retain the published release review requirements.
 
 ---
 

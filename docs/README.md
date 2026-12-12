@@ -94,6 +94,6 @@ Two decisions called for action by a maintainer:
 | Action | Due | Why |
 |---|---|---|
 | Publish the `0.0.0` placeholder that reserves `aegis-voynan` (Q18) | completed at M0 | [release evidence](dev/v1-todo.md#1-next-actions) |
-| Request public review of [file-format.md](file-format.md) (Q19) | before M2 | after the M4 freeze, a format finding costs a new format version |
+| Public review of [file-format.md](file-format.md) (Q19) | posts received no replies, further requests deferred indefinitely | M2 proceeds with the independent agent’s format review ([ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)) |
 
 Questions for the Django adapter (V2-Q1 to V2-Q7) live in [dev/v2-django.md](dev/v2-django.md).

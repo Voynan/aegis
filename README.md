@@ -17,7 +17,8 @@ attacker code: see [what it does not defend against](https://github.com/Voynan/a
 ## Status
 
 **Pre-1.0. There is no usable API yet.** Version `0.0.0` exists only to reserve the name on
-PyPI. The [file format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md) is open for public review before it freezes.
+PyPI. An independent agent reviewed the draft [file format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md).
+Further public requests for format feedback are deferred indefinitely under [ADR-0044](https://github.com/Voynan/aegis/blob/main/docs/decisions.md#adr-0044-defer-further-public-format-review-requests).
 Aegis is [not audited](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
 
 ## Install

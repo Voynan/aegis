@@ -126,7 +126,8 @@ flowchart TB
     dek["DEK — 32 B<br/>random per file<br/>drawn by Aegis"]
     salt["salt — 32 B<br/>random per file<br/>stored in the header"]
 
-    wrapkey["wrapping key<br/>HKDF-SHA256 of KEK and salt"]
+    wrapkey["local wrapping key<br/>HKDF-SHA256"]
+    custodyAAD["custody_aad<br/>SHA-256 of custody label and 73-byte core"]
     wrapped["wrapped DEK<br/>in the custody record"]
     schedule{{"HKDF-SHA256"}}
 
@@ -136,6 +137,9 @@ flowchart TB
     chunks["every chunk<br/>AES-256-GCM"]
 
     kek -- "ikm" --> wrapkey
+    salt -- "salt" --> wrapkey
+    commit -- "field in core" --> custodyAAD
+    custodyAAD -- "info = wrap label ‖ digest" --> wrapkey
     wrapkey -- "encrypts" --> wrapped
     dek -- "is wrapped into" --> wrapped
     dek -- "ikm" --> schedule
@@ -217,7 +221,7 @@ sequenceDiagram
     V->>E: schedule(DEK, salt)
     E-->>V: body key, nonce prefix, commitment
     alt local KEK
-        V->>E: wrap the DEK under HKDF(KEK, salt)
+        V->>E: wrap the DEK with the KEK, salt and custody digest of this core
     else external custody
         V->>K: wrap(DEK, custody AAD)
     else caller-held
