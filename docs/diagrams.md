@@ -228,7 +228,7 @@ sequenceDiagram
         Note over V: no custody record — the DEK goes back in the Receipt
     end
     V->>D: header core + custody record
-    loop each 64 KiB segment, read one ahead
+    loop each 64 KiB segment, probe one byte at a full boundary
         V->>S: encrypt(segment, counter, last?)
         S->>D: ciphertext + 16-byte tag
     end
@@ -238,7 +238,7 @@ sequenceDiagram
 - **Memory.** Exactly one segment is in flight at any time, which is what keeps memory constant
   for a file of any size.
 - **Reading ahead.** The writer must know whether a segment is the last before encrypting it, so
-  it reads one segment ahead, and it never rewinds: the destination may be a pipe or a socket.
+  it probes one byte after a full segment and carries that byte into the next segment.
 - **The pull form.** `vault.sealed(src)` performs the same steps lazily, as the reader is read
   ([file-format.md § 6.1](file-format.md#61-sealing)).
 

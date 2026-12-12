@@ -417,11 +417,13 @@ Additional rules a writer **MUST** enforce, all raising `UsageError`:
 ```
 
 - *Read ahead.* Step 8 requires knowing whether a segment is the last **before** encrypting it,
-  so the writer reads one segment ahead. Implementations **MUST NOT** rewind and rewrite: the
+  so the writer probes one byte after a full segment and carries it forward. Implementations **MUST NOT** rewind and rewrite: the
   output stream may be a pipe or a network socket.
 - *Full segments.* A segment is filled by as many reads as it takes; a short read is not the end
   of the input.
-- *Full writes.* `write_all` loops until every byte is accepted.
+- *Full writes.* `write_all` loops until every byte is accepted. Each count on nonempty input
+  must be a positive integer at most equal to the remaining byte count. Any other result
+  raises `UsageError`. [ADR-0045](decisions.md#adr-0045-reject-invalid-write-counts)
 - *Rejected streams.* A non-blocking stream (`None` from `read` or `write`), a text stream, or a
   `read` that returns more than was asked raises `UsageError`.
 

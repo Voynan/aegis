@@ -78,3 +78,8 @@ def test_crypto_still_rejects_forbidden_imports(module):
 def test_crypto_permission_is_opt_in():
     with pytest.raises(AssertionError):
         assert_pure_source("import cryptography", set())
+
+
+@pytest.mark.req("US-008.AC7")
+def test_stream_is_pure():
+    assert_pure("stream", {"errors"}, allow_crypto=True)
