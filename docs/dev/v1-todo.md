@@ -36,7 +36,7 @@ git-ignored.
 |---|---|---|
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
-| M2 — `envelope`, `stream` | not started | M1; the Q19 review request should be out |
+| M2 — `envelope`, `stream` | envelope implemented | stream implementation and independent code review |
 | M3 — `keys`, `vault`, `readers`, `info` | not started | M2 |
 | M4 — Freeze 🔒 | not started | M3; format review feedback triaged |
 | M5 — `rotate` | not started | M4 |
@@ -164,10 +164,11 @@ covered 34/34 criteria, including 20 for M1. The public format review request
 
 ### M2 — `envelope.py` and `stream.py`
 
-- [ ] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
+- [x] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
   approved before any other task.
-- [ ] `envelope.py`: `schedule(dek, salt)` → body key, nonce prefix, commitment; `kek_id`;
-  `wrap_local` / `unwrap_local` (zero nonce, AAD = custody AAD ‖ `kek_id`).
+- [x] `envelope.py`: `schedule(dek, salt)` → body key, nonce prefix, commitment; `kek_id`;
+  `wrap_local` / `unwrap_local` (HKDF info = wrap label ‖ custody AAD, zero nonce,
+  GCM AAD = custody AAD ‖ `kek_id`). [ADR-0043](../decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)
 - [ ] `stream.py`: per-chunk primitives with explicit index and `last`; encrypt/decrypt
   iterators; read-ahead; the truncation table of ADR-0030; the empty-final-chunk rule;
   `MAX_CHUNKS` as a parameter; `read_exactly` / `write_all` with the I/O contract of ADR-0031;

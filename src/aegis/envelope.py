@@ -1,0 +1,70 @@
+"""Deterministic v1 file-key derivation and local custody."""
+
+import hmac
+from hashlib import sha256
+from typing import NamedTuple
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+from . import format as fmt
+from .errors import KeyMismatch
+
+
+class FileKeys(NamedTuple):
+    """Per-file outputs in v1 schedule order."""
+
+    body_key: bytes
+    nonce_prefix: bytes
+    commitment: bytes
+
+    def __repr__(self) -> str:
+        return "FileKeys(<redacted>)"
+
+
+def _derive(key: bytes, salt: bytes, info: bytes, length: int) -> bytes:
+    return HKDF(hashes.SHA256(), length, salt, info).derive(key)
+
+
+def schedule(dek: bytes, salt: bytes) -> FileKeys:
+    """Derive the body key, nonce prefix and stored commitment."""
+    return FileKeys(
+        _derive(dek, salt, fmt.INFO_BODY_KEY, 32),
+        _derive(dek, salt, fmt.INFO_NONCE_PREFIX, 7),
+        _derive(dek, salt, fmt.INFO_COMMITMENT, 32),
+    )
+
+
+def check_commitment(actual: bytes, expected: bytes) -> None:
+    """Verify the header commitment before opening the body."""
+    if not hmac.compare_digest(actual, expected):
+        raise KeyMismatch(reason="commitment")
+
+
+def kek_id(kek: bytes) -> bytes:
+    """Return the v1 identifier of a local KEK."""
+    return sha256(fmt.L_KEK_ID + kek).digest()[:16]
+
+
+def _local_cipher(kek: bytes, core: fmt.Core) -> tuple[AESGCM, bytes]:
+    digest = sha256(fmt.L_CUSTODY + core.to_bytes()).digest()
+    wrapping_key = _derive(kek, core.salt, fmt.INFO_DEK_WRAP + digest, 32)
+    return AESGCM(wrapping_key), digest + kek_id(kek)
+
+
+def wrap_local(kek: bytes, core: fmt.Core, dek: bytes) -> bytes:
+    """Wrap the DEK that the supplied core commits to."""
+    cipher, aad = _local_cipher(kek, core)
+    # The wrapping key binds the committed core, including during rewrap (ADR-0043).
+    return cipher.encrypt(bytes(12), dek, aad)
+
+
+def unwrap_local(kek: bytes, core: fmt.Core, payload: bytes) -> bytes:
+    """Recover the local DEK or report failed custody authentication."""
+    cipher, aad = _local_cipher(kek, core)
+    try:
+        return cipher.decrypt(bytes(12), payload, aad)
+    except InvalidTag:
+        raise KeyMismatch(reason="unwrap") from None
