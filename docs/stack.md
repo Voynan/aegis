@@ -245,6 +245,10 @@ metadata. Contributors run it in an isolated environment with `uv run --script`.
 See the [trace-check guide](testing/trace-check.md) for the command and matrix.
 
 - **Updates:** Dependabot opens PRs for `uv.lock` and for GitHub Actions.
+  For a transitive development dependency, target each affected package.
+  For example, `uv lock --upgrade-package filelock --upgrade-package virtualenv`
+  updates two dependencies of `pre-commit`. Review the lock diff and repeat the
+  [Nightly audit](../.github/workflows/nightly.yml) across all groups.
 - `mypy` runs in CI, not in `pre-commit`, to keep commits fast.
 - **The `pre-commit` hooks are `repo: local`** and run `uv run ruff …`, so the hook uses the
   `ruff` in `uv.lock`. A `ruff-pre-commit` mirror would carry its own `rev:` and drift from
