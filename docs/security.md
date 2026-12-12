@@ -96,7 +96,7 @@ published, deployed designs.
 | Segmented encryption | STREAM, Tink's segment nonce layout | Hoang, Reyhanitabar, Rogaway, Vizár (CRYPTO 2015) |
 | Per-file key schedule | HKDF-SHA256 from the DEK and a 256-bit salt: body key and nonce prefix | RFC 5869; the pattern of age's payload key and Tink's AES-GCM-HKDF streaming |
 | Key commitment | HKDF-SHA256 output stored in the header, compared in constant time | the AWS Encryption SDK's committing suites; Albertini et al., *How to Abuse and Fix Authenticated Encryption Without Key Commitment* (USENIX Security 2022) |
-| Local DEK wrap | AES-256-GCM under HKDF-SHA256(KEK, salt), all-zero nonce | RFC 5869, NIST SP 800-38D |
+| Local DEK wrap | AES-256-GCM with a zero nonce. HKDF-SHA256 derives the key from the KEK and salt with the labelled core digest in `info`. | RFC 5869, NIST SP 800-38D, [ADR-0043](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core) |
 | Key fingerprint | SHA-256, truncated to 128 bits | FIPS 180-4 |
 | AAD hashes | SHA-256 with domain-separation labels `aegis-hdr-v1\x00`, `aegis-ctx-v1\x00`, `aegis-custody-v1\x00` | FIPS 180-4 |
 | Randomness | `os.urandom`, drawn in `vault.py` only | OS CSPRNG |
@@ -120,9 +120,9 @@ Mitigations, all of them mandatory before 1.0:
    ([tests.md § 4.2](tests.md#42-the-adversarial-suite)).
 3. 100 % branch coverage on `stream.py`, `envelope.py` and `format.py`, non-negotiable.
 4. `stream.py` and `envelope.py` kept small enough to audit in one sitting.
-5. **Public review before the format freezes.** Review of [file-format.md](file-format.md) is
-   requested now, before M2; review of `stream.py` and `envelope.py` when M2 closes; feedback
-   triage gates the M4 freeze; M8 is the final pass
+5. **Format and implementation review.** M2 proceeds with the independent agent’s format
+   review. Further public format requests are deferred indefinitely ([ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)).
+   The module review is due at M2 close, feedback triage at M4 and the final pass at M8
    ([ADR-0037](decisions.md#adr-0037-smaller-resolutions), Q19). The release is not cut until
    independent eyes have looked at all three.
 
@@ -253,9 +253,10 @@ those upstream) and findings that require an already-compromised host.
 
 ## 10. Audit status
 
-**Not audited.** No third-party review has taken place. Before 1.0, § 4.1's public review is a
-release blocker; that is a review, not an audit, and the README will say so in those words. If
-you need an audited library today, `age` and Tink are the honest recommendations.
+**Not audited.** An independent agent reviewed the draft format at `fcf4f57`, before the
+crypto modules existed. Independent human review of the implementation is pending. The
+public review in § 4.1 remains a requirement for 1.0. If you need an audited library
+today, see `age` or Tink.
 
 **One maintainer.** Aegis has a single maintainer, so changes to the cryptographic code are
 merged without a second person's approval. They carry the author's written answers to the review

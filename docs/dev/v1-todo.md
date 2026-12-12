@@ -21,8 +21,9 @@ git-ignored.
 - [x] Commit the work of 2026-10-18, one concern per commit: the project's Claude setup
   (`git-commit` skill, rules, `diary` skill, superpowers), the design review (ADR-0026–0037), the
   diagrams, this checklist, and the spec-and-plan workflow in the documents.
-- [ ] 👤 **Q19 — request public review of `file-format.md` now** (cryptography mailing lists,
-      `r/crypto`, the `age`/Tink communities), before any code depends on it.
+- [x] 👤 **Q19 format outreach:** the maintainer reported that public posts had received no
+      replies as of 2026-12-12. Further requests are deferred indefinitely.
+      The independent agent reviewed the format at `fcf4f57`. [ADR-0044](../decisions.md#adr-0044-defer-further-public-format-review-requests)
 - [x] 👤 **Q18 — reserve `aegis-voynan`:** `0.0.0` published by `release.yml` from the signed
       tag `v0.0.0`, with attestations — 2026-10-26 (run 40366801472).
 - [x] Start M0 with its spec and plan — spec and plan M0-1 approved, 2026-10-19.
@@ -159,7 +160,7 @@ Every milestone opens with the same first task, and its code is written test-fir
 3.11–3.14. The branch report on 3.14 showed zero missing lines and branches
 in `format.py`. The [traceability matrix](../testing/trace-check.md#m1-pure-core)
 covered 34/34 criteria, including 20 for M1. The public format review request
-(Q19) remains open.
+(Q19) was open when M1 closed. See ADR-0044 for the subsequent decision.
 
 ### M2 — `envelope.py` and `stream.py`
 

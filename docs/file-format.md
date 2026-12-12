@@ -14,6 +14,11 @@ and justified.
 > has ever been written in the earlier 94-byte layout, so the version byte stays `0x01`. From the
 > M4 freeze on, every change is a new version (§ 8).
 
+> **Revision of 2026-12-12 (before the freeze).** The local wrapping key now binds the
+> immutable core (§ 3.3). This changes the bytes of the local custody payload before
+> the first M2 implementation. Version and suite are both `0x01`.
+> [ADR-0043](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)
+
 ---
 
 ## 1. Overview
@@ -71,7 +76,8 @@ always mean:
 - Construction: STREAM — 65 536-byte segments, 32-bit counter, final-segment flag
 - Per-file key schedule: HKDF-SHA256 from the DEK and a 256-bit salt, producing the body key, the
   nonce prefix and the key commitment
-- Local DEK wrap: AES-256-GCM under HKDF-SHA256 of the KEK and the salt
+- Local DEK wrap: AES-256-GCM under a key derived from the KEK and salt with the custody AAD
+  in HKDF-SHA256's `info` (§ 3.3)
 - Hashes: SHA-256
 
 A different value for any of those is a different suite byte, never a redefinition of `0x01`.
@@ -170,8 +176,8 @@ commitment in the header.
 
 ```
 kek_id       = SHA256(b"aegis-kek-id\x00" ‖ KEK)[:16]
-wrapping_key = HKDF-SHA256(ikm=KEK, salt=salt, info=b"aegis-dek-wrap-v1", length=32)
 custody_aad  = SHA256(b"aegis-custody-v1\x00" ‖ header_core)
+wrapping_key = HKDF-SHA256(ikm=KEK, salt=salt, info=b"aegis-dek-wrap-v1" ‖ custody_aad, length=32)
 wrapped_dek  = AES-256-GCM(wrapping_key).encrypt(
                    nonce = b"\x00" * 12,               # safe: see below
                    data  = DEK,
@@ -185,12 +191,17 @@ matching KEK among the configured ones, and fails with `UnknownKek` before attem
 decryption if there is none. It reveals *which* KEK sealed a file, never anything about the
 content.
 
-**Why an all-zero nonce is safe here.** The GCM requirement is that a key and nonce pair never
-encrypts two different inputs. `wrapping_key` is unique to one KEK and one file, because the
-salt is 256 random bits. Within a file, every wrap under a given KEK encrypts the same DEK with
-the same associated data, since the core never changes. Re-wrapping — rotating back to an
-earlier KEK, say — therefore reproduces identical bytes rather than reusing a nonce on new
-input. There is no birthday bound on how many files one KEK may protect beyond the salt's.
+Both wrap and unwrap **MUST** concatenate the ASCII wrap label and the raw 32-byte
+custody digest as shown above. Its SHA-256 input is the NUL-terminated custody label
+followed by exactly the 73 core bytes.
+
+**Why the nonce can be fixed.** Sealing constructs the core from the DEK it wraps.
+Rotation and rewrap verify the recovered DEK against that core's commitment before
+wrapping it again (§ 6.4). Under a given KEK, two files with the same salt and different
+committed DEKs have different cores. Binding their digests into HKDF separates the
+wrapping keys, subject to the collision resistance of the commitment, hash and KDF.
+Returning to an earlier KEK for the same core reproduces the same DEK, associated
+data and wrapped bytes. [ADR-0043](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)
 
 The associated data binds the record to this exact core — version, suite, custody mode, salt,
 commitment, record length — and to its own key id. A record transplanted into another header
@@ -288,7 +299,8 @@ body is bound to the key commitment as well as to the format version, suite and 
 
 The labels are domain separation: they tie each digest to one role and one format version, so
 neither hash can coincide with a SHA-256 computed of the same bytes for any other purpose. Every
-hash label ends in `\x00`, and every HKDF `info` is a distinct fixed string. See
+hash label ends in `\x00`. Each HKDF role has a distinct ASCII label. The three
+DEK-derived outputs use the label alone. The local wrap appends the custody digest (§ 3.3). See
 [ADR-0019](decisions.md#adr-0019-domain-separated-aad-hashes).
 
 > **Change from `initial-spec.md` § 6.** The spec says `aad = sha256(header) ‖ sha256(context)`
@@ -506,8 +518,8 @@ confused with a decryption error.
 ```
 
 Bytes 0–72 and the entire body are untouched. For a local KEK the new record is deterministic
-given the KEK, the salt and the DEK. On a seekable file this is one write of `custody_len`
-bytes at offset 73. Its cost is per file — a few `fsync`s for the journal of
+given the destination KEK, the original core and its verified DEK (§ 3.3). On a seekable file
+this is one write of `custody_len` bytes at offset 73. Its cost is per file — a few `fsync`s for the journal of
 [ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)
 — not per byte. Object stores cannot overwrite part of an object; there, rotation streams a new
 copy with the body bytes copied verbatim and never decrypted (`rewrap`). That "the body is
@@ -583,10 +595,9 @@ non-conforming writer could produce such a file.
 
 The format version byte exists so that this document never has to be edited in place.
 
-- Any change to any byte described here — a field, an offset, a derivation string, the chunk
-  size, the context encoding — is a **new `version` value**, plus a new frozen test vector file.
-  It is never an edit to v1. The one exception is the revision boxed at the top of this
-  document, made before the freeze, when no v1 file existed yet.
+- From the M4 freeze onward, a change to any field, offset, derivation string, chunk size
+  or context encoding requires a **new `version` value** and a new frozen test vector file.
+  The revision notes at the top record the pre-freeze changes to v1.
 - Consequently, **regenerating the frozen vectors is by definition a format change.** If a code
   change makes `tests/vectors/v1.json` fail, the code is wrong. The vectors are not refreshed to
   match the code, ever. That rule is what the compatibility promise is made of.

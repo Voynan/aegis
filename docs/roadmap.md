@@ -20,12 +20,12 @@ All are recorded in [architecture.md § 16](architecture.md#16-open-questions). 
 every question is decided (ADR-0014 to ADR-0037) or moved to the V2 plan for the Django adapter
 ([ADR-0034](decisions.md#adr-0034-the-django-adapter-moves-to-v2)).
 
-Two decisions are actions for a person, not code, and both are due before M2:
+The maintainer recorded the following outcomes before implementing M2.
 
 - **Q18 — reserve the PyPI name.** Configure the pending trusted publisher and publish the
   `0.0.0` placeholder through `release.yml`. A pending publisher alone does not reserve the name.
-- **Q19 — request public review of [file-format.md](file-format.md) now**, before any code
-  depends on it, in a venue where cryptographers read.
+- **Q19 — format review.** The maintainer reported publication with no replies. Further requests
+  are deferred indefinitely. M2 proceeds with the independent agent’s format review. [ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)
 
 Settled before M4 because they change bytes on disk, and free only until then:
 
@@ -94,7 +94,8 @@ The risky modules. Written last among the primitives, first among the crypto.
 
 - `envelope.py`: the per-file key schedule — body key, nonce prefix, commitment — `kek_id`, and
   the local DEK wrap and unwrap
-  ([ADR-0027](decisions.md#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key)).
+  ([ADR-0027](decisions.md#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key),
+  [local wrap amendment](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)).
 - `stream.py`: STREAM segmentation, nonce construction, the final-chunk flag, per-chunk
   primitives with an explicit index and `last` flag (for random access), truncation
   classification ([ADR-0030](decisions.md#adr-0030-how-a-reader-classifies-truncation-and-when-a-final-chunk-may-be-empty)),

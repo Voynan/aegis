@@ -505,7 +505,7 @@ As of 2026-10-18 every question is either decided or moved to the V2 plan.
 | Q16 | How `SealedFileField` receives its `Vault` | moved to V2 — ADR-0034 |
 | Q17 | Hypothesis example database: committed or ignored | resolved — ADR-0037 |
 | Q18 | PyPI name reservation | resolved — ADR-0037; the placeholder release is an M0 action |
-| Q19 | Public review scheduled after the freeze | resolved — ADR-0037; the review request is an action due now |
+| Q19 | Public review scheduled after the freeze | resolved — ADR-0037, further format outreach deferred by ADR-0044 |
 | Q20 | The error for a short non-Aegis file | resolved — ADR-0037 |
 | Q21 | Durability of `unseal_to_path` | resolved — ADR-0037 |
 | Q22 | The 2³² chunk limit | resolved — ADR-0037 |
@@ -706,6 +706,8 @@ ship 1.0 with a known format flaw, or regenerate frozen vectors. Decision: reque
 file-format.md now, after the 2026-10-18 revision; request review of `stream.py` and
 `envelope.py` when M2 closes; make "format review feedback triaged" part of the M4 gate; keep M8
 as the final pass ([ADR-0037](decisions.md#adr-0037-smaller-resolutions)).
+
+Further public format outreach was deferred indefinitely on 2026-12-12. [ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)
 
 **Q20 — The error for a short non-Aegis file. *Resolved.*** Reading the whole header before
 comparing the magic would make an empty file or a small thumbnail report `MalformedHeader`

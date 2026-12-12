@@ -311,8 +311,11 @@ def test_repr_and_errors_never_contain_key_material():
 - `context.py`: a table of (dict → expected hex) cases; every rejected type, including `IntEnum`,
   `StrEnum`, a `str` subclass, `bytearray` and `memoryview`; `int` bounds at ±2⁶³; a lone surrogate
   in a key; `True` vs `1`; a 4 GiB length rejection (constructed, not allocated).
-- `envelope.py`: the key schedule and the local wrap against the vectors' derived values; a
-  commitment mismatch; `kek_id`.
+- `envelope.py`: pin the key schedule, `kek_id` and the local wrap to independently
+  calculated bytes. Include two distinct DEKs with their matching cores under the same
+  KEK and salt. Check each expected payload in both directions and check that rewrapping
+  the same DEK under the same KEK and core reproduces its payload. Cover failed unwrap
+  and commitment mismatch separately. [ADR-0043](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)
 - `keys.py`: for each of `EnvKey`, `FileKey` and `BytesKey` — a missing variable or file, a bad
   encoding, a wrong length, a duplicate primary/previous, a printable-ASCII key, a key with fewer
   than 16 distinct byte values, selection by `key_id`. `FileKey` with one trailing `\n` or `\r\n`
