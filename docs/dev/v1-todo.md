@@ -36,7 +36,7 @@ git-ignored.
 |---|---|---|
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
-| M2 — `envelope`, `stream` | envelope implemented | stream implementation and independent code review |
+| M2 — `envelope`, `stream` | implemented and reviewed by an independent agent | human read and module-size criterion (see M2 evidence) |
 | M3 — `keys`, `vault`, `readers`, `info` | not started | M2 |
 | M4 — Freeze 🔒 | not started | M3; format review feedback triaged |
 | M5 — `rotate` | not started | M4 |
@@ -149,7 +149,7 @@ Every milestone opens with the same first task, and its code is written test-fir
   of [file-format.md § 6.2](../file-format.md#62-unsealing) — magic prefix, version, suite, then
   custody byte, `custody_len`, `payload_len`, padding, zero `key_id`; constants for offsets,
   `MAX_CUSTODY_LEN = 4096` and every label (`aegis-hdr-v1\x00`, `aegis-ctx-v1\x00`,
-  `aegis-custody-v1\x00`, `aegis-kek-id\x00`, and the four HKDF infos).
+  `aegis-custody-v1\x00`, `aegis-kek-id\x00`, and the four HKDF labels).
 - [x] `context.py`: exact types (ADR-0033), `bool` before `int`, every rejection; labelled hash.
 - [x] Tests: offsets against literals; Hypothesis header round-trip in all three custody modes;
   `from_bytes` raises nothing outside `FormatError` up to 73 + 4 096 bytes; the context table
@@ -169,16 +169,31 @@ covered 34/34 criteria, including 20 for M1. The public format review request
 - [x] `envelope.py`: `schedule(dek, salt)` → body key, nonce prefix, commitment; `kek_id`;
   `wrap_local` / `unwrap_local` (HKDF info = wrap label ‖ custody AAD, zero nonce,
   GCM AAD = custody AAD ‖ `kek_id`). [ADR-0043](../decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)
-- [ ] `stream.py`: per-chunk primitives with explicit index and `last`; encrypt/decrypt
+- [x] `stream.py`: per-chunk primitives with explicit index and `last`; encrypt/decrypt
   iterators; read-ahead; the truncation table of ADR-0030; the empty-final-chunk rule;
   `MAX_CHUNKS` as a parameter; `read_exactly` / `write_all` with the I/O contract of ADR-0031;
   forward-only, never seeking, never buffering more than one segment.
-- [ ] Tests: round-trip at `BOUNDARIES`; the short-read source and partial-write sink; the
+- [x] Tests: round-trip at `BOUNDARIES`; the short-read source and partial-write sink; the
   adversarial property for this layer; P6, P10.
-- [ ] `mutmut` over `stream.py` and `envelope.py` wired into `nightly.yml`.
-- [ ] 👤 Request review of `stream.py` and `envelope.py` (Q19).
+- [x] `mutmut` over `stream.py` and `envelope.py` wired into `nightly.yml`.
+- [x] Request review of `stream.py` and `envelope.py` (Q19). Both implementation PRs invite feedback on the code against the format.
 - [ ] DoD: each fits on one screen; 100 % branch coverage; a second person read both against
   `file-format.md`.
+
+**Verification (2026-12-12).** The reviewed code passed all 438 tests on macOS with
+CPython 3.11 through 3.14. Coverage on 3.14 reported zero missing lines and branches
+in both modules. The trace checker covered 46/46 criteria. All 38 M2 marker locations
+were verified. The stream tests exercise P6, P10 and segment lifetime on short reads.
+Mutation testing found 350 mutants across the two modules. The tests killed 310,
+37 survived and three timed out. M8 owns the remaining mutation review.
+
+**Independent code review.** Codex agent `format_reviewer` read both modules line by
+line against v1 and independently reproduced the two local wrap vectors. It approved
+envelope blob `43b0f84` and stream blob `4422e73` after checking the fixes for text
+destinations and retention of an input segment during the next read. Its focused suite
+passed 112 tests. The envelope is 70 physical lines and the stream is 176. The reviewer
+found the stream auditable and flagged its size against the one-screen criterion.
+The earlier October review covered the format. Independent human review remains open.
 
 ### M3 — `keys.py`, `vault.py`, `readers.py`, `info.py`
 
