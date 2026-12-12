@@ -130,3 +130,13 @@ source = ["src/aegis", "*/site-packages/aegis", "*\\site-packages\\aegis"]
 show_missing = true
 skip_covered = true
 exclude_also = ["if TYPE_CHECKING:", "^\\s*\\.\\.\\.$"]   # Protocol bodies
+[tool.mutmut]
+source_paths = ["src/"]
+only_mutate = ["src/aegis/envelope.py", "src/aegis/stream.py"]
+pytest_add_cli_args_test_selection = [
+  "tests/unit/test_envelope.py",
+  "tests/unit/test_stream.py",
+  "tests/property/test_stream.py",
+  "tests/adversarial/test_stream.py",
+  "tests/invariants/test_stream_io.py",
+]
