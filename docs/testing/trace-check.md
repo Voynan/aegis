@@ -66,6 +66,14 @@ the corresponding import check from [test_purity.py](../../tests/invariants/test
 | [US-005 — Exact headers](../stories/US-005-exact-headers.md) | [Literal layouts and rejection order](../../tests/unit/test_format.py), [header properties](../../tests/property/test_format.py) |
 | [US-006 — Canonical context](../stories/US-006-canonical-context.md) | [Encoding and rejection tables](../../tests/unit/test_context.py), [typed round-trip and digest](../../tests/property/test_context.py) |
 
+## M2 cryptographic primitives
+
+[PRD-003](../prds/PRD-003-crypto-primitives.md) adds twelve criteria. The
+[envelope tests](../../tests/unit/test_envelope.py) pin independently calculated local payloads.
+The [stream unit tests](../../tests/unit/test_stream.py) pin indexed bytes and the exact EOF
+classes. The [properties](../../tests/property/test_stream.py), [mutation cases](../../tests/adversarial/test_stream.py)
+and [I/O invariants](../../tests/invariants/test_stream_io.py) exercise the sequential entry points.
+
 ## Add a criterion or extend a test
 
 1. Find the normative section that specifies the behaviour. Add a criterion to the

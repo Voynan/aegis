@@ -254,7 +254,9 @@ those upstream) and findings that require an already-compromised host.
 ## 10. Audit status
 
 **Not audited.** An independent agent reviewed the draft format at `fcf4f57`, before the
-crypto modules existed. Independent human review of the implementation is pending. The
+crypto modules existed. A separate Codex agent read the M2 implementation line by line
+and approved the corrected modules. [M2 review record](dev/v1-todo.md#m2--envelopepy-and-streampy)
+Independent human review of the implementation is pending. The
 public review in § 4.1 remains a requirement for 1.0. If you need an audited library
 today, see `age` or Tink.
 
