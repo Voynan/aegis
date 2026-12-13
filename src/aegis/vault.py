@@ -1,0 +1,246 @@
+"""Configure custody once and orchestrate per-file sealing and opening."""
+
+import os
+from collections.abc import Generator, Mapping
+from dataclasses import dataclass
+from hashlib import sha256
+from io import BytesIO
+from os import urandom
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import BinaryIO, cast
+
+from . import envelope, stream
+from . import format as fmt
+from .context import canonicalize, context_hash
+from .errors import ConfigurationError, KeyMismatch, UnknownKek, UsageError
+from .info import _read_header
+from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource, _LocalKeys
+from .readers import Receipt
+
+_Context = Mapping[str, str | bytes | int | bool | None]
+_Source = EnvKey | FileKey | BytesKey | CallerHeld | KeySource
+
+
+def _check_streams(src: BinaryIO, dst: BinaryIO) -> None:
+    if src is dst:
+        raise UsageError(field="dst", reason="same_stream")
+
+
+def _body_aad(core: fmt.Core, canonical: bytes) -> bytes:
+    return sha256(fmt.L_HDR + core.to_bytes()).digest() + context_hash(canonical)
+
+
+def _custody_aad(core: fmt.Core) -> bytes:
+    return sha256(fmt.L_CUSTODY + core.to_bytes()).digest()
+
+
+@dataclass(frozen=True, repr=False)
+class Vault:
+    """A shareable custody configuration with independent per-call state.
+
+    Raises:
+        ConfigurationError: The external key source has an invalid key ID,
+            capacity or provider interface.
+    """
+
+    _source: _Source
+
+    def __init__(self, *, key: _Source) -> None:
+        if not isinstance(key, (_LocalKeys, CallerHeld)):
+            key_id = getattr(key, "key_id", None)
+            capacity = getattr(key, "capacity", None)
+            if not isinstance(key_id, bytes) or len(key_id) != 16 or not any(key_id):
+                raise ConfigurationError(field="key_id", reason="invalid")
+            if (
+                type(capacity) is not int
+                or not 1 <= capacity <= fmt.MAX_CUSTODY_LEN - fmt.PAYLOAD_OFFSET
+            ):
+                raise ConfigurationError(field="capacity", reason="invalid")
+            if not callable(getattr(key, "wrap", None)) or not callable(
+                getattr(key, "unwrap", None)
+            ):
+                raise ConfigurationError(field="key", reason="protocol")
+        object.__setattr__(self, "_source", key)
+
+    def __repr__(self) -> str:
+        return "Vault(key=<redacted>)"
+
+    def _header(self, dek: bytes, salt: bytes, commitment: bytes) -> fmt.Header:
+        source = self._source
+        if isinstance(source, CallerHeld):
+            return fmt.Header(fmt.Core(0, salt, commitment, 0), None)
+        if isinstance(source, _LocalKeys):
+            core = fmt.Core(1, salt, commitment, fmt.LOCAL_CUSTODY_LEN)
+            kek = source._primary
+            payload = envelope.wrap_local(kek, core, dek)
+            return fmt.Header(core, fmt.CustodyRecord(envelope.kek_id(kek), payload))
+        core = fmt.Core(2, salt, commitment, fmt.PAYLOAD_OFFSET + source.capacity)
+        key_id = source.key_id
+        wrapped: object = source.wrap(dek, _custody_aad(core))
+        if (
+            not isinstance(wrapped, bytes)
+            or not 1 <= len(wrapped) <= core.custody_len - fmt.PAYLOAD_OFFSET
+        ):
+            raise UsageError(field="payload", reason="invalid_wrap")
+        return fmt.Header(core, fmt.CustodyRecord(key_id, wrapped))
+
+    def _seal_parts(
+        self, src: BinaryIO, canonical: bytes, dek: bytes, salt: bytes
+    ) -> Generator[bytes, None, Receipt]:
+        keys = envelope.schedule(dek, salt)
+        header = self._header(dek, salt, keys.commitment)
+        yield header.to_bytes()
+        size = 0
+        aad = _body_aad(header.core, canonical)
+        for block in stream.iter_encrypt(keys.body_key, keys.nonce_prefix, aad, src):
+            size += len(block) - stream.TAG_SIZE
+            yield block
+            del block
+        return Receipt(
+            size,
+            "AES-256-GCM/STREAM",
+            fmt.VERSION,
+            dek if header.record is None else None,
+            header.record.key_id if header.record else None,
+        )
+
+    def seal(self, src: BinaryIO, dst: BinaryIO, *, context: _Context) -> Receipt:
+        """Seal a blocking binary stream into a separate dst and return a receipt.
+
+        Raises:
+            UsageError: Invalid context, stream I/O or wrapped payload.
+        """
+        _check_streams(src, dst)
+        parts = self._start_seal(src, canonicalize(context))
+        while True:
+            try:
+                part = next(parts)
+            except StopIteration as finished:
+                return cast(Receipt, finished.value)
+            stream.write_all(dst, part)
+            del part
+
+    def _open_body(
+        self, src: BinaryIO, *, context: _Context, key: bytes | None
+    ) -> tuple[bytes, bytes, bytes]:
+        canonical = canonicalize(context)
+        caller = isinstance(self._source, CallerHeld)
+        if caller and (type(key) is not bytes or len(key) != 32):
+            raise UsageError(field="key", reason="caller_key_required")
+        if not caller and key is not None:
+            raise UsageError(field="key", reason="unexpected_key")
+        header = _read_header(src)
+        dek = self._recover(header, key)
+        keys = envelope.schedule(dek, header.core.salt)
+        envelope.check_commitment(keys.commitment, header.core.commitment)
+        return keys.body_key, keys.nonce_prefix, _body_aad(header.core, canonical)
+
+    def _recover(self, header: fmt.Header, key: bytes | None) -> bytes:
+        source, record = self._source, header.record
+        if record is None or isinstance(source, CallerHeld):
+            if record is None and key is not None:
+                return key
+            raise UsageError(field="key", reason="custody")
+        if isinstance(source, _LocalKeys):
+            if header.core.custody == 1:
+                return envelope.unwrap_local(
+                    source._lookup(record.key_id), header.core, record.payload
+                )
+            available = source._key_ids
+        else:
+            if header.core.custody == 2:
+                dek: object = source.unwrap(
+                    record.key_id, record.payload, _custody_aad(header.core)
+                )
+                if not isinstance(dek, bytes) or len(dek) != 32:
+                    raise KeyMismatch(reason="unwrap")
+                return dek
+            available = (source.key_id,)
+        raise UnknownKek(
+            file_key_id=record.key_id,
+            file_custody=header.core.custody,
+            available_key_ids=available,
+        )
+
+    def unseal(
+        self,
+        src: BinaryIO,
+        dst: BinaryIO,
+        *,
+        context: _Context,
+        key: bytes | None = None,
+    ) -> None:
+        """Open into a separate dst, which can retain an authenticated prefix.
+
+        Raises:
+            UsageError: Invalid context, caller key arguments or stream I/O.
+            FormatError: The input header is invalid or unsupported.
+            UnknownKek: The configured source cannot handle the record.
+            KeyMismatch: Key recovery or commitment verification failed.
+            UnsealFailed: The body failed authentication or was truncated.
+        """
+        _check_streams(src, dst)
+        stream.decrypt(*self._open_body(src, context=context, key=key), src, dst)
+
+    def seal_bytes(self, data: bytes, *, context: _Context) -> bytes:
+        """Seal an in-memory value with local or external custody.
+
+        Raises:
+            UsageError: Caller-held custody requires a receipt, or the context
+                or wrapped payload is invalid.
+        """
+        if isinstance(self._source, CallerHeld):
+            raise UsageError(field="key", reason="receipt_required")
+        dst = BytesIO()
+        self.seal(BytesIO(data), dst, context=context)
+        return dst.getvalue()
+
+    def unseal_bytes(
+        self, blob: bytes, *, context: _Context, key: bytes | None = None
+    ) -> bytes:
+        """Recover an in-memory plaintext with the same errors as unseal."""
+        dst = BytesIO()
+        self.unseal(BytesIO(blob), dst, context=context, key=key)
+        return dst.getvalue()
+
+    def unseal_to_path(
+        self,
+        src: BinaryIO,
+        path: str | os.PathLike[str],
+        *,
+        context: _Context,
+        key: bytes | None = None,
+    ) -> None:
+        """Replace path after authentication and sync the directory on POSIX.
+
+        Raises:
+            AegisError: Same validation and authentication errors as unseal.
+            OSError: A file operation failed. A directory sync error occurs
+                after the destination has already been replaced.
+        """
+        destination = Path(path)
+        inputs = self._open_body(src, context=context, key=key)
+        pending: Path | None = None
+        try:
+            with NamedTemporaryFile(dir=destination.parent, delete=False) as temporary:
+                pending = Path(temporary.name)
+                stream.decrypt(*inputs, src, cast(BinaryIO, temporary.file))
+                temporary.flush()
+                os.fsync(temporary.fileno())
+            os.replace(pending, destination)
+            pending = None
+        finally:
+            if pending is not None:
+                pending.unlink(missing_ok=True)
+        if os.name == "posix":
+            directory = os.open(destination.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+
+    def _start_seal(
+        self, src: BinaryIO, canonical: bytes
+    ) -> Generator[bytes, None, Receipt]:
+        return (yield from self._seal_parts(src, canonical, urandom(32), urandom(32)))
