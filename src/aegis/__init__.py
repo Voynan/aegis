@@ -13,6 +13,7 @@ from .errors import (
     UnsupportedVersion,
     UsageError,
 )
+from .info import FileInfo, inspect
 from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource
 
 __all__ = [
@@ -21,6 +22,7 @@ __all__ = [
     "CallerHeld",
     "ConfigurationError",
     "EnvKey",
+    "FileInfo",
     "FileKey",
     "FormatError",
     "KeyMismatch",
@@ -32,6 +34,7 @@ __all__ = [
     "UnsealFailed",
     "UnsupportedVersion",
     "UsageError",
+    "inspect",
 ]
 
 # Keep the lazy version visible to static type checkers.

@@ -15,6 +15,7 @@ wording to the pytest functions that exercise it.
 | [US-007 — Local envelope](US-007-local-envelope.md) | Key custody and rotation callers |
 | [US-008 — Authenticated stream](US-008-authenticated-stream.md) | Forward-only consumers and indexed readers |
 | [US-009 — Configure key custody](US-009-key-configuration.md) | Python library users and maintainers |
+| [US-010 — Inspect an untrusted container](US-010-inspect-container.md) | Python library users and maintainers |
 
 Use the [story template](../_templates/story.md) for a new contract and the
 [trace-check guide](../testing/trace-check.md) to link it to a test.
