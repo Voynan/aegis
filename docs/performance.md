@@ -28,12 +28,11 @@ a discarding sink. The small-payload model runs the full per-file cost of the ke
 it stood on that date (three `os.urandom` calls, HKDF, the DEK wrap, both labelled SHA-256
 hashes, one chunk).
 
-> **Re-measure at M3.** The key schedule of 2026-10-18
+> **M3 remeasurement.** See [the checkout results](#21-m3-checkout-2026-12-13). The key schedule of 2026-10-18
 > ([ADR-0027](decisions.md#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key))
 > draws two random values instead of three, and adds three HKDF derivations and one
 > constant-time comparison per file. Nothing changes per chunk, so P1, P2 and P11 are
-> unaffected by construction. The small-payload numbers (P5) move by microseconds and must be
-> measured again; the target leaves ample room.
+> unaffected by construction. The P5 measurement below includes the per-file changes.
 
 | Environment | |
 |---|---|
@@ -62,6 +61,23 @@ What the baseline shows:
   50.0.1 only and must be re-verified against the version floor
   ([stack.md § 3.2](stack.md#32-cryptography)).
 - The per-chunk buffers fit in a few hundred KiB.
+
+### 2.1 M3 checkout (2026-12-13)
+
+[The P5 benchmark](../benchmarks/bench_small.py) exercises the public bytes
+helpers and the v1 schedule with a local KEK and 1 KiB of input. Each operation
+ran 100 warm-up calls and 20,000 measured calls on an Apple M1, Darwin 27 arm64,
+CPython 3.14.7 and cryptography 50.0.2.
+
+| Operation | p50 | p99 |
+| --- | ---: | ---: |
+| `seal_bytes` | 25.50 µs | 36.17 µs |
+| `unseal_bytes` | 24.83 µs | 35.17 µs |
+
+Both fell within the 50 µs and 200 µs targets locally. Release evidence still
+requires the [reference runners](#4-reference-hardware). Reproduce with
+`uv run pytest benchmarks --benchmark-only --benchmark-json=build/bench.json`.
+The JSON records latency percentiles in each benchmark's `extra_info`.
 
 ## 3. Objectives
 

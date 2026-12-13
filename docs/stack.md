@@ -313,6 +313,7 @@ max-complexity = 10
 "src/aegis/vault.py"  = ["TID251"]      # the edges: randomness
 "src/aegis/cli/**"    = ["TID251"]
 "tests/**"            = ["S101", "D", "TID251"]
+"benchmarks/**"       = ["S101"]
 "tools/**"            = ["T20"]         # scripts print their verdicts
 ```
 
@@ -348,6 +349,7 @@ of check that silently passes on a missing KEK.
 ```toml
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py", "bench_*.py"]
 addopts = ["--import-mode=importlib", "--strict-markers", "--strict-config", "-ra"]
 xfail_strict = true
 filterwarnings = ["error"]              # a deprecation in `cryptography` fails the suite, not a user
