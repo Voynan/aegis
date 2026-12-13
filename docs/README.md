@@ -56,10 +56,10 @@ files and stay out of git, like the personal `dev/notes.md` and `dev/diary/`
 
 ## Status
 
-The checkout includes the M0 tooling, [M1 pure core](prds/PRD-002-pure-core.md) and
-the [M2 envelope and stream primitives](prds/PRD-003-crypto-primitives.md).
-The published version `0.0.0` reserves the package name. The public sealing and
-unsealing API is still planned for M3. See the [v1 checklist](dev/v1-todo.md)
+The checkout includes the M0 tooling, [M1 pure core](prds/PRD-002-pure-core.md),
+[M2 envelope and stream primitives](prds/PRD-003-crypto-primitives.md) and
+[M3 public API](prds/PRD-004-public-api.md).
+The published version `0.0.0` reserves the package name. See the [v1 checklist](dev/v1-todo.md)
 for status and the [traceability guide](testing/trace-check.md) for test evidence.
 
 The design review of 2026-10-18 revised the format before the freeze

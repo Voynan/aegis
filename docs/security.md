@@ -202,7 +202,9 @@ convenient one:
   ([file-format.md § 6.3](file-format.md#63-random-access)). Truncation cannot reach your code;
   corruption in the middle still raises when that chunk is read.
 - `unseal_to_path()` writes to a temporary file, `fsync`s, and `os.replace`s only after a clean
-  return, then syncs the directory on POSIX. On failure, nothing survives.
+  return, then syncs the directory on POSIX. Until replacement, a failure leaves the
+  destination unchanged. If the directory sync fails, the authenticated file is
+  already visible and its durability is uncertain.
 - `unseal_bytes()` is all-or-nothing by construction.
 - Streaming directly to an HTTP client from a non-seekable source means the client may receive a
   truncated body under a `200` status. If that matters, unseal from a seekable source or to a

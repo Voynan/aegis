@@ -215,6 +215,7 @@ sequenceDiagram
     participant D as Destination
 
     App->>V: seal(src, dst, context)
+    Note over V: reject src is dst before any I/O
     V->>C: canonicalize(context)
     C-->>V: canonical bytes, or UsageError before any I/O
     Note over V: draw DEK and salt — os.urandom, 32 B each
@@ -239,7 +240,8 @@ sequenceDiagram
   for a file of any size.
 - **Reading ahead.** The writer must know whether a segment is the last before encrypting it, so
   it probes one byte after a full segment and carries that byte into the next segment.
-- **The pull form.** `vault.sealed(src)` performs the same steps lazily, as the reader is read
+- **The pull form.** `vault.sealed(src, context=…)` emits the header on demand. Its receipt
+  stays `None` until the reader reaches EOF successfully
   ([file-format.md § 6.1](file-format.md#61-sealing)).
 
 ## 6. Unsealing: every check, in order
@@ -322,7 +324,7 @@ flowchart TD
   a key", not "your file is broken".
 - **Seekable readers.** `unsealed()` over a seekable source runs the truncation check at open,
   on the final chunk, before returning any byte
-  ([file-format.md § 6.2](file-format.md#62-unsealing)).
+  ([file-format.md § 6.3](file-format.md#63-random-access)).
 
 ## 7. Reading at an offset
 

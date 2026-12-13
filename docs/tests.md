@@ -328,9 +328,12 @@ def test_repr_and_errors_never_contain_key_material():
   `UnsealFailed`s, which are `AegisError`s — because an `except UnsealFailed` in user code depends
   on it.
 - `vault.py`:
-  - `unseal_to_path` leaves no file behind on failure and no temporary file on success; it
-    `fsync`s before renaming, syncs the directory on POSIX, and creates the file with mode `0600`;
-  - every custody mismatch of Q26 raises its specified class before reading a byte;
+  - `unseal_to_path` cleans up the temporary file and preserves any old destination on
+    pre-replacement failure. Test mode `0600` on POSIX, file sync before replacement, and
+    directory sync afterwards on POSIX. A failed directory sync leaves the replacement visible.
+  - a shared input and output object, invalid context and incorrect caller key arguments
+    raise before any read (ADR-0048, Q23, Q26). Mismatches
+    that depend on file custody or key ID raise after the header and before any body read;
   - `seal_bytes` on `CallerHeld()` raises `UsageError` (Q46).
 
 ## 8. Coverage

@@ -37,7 +37,7 @@ git-ignored.
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
 | M2 — `envelope`, `stream` | implemented and reviewed by an independent agent | human read and module-size criterion (see M2 evidence) |
-| M3 — `keys`, `vault`, `readers`, `info` | not started | M2 |
+| M3 — `keys`, `vault`, `readers`, `info` | implemented, tested locally and reviewed by an independent agent | M2 close and Windows verification |
 | M4 — Freeze 🔒 | not started | M3; format review feedback triaged |
 | M5 — `rotate` | not started | M4 |
 | M6 — CLI | not started | M3, M5 |
@@ -197,27 +197,46 @@ The earlier October review covered the format. Independent human review remains 
 
 ### M3 — `keys.py`, `vault.py`, `readers.py`, `info.py`
 
-- [ ] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
+- [x] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
   approved before any other task.
-- [ ] `keys.py`: `EnvKey`, `FileKey` (one trailing `\n` / `\r\n` tolerated), `BytesKey`; strict
+- [x] `keys.py`: `EnvKey`, `FileKey` (one trailing `\n` / `\r\n` tolerated), `BytesKey`; strict
   base64; 32 bytes; entropy floor (all printable ASCII, or < 16 distinct values → reject);
   duplicates; `CallerHeld`; the `KeySource` protocol — `key_id`, `capacity`, `wrap`, `unwrap`,
   with `unwrap` raising `UnknownKek` for an unknown key and `KeyMismatch` for a payload that does
   not authenticate.
-- [ ] `vault.py`: `seal`, `unseal`, `seal_bytes`, `unseal_bytes`, `unseal_to_path`, `sealed`,
+- [x] `vault.py`: `seal`, `unseal`, `seal_bytes`, `unseal_bytes`, `unseal_to_path`, `sealed`,
   `unsealed`; `os.urandom` here only, behind the pure seam the vectors call; context and custody
   arguments checked before any read (Q23, Q26); `seal_bytes` refused on `CallerHeld()` (Q46);
   `unseal_to_path` with mode `0600` and a directory `fsync` on POSIX (Q21).
-- [ ] `readers.py`: `SealedReader` (receipt after EOF), `UnsealedReader` (seekable path: final
+- [x] `readers.py`: `SealedReader` (receipt after EOF), `UnsealedReader` (seekable path: final
   chunk authenticated at open, `size`, `seek` / `tell`); `chunks()` closes; no `name`; closing
   closes the source.
-- [ ] `info.py`: `inspect()` → `FileInfo`, sizes labelled as derived, `size_consistent`.
-- [ ] `Receipt.key_id` (Q7); redacted `__repr__` everywhere.
-- [ ] `aegis/__init__.py` exports exactly [architecture.md § 2.2](../architecture.md#22-the-public-api).
-- [ ] Tests: all three custody modes end to end (external through a fake KMS that imports only
+- [x] `info.py`: `inspect()` → `FileInfo`, sizes labelled as derived, `size_consistent`.
+- [x] `Receipt.key_id` (Q7); redacted `__repr__` everywhere.
+- [x] `aegis/__init__.py` exports exactly [architecture.md § 2.2](../architecture.md#22-the-public-api).
+  Include the frozen `RotationResult(outcome, recovered)` record.
+  [ADR-0046](../decisions.md#adr-0046-export-rotationresult-at-m3)
+- [x] Tests: all three custody modes end to end (external through a fake KMS that imports only
   the public API); readers' equivalence and random-access properties; P3, P4, P12, P14; the
-  secret-hygiene test; one `Vault` shared by threads; `unseal_to_path` leaves nothing behind on
-  failure and `fsync`s before renaming, Windows included.
+  secret-hygiene test; one `Vault` shared by threads; `unseal_to_path` cleans up temporary output
+  on failure and `fsync`s before renaming.
+- [ ] Confirm replacement and cleanup on Windows in the test matrix.
+
+**Local evidence (2026-12-13).** The suite passed 726 tests on each of CPython
+3.11–3.14 on macOS. The 3.14 run used the locked test environment. Ruff,
+formatting, strict mypy and per-file coverage passed. Line coverage reached
+100% in `keys.py`, `info.py` and `vault.py`, and 97.6% in `readers.py`.
+The trace checker covered 69/69 criteria. All 55 new test and benchmark functions
+had their marker locations checked against the matrix. Across 18 streaming cases,
+the maximum peak at 512 MiB was 396,450 bytes and the largest increase over
+16 MiB was zero. The [P5 measurements](../performance.md#21-m3-checkout-2026-12-13)
+are local. See [PRD-004](../prds/PRD-004-public-api.md) and the
+[test map](../testing/trace-check.md#m3-public-api).
+
+An independent agent reviewed the implementation and rechecked the fixes to
+stream aliasing, reader lifetime and buffer release. No critical or important
+finding remained. Windows verification and M2 close are still outstanding.
+[ADR-0048](../decisions.md#adr-0048-keep-input-and-output-streams-independent)
 
 ### M4 — Freeze the format 🔒
 
@@ -240,7 +259,7 @@ The earlier October review covered the format. Independent human review remains 
   before writing; journal written and synced (with its directory on POSIX); one write of the
   record at offset 73 (`os.pwrite`, or `seek` + `write`); `fsync`; journal deleted.
 - [ ] `vault.rewrap(src, dst)`: body copied byte for byte, never decrypted.
-- [ ] `RotationResult(outcome, recovered)`.
+- [ ] Return the M3 `RotationResult` from both rotation operations.
 - [ ] Tests: body identity on three platforms; idempotence; no-op on the current key; untouched
   on `UnknownKek` / `KeyMismatch`; a killed process; a simulated torn write; a corrupt journal;
   P7, P8.

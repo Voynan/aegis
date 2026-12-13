@@ -6,4 +6,6 @@ The [design documents](../README.md) govern the library's behaviour.
 
 Milestone specs and implementation plans under `superpowers/`, personal notes
 and the developer diary stay local under [ADR-0039](../decisions.md#adr-0039-milestone-specs-and-plans-are-local-working-files).
-Use the [roadmap](../roadmap.md) for the definition of done.
+Use the [roadmap](../roadmap.md) for the definition of done. The
+[M3 test map](../testing/trace-check.md#m3-public-api) links the public contracts
+to their tests and benchmark.

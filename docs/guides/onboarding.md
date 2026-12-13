@@ -2,8 +2,9 @@
 
 1. Read the [project scope](../product.md) and locate the relevant milestone in
    the [v1 checklist](../dev/v1-todo.md). The repository contains the M0 tooling,
-   the [M1 pure core](../prds/PRD-002-pure-core.md) and the [M2 crypto primitives](../prds/PRD-003-crypto-primitives.md). The [usage guide](../usage.md)
-   describes the public API the project is building.
+   the [M1 pure core](../prds/PRD-002-pure-core.md), the [M2 crypto primitives](../prds/PRD-003-crypto-primitives.md)
+   and the [M3 public API](../prds/PRD-004-public-api.md). Try the
+   [usage guide](../usage.md) from this checkout.
 2. From the repository root, set up the environment and run the suite.
 
    ```sh

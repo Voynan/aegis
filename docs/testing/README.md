@@ -8,5 +8,6 @@
 | Which coverage thresholds does the project enforce? | [Per-file coverage](../tests.md#8-coverage) |
 | Which performance targets block a release? | [Performance objectives](../performance.md) |
 
-Traceability covers [package, tooling, structured errors, headers, context, key custody and stream contracts](../stories/README.md).
+Traceability covers [the package, tooling, pure core, custody, streams and public API](../stories/README.md).
+Include `benchmarks` in the [M3 trace check](trace-check.md#m3-public-api) to locate the P5 measurement.
 The [v1 checklist](../dev/v1-todo.md) tracks the implementation of later test layers.

@@ -9,15 +9,16 @@ check the measured lines and branches. Each command answers a different question
 From the directory containing `pyproject.toml`, with `uv` available:
 
 ```sh
-uv run --script tools/trace-check/trace_check.py --docs docs --tests tests --matrix build/traceability.md
+uv run --script tools/trace-check/trace_check.py --docs docs --tests tests benchmarks --matrix build/traceability.md
 uv run pytest -m req
+uv run pytest benchmarks --benchmark-only --benchmark-json=build/bench.json
 ```
 
 The first run uses the script's isolated dependencies, PyYAML and jsonschema.
 Open `build/traceability.md` and follow the file and line number in the
 **Verification** column. The matrix is regenerated on each run and `build/` is
 git-ignored. Omit `--matrix build/traceability.md` to run just the check.
-The second command runs tests bearing the registered `req` marker.
+The second command runs marked tests in `tests/`. The third measures latency separately.
 Use `uv run pytest` for the full suite, including any tests without that marker.
 
 ## Worked example from M0
@@ -73,6 +74,20 @@ the corresponding import check from [test_purity.py](../../tests/invariants/test
 The [stream unit tests](../../tests/unit/test_stream.py) pin indexed bytes and the exact EOF
 classes. The [properties](../../tests/property/test_stream.py), [mutation cases](../../tests/adversarial/test_stream.py)
 and [I/O invariants](../../tests/invariants/test_stream_io.py) exercise the sequential entry points.
+
+## M3 public API
+
+[PRD-004](../prds/PRD-004-public-api.md) adds 23 criteria. Include both roots in
+the checker command above to verify the [NFR-002 measurement](../../benchmarks/bench_small.py).
+The benchmark records one call per sample and writes percentiles to `extra_info`.
+
+| Story | Where to start |
+| --- | --- |
+| [US-009](../stories/US-009-key-configuration.md) | [Key configuration and protocol](../../tests/unit/test_keys.py) |
+| [US-010](../stories/US-010-inspect-container.md) | [Size rules](../../tests/unit/test_info.py) and [inspection I/O](../../tests/invariants/test_inspect_io.py) |
+| [US-011](../stories/US-011-vault.md) | [Order and custody](../../tests/unit/test_vault.py), [round trips](../../tests/property/test_vault.py), [streaming](../../tests/invariants/test_vault_io.py) and [path replacement](../../tests/invariants/test_path_output.py) |
+| [US-012](../stories/US-012-public-readers.md) | [Lifetime](../../tests/unit/test_readers.py), [equivalence](../../tests/property/test_readers.py) and [random access cost](../../tests/invariants/test_reader_io.py) |
+| [US-013](../stories/US-013-public-contract.md) | [Exports](../../tests/unit/test_package.py), [sharing and redaction](../../tests/invariants/test_public_vault.py), [layers](../../tests/invariants/test_purity.py) and [memory](../../tests/invariants/test_memory.py) |
 
 ## Add a criterion or extend a test
 

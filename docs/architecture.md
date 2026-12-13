@@ -86,12 +86,12 @@ Everything `aegis/__init__.py` exports, and nothing else:
 
 | Name | What it is |
 |---|---|
-| `Vault` | `seal`, `unseal`, `seal_bytes`, `unseal_bytes`, `unseal_to_path`, `sealed`, `unsealed`, `rotate`, `rewrap` |
+| `Vault` | `seal`, `unseal`, `seal_bytes`, `unseal_bytes`, `unseal_to_path`, `sealed`, `unsealed`. M5 adds `rotate` and `rewrap` |
 | `EnvKey`, `FileKey`, `BytesKey` | local-KEK key sources ([ADR-0029](decisions.md#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor)) |
 | `CallerHeld` | the caller-custody marker |
 | `KeySource` | the protocol for external custody (§ 6) |
 | `inspect` | reads a header without a key, returns `FileInfo` |
-| `Receipt`, `FileInfo`, `RotationResult` | frozen records |
+| `Receipt`, `FileInfo`, `RotationResult` | frozen records. M5 operations will return the [rotation result](decisions.md#adr-0046-export-rotationresult-at-m3) |
 | `SealedReader`, `UnsealedReader` | the reader types, for annotations |
 | the errors of § 9 | exceptions |
 
@@ -139,6 +139,9 @@ seeks, on a real file.
 
 ## 5. Control flow
 
+Push operations check that `src` and `dst` are distinct before any other step.
+The caller supplies independent streams. [ADR-0048](decisions.md#adr-0048-keep-input-and-output-streams-independent)
+
 ### 5.1 `seal`
 
 ```
@@ -150,7 +153,7 @@ Vault.seal(src, dst, context)
   ├─ format.Core(custody, salt, commitment, custody_len).to_bytes() ─▶ 73 bytes        [pure]
   ├─ custody record ─────────────────────────────▶ envelope.wrap_local · source.wrap · none
   ├─ dst.write(core ‖ record)
-  ├─ stream.encrypt(body_key, nonce_prefix, aad, src, dst)              [pure-ish: I/O by iterator]
+  ├─ stream.iter_encrypt(body_key, nonce_prefix, aad, src) ──▶ stream.write_all(dst, block)
   └─ Receipt(size=…, algorithm=…, version=…, key=…, key_id=…)
 ```
 
@@ -170,7 +173,7 @@ Vault.unseal(src, dst, context, key=None)
         └─ raises UnsealFailed / TruncatedFile (file-format.md § 6.2)
 ```
 
-The caller owns the stream. It checks the magic, version and suite as their bytes arrive
+The caller owns the stream. The header reader checks magic, version and suite as their bytes arrive
 using the pure validators in `format.py`, then validates the 73-byte core before reading
 exactly `custody_len` more bytes. `Header.from_bytes` takes only that header. A buffer
 containing even one byte of the body raises `MalformedHeader`
@@ -182,10 +185,20 @@ reviewer cannot follow it aloud, it is wrong.
 ### 5.3 The readers
 
 `sealed()` performs § 5.1 lazily: the header on the first read, then one chunk per refill; its
-`Receipt` exists once the reader has been read to the end. `unsealed()` performs § 5.2 up to and
+read-only `receipt` is `None` until successful EOF and stays `None` after early close.
+A failed refill cannot be retried as a successful EOF. `unsealed()` performs § 5.2 up to and
 including the commitment check when it is called. With a seekable source it then authenticates
 the final chunk ([file-format.md § 6.3](file-format.md#63-random-access)) before returning, so a
-caller never receives a byte of a truncated file.
+caller never receives a byte of a truncated file. A reader takes ownership only
+when opening succeeds. Closing its chunk iterator before the first read also
+closes the source.
+
+### 5.4 Inspection
+
+`inspect(src)` uses the same staged header reader in `info.py` as `Vault`.
+It measures the body by seeking to the end or counting bytes on a pipe.
+Impossible lengths leave both derived counts unset. No value in the resulting
+`FileInfo` is authenticated. [ADR-0047](decisions.md#adr-0047-define-inspection-provider-and-reader-results)
 
 ## 6. The custody seam
 
@@ -220,6 +233,13 @@ class KeySource(Protocol):
   Aegis does not catch what it cannot name.
 - **Space.** The format stores up to `capacity` payload bytes, padded with zeros, and at most
   4 078 ([file-format.md § 3.4](file-format.md#34-external-custody-custody--0x02)).
+
+At construction, the vault checks the key ID, the integer capacity (1–4,078)
+and that both methods are callable. Invalid configuration raises
+`ConfigurationError`. A wrap outside the byte-length contract raises `UsageError`
+before output. An unwrap result other than exactly 32 bytes raises
+`KeyMismatch(reason="unwrap")` before the commitment check.
+[ADR-0047](decisions.md#adr-0047-define-inspection-provider-and-reader-results)
 
 A non-normative sketch over AWS KMS. The capacity is a bound chosen with headroom; a source
 must never return more:
@@ -373,7 +393,9 @@ production leaks:
    2. `fsync` it, and `os.replace` it only if `unseal` returns cleanly;
    3. `fsync` the directory on POSIX, so that the rename itself survives a crash.
 
-   On failure the temporary file is removed and nothing survives
+   Before replacement, a failure removes the temporary file and leaves the
+   destination unchanged. A directory sync failure leaves the authenticated
+   replacement visible, with durability uncertain
    ([ADR-0037](decisions.md#adr-0037-smaller-resolutions), Q21).
 
 Also:

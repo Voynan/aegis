@@ -16,18 +16,29 @@ attacker code: see [what it does not defend against](https://github.com/Voynan/a
 
 ## Status
 
-**Pre-1.0. There is no usable API yet.** Version `0.0.0` exists only to reserve the name on
-PyPI. An independent agent reviewed the draft [file format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md).
+**Pre-1.0.** This checkout includes the Python API for sealing, opening and inspecting
+files. The published `0.0.0` reserves the name on PyPI. The format is still under review. An independent agent reviewed the draft [file format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md).
 Further public requests for format feedback are deferred indefinitely under [ADR-0044](https://github.com/Voynan/aegis/blob/main/docs/decisions.md#adr-0044-defer-further-public-format-review-requests).
 Aegis is [not audited](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
 
-## Install
+## Try the checkout
 
-```bash
-pip install aegis-voynan    # imports as `aegis`
+Run `uv sync --locked --all-extras` in the repository, then `uv run python`.
+This example uses a temporary key that disappears when the process exits.
+
+```python
+import os
+from aegis import BytesKey, Vault
+
+vault = Vault(key=BytesKey(os.urandom(32)))
+context = {"file_id": 7}
+blob = vault.seal_bytes(b"hello", context=context)
+assert vault.unseal_bytes(blob, context=context) == b"hello"
 ```
 
-Nothing is usable before the first real release.
+The [usage guide](https://github.com/Voynan/aegis/blob/main/docs/usage.md)
+covers persistent keys, streaming and authenticated output. Rotation and the CLI
+are planned for later milestones.
 
 ## Documentation
 
