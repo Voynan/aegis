@@ -1,0 +1,94 @@
+"""Equivalence of push and pull operations on deterministic input."""
+
+from io import BytesIO, RawIOBase
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+import aegis
+from aegis import Vault
+
+
+@pytest.mark.req("US-012.AC1")
+@pytest.mark.parametrize(
+    "length", [0, 1, 15, 16, 17, 65535, 65536, 65537, 131071, 131072, 131073]
+)
+@pytest.mark.parametrize("mode", ["local", "caller", "external"])
+def test_sealed_equivalence(length, mode, custody_source, monkeypatch):
+    source = custody_source[mode]
+    vault = Vault(key=source)
+    data = (bytes(range(256)) * 513)[:length]
+    raw = BytesIO(data)
+    expected = BytesIO()
+    draws = iter([bytes(range(32)), b"s" * 32] * 2)
+    monkeypatch.setattr(aegis.vault, "urandom", lambda n: next(draws))
+    receipt = vault.seal(BytesIO(data), expected, context={})
+    if mode == "external":
+        # Replay the same provider token on identical input.
+        source.records.clear()
+    reader = vault.sealed(raw, context={})
+    assert isinstance(reader, RawIOBase)
+    assert reader.readable()
+    assert not reader.seekable()
+    assert reader.receipt is None
+    assert reader.read(0) == b""
+    assert reader.readinto(bytearray()) == 0
+    assert reader.read(5) == expected.getvalue()[:5]
+    assert raw.tell() == 0
+    assert reader.receipt is None
+    result = bytearray(expected.getvalue()[:5])
+    buf = bytearray(3001)
+    while count := reader.readinto(memoryview(buf)[1:]):
+        result.extend(buf[1 : count + 1])
+        result.extend(reader.read(37))
+    assert result == expected.getvalue()
+    assert reader.receipt == receipt
+    assert reader.read() == b""
+    assert reader.receipt == receipt
+    reader.close()
+
+
+@pytest.mark.req("US-012.AC1")
+def test_sealed_equivalence_lazy_caller(monkeypatch):
+    vault = Vault(key=aegis.CallerHeld())
+
+    def unexpected_draw(n):
+        pytest.fail("eager random draw")
+
+    monkeypatch.setattr(aegis.vault, "urandom", unexpected_draw)
+    reader = vault.sealed(BytesIO(), context={})
+    assert reader is not None
+    assert reader.read(0) == b""
+    reader.close()
+    assert reader.receipt is None
+
+
+@pytest.mark.req("US-012.AC4")
+@given(
+    st.lists(
+        st.tuples(st.integers(0, 150000), st.integers(0, 140000)),
+        min_size=1,
+        max_size=10,
+    )
+)
+def test_random_access(ranges):
+    plain = bytes(range(256)) * 513
+    vault = Vault(key=aegis.BytesKey(bytes(range(32))))
+    src = BytesIO(b"embedded" + vault.seal_bytes(plain, context={}))
+    src.seek(8)
+    with vault.unsealed(src, context={}) as reader:
+        assert reader.seekable()
+        assert reader.tell() == 0
+        for start, length in ranges:
+            assert reader.seek(start) == start
+            part = plain[start : start + length]
+            assert reader.read(length) == part
+            assert reader.tell() == start + len(part)
+        assert reader.seek(-5, 2) == len(plain) - 5
+        assert reader.seek(2, 1) == len(plain) - 3
+        assert reader.read() == plain[-3:]
+        with pytest.raises(ValueError):  # noqa: PT011 - check type only
+            reader.seek(-1)
+        with pytest.raises(ValueError):  # noqa: PT011 - check type only
+            reader.seek(0, 3)

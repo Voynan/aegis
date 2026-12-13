@@ -15,7 +15,7 @@ from .errors import (
 )
 from .info import FileInfo, inspect
 from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource
-from .readers import Receipt
+from .readers import Receipt, SealedReader, UnsealedReader
 from .vault import Vault
 
 __all__ = [
@@ -32,9 +32,11 @@ __all__ = [
     "MalformedHeader",
     "NotAnAegisFile",
     "Receipt",
+    "SealedReader",
     "TruncatedFile",
     "UnknownKek",
     "UnsealFailed",
+    "UnsealedReader",
     "UnsupportedVersion",
     "UsageError",
     "Vault",

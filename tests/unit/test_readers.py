@@ -1,0 +1,234 @@
+"""Pull reader trust boundaries and final-block validation."""
+
+from io import BytesIO, UnsupportedOperation
+
+import pytest
+
+from aegis import BytesKey, KeyMismatch, UnsealFailed, UsageError, Vault
+
+VAULT = Vault(key=BytesKey(bytes(range(32))))
+
+
+class Pipe(BytesIO):
+    def seekable(self):
+        return False
+
+    def seek(self, *args):
+        raise AssertionError("pipe seek")
+
+
+@pytest.mark.req("US-012.AC2")
+def test_pipe_reader(fragmented_reader):
+    data = b"z" * 65537
+    blob = VAULT.seal_bytes(data, context={})
+    src = fragmented_reader(blob, [7, 113])
+    reader = VAULT.unsealed(src, context={})
+    assert reader is not None
+    assert src.position == 139
+    assert not reader.seekable()
+    assert reader.size is None
+    with pytest.raises(UnsupportedOperation):
+        reader.seek(0)
+    buffer = bytearray(65536)
+    assert reader.readinto(buffer) == 65536
+    assert buffer + reader.read() == data
+    assert reader.read(1) == b""
+    damaged = Pipe(blob[:-1] + bytes([blob[-1] ^ 1]))
+    reader = VAULT.unsealed(damaged, context={})
+    assert reader.read(65536) == data[:-1]
+    with pytest.raises(UnsealFailed):
+        reader.read(1)
+
+
+@pytest.mark.req("US-012.AC2")
+def test_pipe_reader_validates_at_open():
+    blob = VAULT.seal_bytes(b"input", context={})
+    src = Pipe(blob)
+    with pytest.raises(UsageError):
+        VAULT.unsealed(src, context={"invalid": 0.5})
+    assert src.tell() == 0
+    src = Pipe(blob[:138] + bytes([blob[138] ^ 1]) + blob[139:])
+    with pytest.raises(KeyMismatch):
+        VAULT.unsealed(src, context={})
+    assert src.tell() == 139
+
+
+@pytest.mark.req("US-012.AC3")
+@pytest.mark.parametrize("size", [0, 1, 65536, 131072])
+def test_seekable_open(size):
+    blob = VAULT.seal_bytes(bytes(size), context={})
+    with VAULT.unsealed(BytesIO(blob), context={}) as reader:
+        assert reader.size == size
+    with pytest.raises(UnsealFailed) as exc:
+        VAULT.unsealed(BytesIO(blob), context={"wrong": True})
+    assert type(exc.value) is UnsealFailed
+    with pytest.raises(UnsealFailed):
+        VAULT.unsealed(BytesIO(blob[:-1] + bytes([blob[-1] ^ 1])), context={})
+
+
+@pytest.mark.req("US-012.AC3")
+def test_seekable_open_truncation():
+    from aegis import TruncatedFile
+
+    blob = VAULT.seal_bytes(bytes(65537), context={})
+    full = VAULT.seal_bytes(bytes(65536), context={})
+    for bad in [blob[:139], blob[:140], blob[:154], blob[:-17], full + b"extra"]:
+        with pytest.raises(TruncatedFile):
+            VAULT.unsealed(BytesIO(bad), context={})
+    # Format review A3. A sequential reader encounters the extra byte on lookahead.
+    with pytest.raises(UnsealFailed) as exc:
+        VAULT.unsealed(Pipe(full + b"extra"), context={}).read()
+    assert type(exc.value) is UnsealFailed
+
+
+@pytest.mark.req("US-012.AC3")
+def test_seekable_open_limit_and_empty_final():
+    from aegis import stream
+
+    class Oversized(BytesIO):
+        def seek(self, offset, whence=0):
+            if whence == 2:
+                return 139 + 65552 * 2**32 + 16
+            return super().seek(offset, whence)
+
+    blob = VAULT.seal_bytes(bytes(65537), context={})
+    with pytest.raises(UnsealFailed) as exc:
+        VAULT.unsealed(Oversized(blob), context={})
+    assert type(exc.value) is UnsealFailed
+    args = VAULT._open_body(BytesIO(blob), context={}, key=None)
+    tag = stream.encrypt_chunk(*args, b"", index=1, last=True)
+    with pytest.raises(UnsealFailed) as exc:
+        VAULT.unsealed(BytesIO(blob[:-17] + tag), context={})
+    assert type(exc.value) is UnsealFailed
+
+
+@pytest.mark.req("US-012.AC5")
+@pytest.mark.parametrize("mode", ["seal", "pipe", "seek"])
+@pytest.mark.parametrize(
+    "exit_kind", ["close", "exhaust", "abandon", "dispose", "context"]
+)
+def test_reader_lifetime(mode, exit_kind):
+    data = bytes(65538)
+    if mode == "seal":
+        src = BytesIO(data)
+        reader = VAULT.sealed(src, context={})
+    else:
+        src = (Pipe if mode == "pipe" else BytesIO)(VAULT.seal_bytes(data, context={}))
+        reader = VAULT.unsealed(src, context={})
+    assert not hasattr(reader, "name")
+    if exit_kind == "close":
+        reader.close()
+        reader.close()
+    elif exit_kind == "context":
+        with reader:
+            reader.read(1)
+    else:
+        assert hasattr(reader, "chunks")
+        chunks = reader.chunks(257)
+        first = next(chunks)
+        assert len(first) == 257
+        if exit_kind == "exhaust":
+            value = first + b"".join(chunks)
+            assert (
+                VAULT.unseal_bytes(value, context={}) if mode == "seal" else value
+            ) == data
+        elif exit_kind == "abandon":
+            chunks.close()
+        else:
+            del chunks
+    assert reader.closed
+    assert src.closed
+    with pytest.raises(ValueError):  # noqa: PT011 - check type only
+        reader.read(1)
+
+
+@pytest.mark.req("US-012.AC5")
+def test_reader_lifetime_chunk_failure():
+    src = Pipe(VAULT.seal_bytes(b"data", context={})[:-1])
+    reader = VAULT.unsealed(src, context={})
+    assert hasattr(reader, "chunks")
+    with pytest.raises(UnsealFailed):
+        list(reader.chunks())
+    assert reader.closed
+    assert src.closed
+    with VAULT.sealed(BytesIO(bytes(131072)), context={}) as reader:
+        with pytest.raises(ValueError):  # noqa: PT011 - check type only
+            next(reader.chunks(0))
+        assert max(map(len, reader.chunks(100000))) == 65536
+
+
+@pytest.mark.req("US-012.AC2")
+def test_failed_read_cannot_be_retried_as_eof():
+    blob = VAULT.seal_bytes(b"content", context={})
+    with VAULT.unsealed(Pipe(blob), context={"wrong": True}) as reader:
+        with pytest.raises(UnsealFailed):
+            reader.read()
+        with pytest.raises(ValueError):  # noqa: PT011 - unusable stream
+            reader.read(1)
+
+
+@pytest.mark.req("US-012.AC1", "US-012.AC3")
+def test_reader_metadata_is_read_only():
+    blob = VAULT.seal_bytes(b"content", context={})
+    with VAULT.unsealed(BytesIO(blob), context={}) as reader:
+        with pytest.raises(AttributeError):
+            reader.size = 0
+        assert reader.read() == b"content"
+    with VAULT.sealed(BytesIO(b"content"), context={}) as reader:
+        with pytest.raises(AttributeError):
+            reader.receipt = object()
+        assert reader.receipt is None
+
+
+@pytest.mark.req("US-012.AC5")
+@pytest.mark.parametrize("mode", ["seal", "pipe", "seek"])
+@pytest.mark.parametrize("explicit", [True, False])
+def test_abandon_chunks_before_first_read(mode, explicit):
+    if mode == "seal":
+        src = BytesIO(b"plain")
+        reader = VAULT.sealed(src, context={})
+    else:
+        src = (Pipe if mode == "pipe" else BytesIO)(
+            VAULT.seal_bytes(b"plain", context={})
+        )
+        reader = VAULT.unsealed(src, context={})
+    position = src.tell()
+    chunks = reader.chunks()
+    assert src.tell() == position
+    if explicit:
+        chunks.close()
+    else:
+        del chunks
+    assert reader.closed
+    assert src.closed
+
+
+@pytest.mark.req("US-012.AC5")
+def test_failed_open_leaves_source_with_caller():
+    import gc
+
+    blob = VAULT.seal_bytes(b"data", context={})
+    src = BytesIO(blob)
+    with pytest.raises(UnsealFailed):
+        VAULT.unsealed(src, context={"wrong": True})
+    gc.collect()
+    assert not src.closed
+    src.seek(0)
+    with VAULT.unsealed(src, context={}) as reader:
+        assert reader.read() == b"data"
+    assert src.closed
+
+
+@pytest.mark.req("US-012.AC2", "US-012.AC4")
+@pytest.mark.parametrize("stream_type", [Pipe, BytesIO])
+def test_readinto_releases_buffer_even_on_failure(stream_type):
+    blob = bytearray(VAULT.seal_bytes(b"d" * 131073, context={}))
+    blob[139 + 65552] ^= 1
+    with VAULT.unsealed(stream_type(blob), context={}) as reader:
+        buf = bytearray(100000)
+        with pytest.raises(UnsealFailed) as failure:
+            reader.readinto(buf)
+        assert type(failure.value) is UnsealFailed
+        assert buf[:65536] == b"d" * 65536
+        assert not any(buf[65536:])
+        buf.clear()  # The exception traceback is still alive here.
