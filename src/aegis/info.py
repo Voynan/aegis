@@ -1,0 +1,99 @@
+"""Inspect a v1 container without keys or body decryption."""
+
+from dataclasses import dataclass
+from io import SEEK_END
+from typing import BinaryIO
+
+from . import format as fmt
+from .errors import UsageError
+
+
+def _read(src: BinaryIO, size: int) -> bytes:
+    part: object = src.read(size)
+    if not isinstance(part, bytes) or len(part) > size:
+        raise UsageError(field="src", reason="invalid_read")
+    return part
+
+
+def _fill(src: BinaryIO, size: int) -> bytes:
+    data = bytearray()
+    while len(data) < size:
+        part = _read(src, size - len(data))
+        if not part:
+            break
+        data.extend(part)
+    return bytes(data)
+
+
+def _read_header(src: BinaryIO) -> fmt.Header:
+    prefix = b""
+    while len(prefix) < len(fmt.MAGIC):
+        part = _read(src, len(fmt.MAGIC) - len(prefix))
+        prefix += part
+        if not part or not fmt.MAGIC.startswith(prefix):
+            fmt.check_magic(prefix)
+    prefix += _fill(src, 1)
+    fmt.check_version(prefix)
+    prefix += _fill(src, 1)
+    fmt.check_suite(prefix)
+    raw = prefix + _fill(src, fmt.CORE_LEN - len(prefix))
+    core = fmt.Core.from_bytes(raw)
+    return fmt.Header.from_bytes(raw + _fill(src, core.custody_len))
+
+
+@dataclass(frozen=True)
+class FileInfo:
+    """Header metadata and unauthenticated size-derived counts."""
+
+    version: int
+    suite: int
+    custody: int
+    key_id: bytes | None
+    header_size: int
+    container_size: int
+    chunks: int | None
+    plaintext_size: int | None
+    size_consistent: bool
+
+
+def _size_fields(body_len: int) -> tuple[int | None, int | None]:
+    if body_len < 16:
+        return None, None
+    preceding, remainder = divmod(body_len - 1, 65_552)
+    last_len = remainder + 1
+    if preceding >= 2**32 or last_len < 16 or (preceding and last_len == 16):
+        return None, None
+    return preceding + 1, preceding * 65_536 + last_len - 16
+
+
+def inspect(src: BinaryIO) -> FileInfo:
+    """Read the header and measure the remaining stream without authentication.
+
+    A non-seekable source is consumed to EOF. Impossible body lengths leave
+    both chunks and plaintext_size unset.
+
+    Raises:
+        FormatError: The header is invalid or unsupported.
+        UsageError: The source did not return blocking binary data.
+    """
+    header = _read_header(src)
+    size = fmt.CORE_LEN + header.core.custody_len
+    body_len = 0
+    if getattr(src, "seekable", lambda: False)():
+        body_start = src.tell()
+        body_len = src.seek(0, SEEK_END) - body_start
+    else:
+        while part := _read(src, 65_536):
+            body_len += len(part)
+    chunks, plaintext = _size_fields(body_len)
+    return FileInfo(
+        fmt.VERSION,
+        fmt.SUITE,
+        header.core.custody,
+        header.record.key_id if header.record else None,
+        size,
+        size + body_len,
+        chunks,
+        plaintext,
+        chunks is not None,
+    )
