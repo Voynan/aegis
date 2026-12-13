@@ -1,6 +1,40 @@
 """Aegis: streaming envelope encryption for files at rest."""
 
-# Recognised by type checkers, and spares importing `typing` at runtime.
+from .errors import (
+    AegisError,
+    ConfigurationError,
+    FormatError,
+    KeyMismatch,
+    MalformedHeader,
+    NotAnAegisFile,
+    TruncatedFile,
+    UnknownKek,
+    UnsealFailed,
+    UnsupportedVersion,
+    UsageError,
+)
+from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource
+
+__all__ = [
+    "AegisError",
+    "BytesKey",
+    "CallerHeld",
+    "ConfigurationError",
+    "EnvKey",
+    "FileKey",
+    "FormatError",
+    "KeyMismatch",
+    "KeySource",
+    "MalformedHeader",
+    "NotAnAegisFile",
+    "TruncatedFile",
+    "UnknownKek",
+    "UnsealFailed",
+    "UnsupportedVersion",
+    "UsageError",
+]
+
+# Keep the lazy version visible to static type checkers.
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     __version__: str

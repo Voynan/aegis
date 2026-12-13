@@ -19,9 +19,14 @@ class AegisError(Exception):
 class ConfigurationError(AegisError):
     """A key source could not be configured."""
 
-    _message = "Check the key configuration"
+    _message = "Check the external key source configuration."
 
     def __init__(self, *, field: str, reason: str) -> None:
+        if field == "key" and reason != "protocol":
+            self._message = (
+                "Check the local key. Generate a new key with os.urandom(32) "
+                "and use base64.b64encode for files or environment variables."
+            )
         self.field = field
         super().__init__(reason=reason)
 
