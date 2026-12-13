@@ -55,3 +55,80 @@ def test_type_checkers_reject_unknown_attributes(tmp_path):
     assert "probe.py:3: error" in out.stdout
     assert "[attr-defined]" in out.stdout
     assert "probe.py:2:" not in out.stdout
+
+
+@pytest.mark.req("US-013.AC1")
+def test_public_surface(tmp_path):
+    from dataclasses import FrozenInstanceError
+
+    names = {
+        "Vault",
+        "EnvKey",
+        "FileKey",
+        "BytesKey",
+        "KeySource",
+        "CallerHeld",
+        "inspect",
+        "Receipt",
+        "FileInfo",
+        "RotationResult",
+        "SealedReader",
+        "UnsealedReader",
+        "AegisError",
+        "ConfigurationError",
+        "FormatError",
+        "NotAnAegisFile",
+        "UnsupportedVersion",
+        "MalformedHeader",
+        "UnknownKek",
+        "UnsealFailed",
+        "KeyMismatch",
+        "TruncatedFile",
+        "UsageError",
+    }
+    assert set(aegis.__all__) == names
+    for name in names:
+        assert getattr(aegis, name) is not None
+    result = aegis.RotationResult("already_current", recovered=True)
+    assert result.outcome == "already_current"
+    assert result.recovered
+    with pytest.raises(FrozenInstanceError):
+        result.recovered = False
+    probe = tmp_path / "consumer.py"
+    probe.write_text(
+        "from aegis import " + ", ".join(sorted(names)) + "\n"
+        'result = RotationResult("rotated", recovered=False)\n'
+        "vault = Vault(key=CallerHeld())\n"
+        "def abandon(reader: SealedReader | UnsealedReader) -> None:\n"
+        "    reader.chunks().close()\n"
+    )
+    out = subprocess.run(  # noqa: S603 — local type probe
+        [sys.executable, "-m", "mypy", "--strict", str(probe)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert out.returncode == 0, out.stdout
+
+
+@pytest.mark.req("US-013.AC1", "US-001.AC2")
+def test_public_surface_imports():
+    code = (
+        "import sys; before = set(sys.modules); import aegis; "
+        "print({'aegis.cli', 'click', 'importlib.metadata'}.isdisjoint("
+        "set(sys.modules) - before))"
+    )
+    out = subprocess.run(  # noqa: S603 — fixed interpreter command
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "True"
+
+
+@pytest.mark.req("US-013.AC1")
+def test_reader_hints_are_resolvable():
+    from typing import get_type_hints
+
+    for reader in (aegis.SealedReader, aegis.UnsealedReader):
+        hints = get_type_hints(reader.readinto)
+        assert hints["return"] is int
+        assert "buffer" in hints

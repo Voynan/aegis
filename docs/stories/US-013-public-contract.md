@@ -1,0 +1,13 @@
+---
+id: US-013
+title: Use the typed public API across threads
+prd: PRD-004
+---
+
+# US-013 — Use the typed public API across threads
+
+- **US-013.AC1** — All documented top-level names, including frozen RotationResult, import and type-check. Import keeps the CLI and metadata lookup lazy.
+- **US-013.AC2** — Independent operations may share a vault when its source is thread-safe.
+- **US-013.AC3** — Aegis rendering, exceptions and logging protect key material and plaintext. The package leaves host logging configuration to the application.
+- **US-013.AC4** — Aegis module dependencies follow the architecture. Randomness and environment reads stay at their designated edges, and the test provider uses only public Aegis imports.
+- **US-013.AC5** — Every streaming path and custody mode keeps the 512 MiB peak within 1 MiB and growth over 16 MiB within 64 KiB.

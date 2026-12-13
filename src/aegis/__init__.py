@@ -1,5 +1,7 @@
 """Aegis: streaming envelope encryption for files at rest."""
 
+import logging
+
 from .errors import (
     AegisError,
     ConfigurationError,
@@ -16,7 +18,7 @@ from .errors import (
 from .info import FileInfo, inspect
 from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource
 from .readers import Receipt, SealedReader, UnsealedReader
-from .vault import Vault
+from .vault import RotationResult, Vault
 
 __all__ = [
     "AegisError",
@@ -32,6 +34,7 @@ __all__ = [
     "MalformedHeader",
     "NotAnAegisFile",
     "Receipt",
+    "RotationResult",
     "SealedReader",
     "TruncatedFile",
     "UnknownKek",
@@ -42,6 +45,8 @@ __all__ = [
     "Vault",
     "inspect",
 ]
+
+logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 # Keep the lazy version visible to static type checkers.
 TYPE_CHECKING = False
