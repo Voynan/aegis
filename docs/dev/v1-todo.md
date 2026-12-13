@@ -37,7 +37,7 @@ git-ignored.
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
 | M2 — `envelope`, `stream` | implemented and reviewed by an independent agent | human read and module-size criterion (see M2 evidence) |
-| M3 — `keys`, `vault`, `readers`, `info` | implemented, tested locally and reviewed by an independent agent | M2 close and Windows verification |
+| M3 — `keys`, `vault`, `readers`, `info` | implemented, reviewed by an independent agent and verified in CI | M2 close |
 | M4 — Freeze 🔒 | not started | M3; format review feedback triaged |
 | M5 — `rotate` | not started | M4 |
 | M6 — CLI | not started | M3, M5 |
@@ -220,7 +220,7 @@ The earlier October review covered the format. Independent human review remains 
   the public API); readers' equivalence and random-access properties; P3, P4, P12, P14; the
   secret-hygiene test; one `Vault` shared by threads; `unseal_to_path` cleans up temporary output
   on failure and `fsync`s before renaming.
-- [ ] Confirm replacement and cleanup on Windows in the test matrix.
+- [x] Confirm replacement and cleanup on Windows in the test matrix.
 
 **Local evidence (2026-12-13).** The suite passed 726 tests on each of CPython
 3.11–3.14 on macOS. The 3.14 run used the locked test environment. Ruff,
@@ -235,8 +235,14 @@ are local. See [PRD-004](../prds/PRD-004-public-api.md) and the
 
 An independent agent reviewed the implementation and rechecked the fixes to
 stream aliasing, reader lifetime and buffer release. No critical or important
-finding remained. Windows verification and M2 close are still outstanding.
-[ADR-0048](../decisions.md#adr-0048-keep-input-and-output-streams-independent)
+finding remained. [ADR-0048](../decisions.md#adr-0048-keep-input-and-output-streams-independent)
+
+**CI evidence (2026-12-13).** [PR #24](https://github.com/Voynan/aegis/pull/24)
+passed [all twelve test jobs and `ci-ok`](https://github.com/Voynan/aegis/actions/runs/49164378509)
+on Ubuntu, macOS and Windows with CPython 3.11–3.14. The
+[Windows 3.11 job](https://github.com/Voynan/aegis/actions/runs/49164378509/job/151240381954)
+passed 724 tests, including all ten applicable path-output cases. Only the
+two POSIX directory sync cases were skipped. M2 close remains outstanding.
 
 ### M4 — Freeze the format 🔒
 
