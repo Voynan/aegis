@@ -8,7 +8,7 @@ from io import BytesIO
 from os import urandom
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import BinaryIO, cast
+from typing import BinaryIO, Literal, cast
 
 from . import envelope, stream
 from . import format as fmt
@@ -20,6 +20,14 @@ from .readers import Receipt, SealedReader, UnsealedReader
 
 _Context = Mapping[str, str | bytes | int | bool | None]
 _Source = EnvKey | FileKey | BytesKey | CallerHeld | KeySource
+
+
+@dataclass(frozen=True)
+class RotationResult:
+    """Custody rotation outcome and whether a journal was recovered."""
+
+    outcome: Literal["rotated", "already_current", "skipped_caller_held"]
+    recovered: bool
 
 
 def _check_streams(src: BinaryIO, dst: BinaryIO) -> None:

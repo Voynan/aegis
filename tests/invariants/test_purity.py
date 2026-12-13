@@ -83,3 +83,92 @@ def test_crypto_permission_is_opt_in():
 @pytest.mark.req("US-008.AC7")
 def test_stream_is_pure():
     assert_pure("stream", {"errors"}, allow_crypto=True)
+
+
+@pytest.mark.req("US-013.AC4")
+@pytest.mark.parametrize(
+    ("module", "source"),
+    [
+        ("readers", "from .vault import Vault"),
+        ("info", "import aegis.readers as hidden"),
+        ("vault", "import os as system\nsystem.getenv('EXAMPLE')"),
+        ("keys", "from os import urandom as draw\ndraw(32)"),
+        ("keys", "import os\nos.urandom(32)"),
+        ("vault", "from os import environ as hidden"),
+        ("provider", "from aegis.envelope import schedule"),
+    ],
+)
+def test_public_layers_reject_violations(module, source):
+    with pytest.raises(AssertionError):
+        check_imports(module, source)
+
+
+@pytest.mark.req("US-013.AC4")
+def test_public_layers():
+    from pathlib import Path
+
+    for name in ["keys", "readers", "info", "vault"]:
+        path = files("aegis").joinpath(f"{name}.py")
+        check_imports(name, path.read_text(encoding="utf-8"))
+    fixtures = (Path(__file__).parents[1] / "conftest.py").read_text(encoding="utf-8")
+    provider = next(
+        node
+        for node in ast.walk(ast.parse(fixtures))
+        if isinstance(node, ast.FunctionDef) and node.name == "fake_kms"
+    )
+    check_imports("provider", ast.unparse(provider))
+
+
+def check_imports(module, source):
+    import aegis
+
+    allowed = {
+        "info": {"errors", "format"},
+        "keys": {"envelope", "errors"},
+        "readers": {"stream", "format", "errors"},
+        "vault": {
+            "keys",
+            "format",
+            "context",
+            "envelope",
+            "errors",
+            "info",
+            "readers",
+            "stream",
+        },
+        "provider": set(aegis.__all__),
+    }
+    for path in imported_paths(source):
+        root, _, member = path.partition(".")
+        if root == "aegis":
+            assert member.partition(".")[0] in allowed[module]
+        if path == "os.urandom":
+            assert module == "vault"
+        if path in {"os.environ", "os.getenv"}:
+            assert module == "keys"
+        assert root not in {"random", "secrets", "cryptography", "click"}
+
+
+def imported_paths(source):
+    paths = set()
+    os_names = set()
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                paths.add(alias.name)
+                if alias.name == "os":
+                    os_names.add(alias.asname or "os")
+        elif isinstance(node, ast.ImportFrom):
+            base = "aegis" if node.level else ""
+            if node.module:
+                base = f"{base}.{node.module}" if base else node.module
+            paths.update(f"{base}.{alias.name}" for alias in node.names)
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id in os_names
+        ):
+            paths.add(f"os.{node.attr}")
+    return paths
