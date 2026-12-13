@@ -17,6 +17,7 @@ wording to the pytest functions that exercise it.
 | [US-009 — Configure key custody](US-009-key-configuration.md) | Python library users and maintainers |
 | [US-010 — Inspect an untrusted container](US-010-inspect-container.md) | Python library users and maintainers |
 | [US-011 — Seal and open files with a shared vault](US-011-vault.md) | Python library users and maintainers |
+| [US-012 — Read sealed containers and authenticated plaintext](US-012-public-readers.md) | Python library users and maintainers |
 
 Use the [story template](../_templates/story.md) for a new contract and the
 [trace-check guide](../testing/trace-check.md) to link it to a test.

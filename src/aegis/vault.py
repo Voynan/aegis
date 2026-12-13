@@ -16,7 +16,7 @@ from .context import canonicalize, context_hash
 from .errors import ConfigurationError, KeyMismatch, UnknownKek, UsageError
 from .info import _read_header
 from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource, _LocalKeys
-from .readers import Receipt
+from .readers import Receipt, SealedReader, UnsealedReader
 
 _Context = Mapping[str, str | bytes | int | bool | None]
 _Source = EnvKey | FileKey | BytesKey | CallerHeld | KeySource
@@ -244,3 +244,24 @@ class Vault:
         self, src: BinaryIO, canonical: bytes
     ) -> Generator[bytes, None, Receipt]:
         return (yield from self._seal_parts(src, canonical, urandom(32), urandom(32)))
+
+    def sealed(self, src: BinaryIO, *, context: _Context) -> SealedReader:
+        """Return a lazy container reader that owns src.
+
+        Raises:
+            UsageError: The context is invalid. Stream and wrapping errors
+                surface when the caller reads.
+        """
+        return SealedReader(src, self._start_seal(src, canonicalize(context)))
+
+    def unsealed(
+        self, src: BinaryIO, *, context: _Context, key: bytes | None = None
+    ) -> UnsealedReader:
+        """Open a plaintext reader, checking custody and commitment immediately.
+
+        Raises:
+            AegisError: Same errors as unseal. Seekable streams authenticate
+                the final chunk at open. Other chunks are checked on read.
+        """
+        inputs = self._open_body(src, context=context, key=key)
+        return UnsealedReader(src, inputs)

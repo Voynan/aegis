@@ -259,8 +259,10 @@ def test_external_rejected_record(fake_kms, offset, error):
     "method",
     [
         "seal",
+        "sealed",
         "seal_bytes",
         "unseal",
+        "unsealed",
         "unseal_bytes",
         "unseal_to_path",
     ],
@@ -274,8 +276,10 @@ def test_context_required_before_io(method, tmp_path):
         args = (DATA,)
     elif method == "unseal_to_path":
         args = (src, path)
-    else:
+    elif method in {"seal", "unseal"}:
         args = (src, dst)
+    else:
+        args = (src,)
     with pytest.raises(TypeError):
         call(*args)
     with pytest.raises(errors.UsageError):
