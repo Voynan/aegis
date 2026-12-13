@@ -130,13 +130,15 @@ The public API is fixed here.
   ([ADR-0036](decisions.md#adr-0036-inspect-and-the-cli-contract)).
 - `Receipt` with `key_id` (Q7); redacted `__repr__` everywhere key material can reach.
 - `aegis/__init__.py` exports exactly [architecture.md § 2.2](architecture.md#22-the-public-api).
+  This includes the frozen `RotationResult(outcome, recovered)` record.
+  [ADR-0046](decisions.md#adr-0046-export-rotationresult-at-m3)
 
 **DoD:**
 - the end-to-end round-trip works in all three custody modes, external custody through a fake
   KMS that imports only the public API;
 - the readers pass their equivalence and random-access properties;
-- `unseal_to_path` leaves nothing behind on failure and `fsync`s before renaming, tested on
-  Windows too;
+- `unseal_to_path` removes temporary output on failure, preserves the destination until
+  replacement and `fsync`s before renaming, tested on Windows too;
 - the secret-hygiene test passes;
 - the constant-memory invariant holds at 512 MB for every streaming path.
 
@@ -168,7 +170,8 @@ decides everything this milestone needs.
 - The journal: written and synced before the record, deleted after; leftover journals recovered
   before any new work (Q9, option 3).
 - `vault.rewrap(src, dst)` for object stores: the body copied byte for byte, never decrypted.
-- `RotationResult`; no-op when the file is already under the primary key.
+- Both operations return the `RotationResult` record introduced in M3. Rotation
+  reports a no-op when the file is already under the primary key.
 
 **DoD:**
 - the body-byte-identity test passes on all three platforms;

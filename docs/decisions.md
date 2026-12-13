@@ -59,6 +59,9 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0043](#adr-0043-bind-the-local-wrapping-key-to-the-header-core) | Bind the local wrapping key to the header core | accepted |
 | [0044](#adr-0044-defer-further-public-format-review-requests) | Defer further public format review requests | accepted |
 | [0045](#adr-0045-reject-invalid-write-counts) | Reject invalid write counts | accepted |
+| [0046](#adr-0046-export-rotationresult-at-m3) | Export `RotationResult` at M3 | accepted |
+| [0047](#adr-0047-define-inspection-provider-and-reader-results) | Define inspection, provider and reader results | accepted |
+| [0048](#adr-0048-keep-input-and-output-streams-independent) | Keep input and output streams independent | accepted |
 
 ---
 
@@ -1330,6 +1333,89 @@ only when it is in the range `1..remaining`. Raise `UsageError` otherwise.
 count can silently drop bytes. Positive partial writes still drain the entire
 buffer. The rule concerns the caller's I/O contract and changes no v1 byte.
 [Stream criteria](stories/US-008-authenticated-stream.md)
+
+---
+
+## ADR-0046: Export `RotationResult` at M3
+
+**Status:** accepted (2026-12-13) during M3 spec review.
+
+**Context.** M3 delivers the top-level names in the [public API](architecture.md#22-the-public-api).
+That list includes the frozen result of rotation, whose file operations belong to M5.
+
+**Decision.** M3 exports `aegis.RotationResult` with the `outcome` and `recovered`
+fields defined by [ADR-0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs).
+M5 implements `Vault.rotate` and `Vault.rewrap` and returns that record from both.
+
+**Why and consequences.** Publishing the type in M3 lets callers import it and lets
+the M3 package tests verify the public names. M5 can then test the actual outcomes
+and journal recovery against the existing type. Deferring the type would leave the
+M3 exports incomplete. Bringing the operations forward would move rotation ahead of
+the M4 format freeze. [Roadmap](roadmap.md)
+
+---
+
+## ADR-0047: Define inspection, provider and reader results
+
+**Status:** accepted (2026-12-13) during M3 plan review.
+
+**Context.** The v1 format defines possible file lengths, the external record and
+how to verify a key. The Python interface also needs to represent missing results
+and identify which party can correct a failed call.
+
+**Decision.**
+
+- [Inspection](usage.md#35-inspection) preserves the observed header and container
+  lengths. For impossible body lengths, `FileInfo.size_consistent` is false and
+  both `chunks` and `plaintext_size` are `None`. This includes a tag-only final
+  chunk after a full chunk, a missing or short tag and a count above the v1 limit.
+- [External custody](architecture.md#6-the-custody-seam) requires a 16-byte,
+  nonzero key ID, integer capacity from 1 through 4,078 and callable `wrap` and
+  `unwrap` methods. Invalid configuration raises `ConfigurationError`. A wrap
+  must return bytes of length 1 through capacity. Otherwise Aegis raises
+  `UsageError` before emitting a header. A recovered value other than 32 bytes
+  raises `KeyMismatch(reason="unwrap")`. A 32-byte key that fails commitment
+  raises `KeyMismatch(reason="commitment")`. Provider exceptions propagate.
+- [Reader receipts](usage.md#34-the-readers) are available only after a successful
+  read through EOF. Before that, including after early close, `receipt` is `None`.
+
+**Why.** Zero is a legitimate plaintext size. Guessing a count from invalid
+geometry would make an impossible container look plausible. Configuration and
+wrap errors call for the application to fix its source. An invalid recovered key
+must stop decryption before the body. Publishing a partial receipt would let an
+abandoned operation look complete.
+
+**Consequences.** Callers check for missing values. The alternatives of raising on
+impossible lengths, treating provider outages as authentication failures and
+raising on access to an unfinished receipt would lose useful inspection data,
+hide operational failures or complicate ordinary reader state checks. These
+choices leave the wire format and the M4 review of A2 and A3 unchanged.
+
+---
+
+## ADR-0048: Keep input and output streams independent
+
+**Status:** accepted (2026-12-13) during M3 implementation review.
+
+**Context.** Sealing writes a header before reading the plaintext. Using the
+same stream for both arguments can therefore overwrite the input. Unsealing
+into the input stream can append plaintext to a sealed container. A separate
+question arises when an unsealed reader fails its final check at open.
+
+**Decision.** `seal` and `unseal` reject `src is dst` with `UsageError` before any
+I/O or random draws. Callers provide independent streams and retain ownership.
+For pull operations, ownership passes to the reader only on successful open.
+Closing or abandoning `chunks()` closes the reader even before the first read.
+[Reader contract](#adr-0032-pull-style-readers-vaultsealed-and-vaultunsealed-seekable-when-the-source-is)
+
+**Why.** A check by identity works on files, pipes and application streams.
+Relying on callers alone risks silent data loss. Buffering the whole input to
+permit in-place use would violate the memory contract. An unsuccessful open
+must leave a caller-owned stream usable regardless of the point of failure.
+
+**Consequences.** Different objects can still refer to the same storage.
+The caller must prevent that aliasing. On a failed open the stream remains
+open, but the caller may need to reposition it. See [usage](usage.md#34-the-readers).
 
 ---
 

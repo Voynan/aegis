@@ -1,11 +1,18 @@
 # Usage
 
-Everything a developer needs, in the order they need it. This document describes the
-intended 1.0 API; no code exists yet.
+The checkout implements sealing, opening, readers and inspection. Sections 8 and 9
+describe the planned rotation operations (M5) and CLI (M6). The format remains
+subject to review before the M4 freeze.
 
 ---
 
 ## 1. Install
+
+The published `0.0.0` reserves the package name. For the current API, run
+`uv sync --locked --all-extras` from the repository root. Run the Python examples
+with `uv run python`. Keep the key from § 2 if you need to reopen the file.
+
+The following commands are for the planned release.
 
 ```bash
 pip install aegis-voynan              # core — one dependency: cryptography
@@ -72,8 +79,12 @@ data = vault.unseal_bytes(blob, context={...})
 Push when you write to a file or a socket you own. Pull when an API wants something to *read
 from*: a storage backend, an HTTP response, a boto3 upload.
 
-`src` and `dst` are any binary file-like objects: real files, `BytesIO`, sockets, a Django
-`UploadedFile`, an S3 body. Short reads and partial writes are handled; segment boundaries never
+Use independent streams for input and output. Passing the same object to both
+arguments raises `UsageError` before any I/O. Aegis cannot detect two different
+wrappers over the same storage. [ADR-0048](decisions.md#adr-0048-keep-input-and-output-streams-independent)
+
+`src` and `dst` are binary file-like objects, including real files, `BytesIO`, a Django
+`UploadedFile` and an S3 body. Short reads and partial writes are handled; segment boundaries never
 depend on how much one `read()` returned. Non-blocking and text streams are rejected with
 `UsageError`.
 
@@ -83,8 +94,11 @@ depend on how much one `read()` returned. Non-blocking and text streams are reje
 vault.unseal_to_path(src_stream, "out.pdf", context={...})
 ```
 
-Use this whenever the destination is a path on disk: it writes atomically and durably, and the
-file is created with mode `0600`. See § 7 for why it matters.
+The temporary file is private (mode `0600` on POSIX). Authentication and file
+sync finish before replacement. An earlier failure preserves any existing
+destination. If syncing the directory fails on POSIX, the new file is already
+visible and durability is uncertain. Windows has no directory sync here, so
+rename durability depends on the filesystem. See § 7 for the streaming trust boundary.
 
 ### 3.3 The receipt
 
@@ -113,16 +127,38 @@ s3.upload_fileobj(reader, "bucket", "contract.aegis")
 receipt = reader.receipt         # available once the reader has been read to the end
 ```
 
+- **Check for completion.** `reader.receipt` is read-only and remains `None` until
+  the sealed reader observes EOF. Closing early leaves it unset. If a read fails
+  while obtaining the next chunk, discard the reader. Further reads raise
+  `ValueError` so a failed operation cannot look complete.
 - **Errors come early.** Opening an unsealed reader checks the header, recovers the key and
   verifies the key commitment. With a seekable source, it also authenticates the final chunk.
   `UnknownKek`, `KeyMismatch` and a truncated seekable file raise at open, before you read a
   byte.
-- **A reader owns its source.** Closing the reader closes `src`, as `io` wrappers do.
-- **`chunks()` closes the reader** when it is exhausted or abandoned, so it can go straight into a
-  streaming HTTP response.
+- **A reader owns its source after opening.** Closing the reader closes `src`. If
+  opening fails, the caller still owns the stream and its position may have changed.
+- **`chunks()` closes the reader** on exhaustion or abandonment, even if no bytes
+  have been requested. Call `close()` on the iterator for immediate cleanup.
 - **Readers have no `name`.** Pass the filename and content type to your framework yourself;
   a ciphertext's name would give the wrong size.
 - **One reader, one thread.** Readers are not thread-safe.
+
+### 3.5 Inspection
+
+```python
+from aegis import inspect
+
+with open("contract.aegis", "rb") as src:
+    info = inspect(src)
+    print(info.version, info.suite, info.custody, info.key_id)
+    print(info.header_size, info.container_size, info.size_consistent)
+```
+
+Inspection reads the header without a key, seeks to the end when possible and
+otherwise counts bytes to EOF. All metadata is unauthenticated. If the length
+is impossible, `size_consistent` is false and `chunks` and `plaintext_size` are
+both `None`. Plausible lengths alone cannot detect tampering. To authenticate a
+file, unseal it completely. [ADR-0047](decisions.md#adr-0047-define-inspection-provider-and-reader-results)
 
 ## 4. `context`: the one thing to get right
 
@@ -189,9 +225,9 @@ than guessed by ours.
 Ordering does not matter: `{"a": 1, "b": 2}` and `{"b": 2, "a": 1}` produce the same bytes
 ([file-format.md § 5](file-format.md#5-canonical-serialization-of-context)).
 
-If a payload genuinely has no record to bind to, pass `context={}` explicitly. Omitting the
-argument or passing `None` raises `UsageError`: the absence of binding should be a visible
-choice in your code, not an accident.
+If a payload genuinely has no record to bind to, pass `context={}` explicitly. Python raises
+`TypeError` if you omit the required keyword. Passing `None` raises `UsageError`.
+Both errors occur before any read.
 
 ## 5. Key custody: the only knob
 
@@ -211,13 +247,11 @@ The server can read every file it stores. This is what you want for a normal pro
 the application renders, indexes or processes user documents.
 
 All three validate at construction, so a bad key fails at startup with `ConfigurationError`,
-never in the middle of an upload. A key must:
-- decode to exactly 32 bytes;
-- look random: Aegis rejects a key whose bytes are all printable characters, which is what a
-  base64-encoded passphrase looks like;
-- appear only once across `primary` and `previous`.
+never in the middle of an upload. Each raw key must be exactly 32 bytes long,
+contain at least 16 distinct byte values and include a byte outside printable
+ASCII. Each key may appear only once across `primary` and `previous`.
 
-`FileKey` accepts the file with or without one trailing newline. In production, prefer
+`FileKey` accepts one optional trailing LF or CRLF. In production, prefer
 `FileKey` or `BytesKey` to `EnvKey`: environment variables are inherited by child processes and
 readable through `/proc` ([security.md § 5.1](security.md#51-choosing-a-key-source)).
 
@@ -236,6 +270,11 @@ vault = Vault(key=MyKms(...))
 
 - **Aegis draws the data key.** Your source only wraps and unwraps it, and stores up to
   `capacity` bytes in the header.
+- **Check your provider.** Use a nonzero 16-byte ID and integer capacity of
+  1 through 4,078. Invalid configuration raises `ConfigurationError`. A wrap
+  must return 1 through `capacity` bytes or sealing raises `UsageError` before
+  writing the header. Return exactly 32 bytes from `unwrap` or Aegis raises
+  `KeyMismatch`. Operational failures propagate unchanged.
 - **Bind `aad`.** Pass it as the encryption context or additional authenticated data when your
   KMS supports one.
 - **Errors from `unwrap`.** Raise `UnknownKek` for a key id you do not manage, and
@@ -308,7 +347,7 @@ corruption and raises `UnsealFailed`.
 
 **Debugging an `UnsealFailed`, in order:**
 1. Is the context byte-identical to what you sealed with — same keys, same types, `42` not `"42"`?
-2. Is the file complete? `aegis inspect` prints `size consistent: no` for impossible sizes. A
+2. Is the file complete? `inspect(src).size_consistent` is false for impossible sizes. A
    complete file is exactly `header + n + 16 × max(1, ceil(n / 65536))` bytes, where the header is
    139 bytes for a local KEK and 73 for caller-held.
 3. Has the file been through anything text-oriented — a `TextIOWrapper`, a JSON round-trip, git
@@ -330,7 +369,7 @@ This is inherent to every streaming AEAD over a stream that cannot seek, not a d
 Aegis. Four ways to live with it:
 
 ```python
-# 1. Best when the destination is a path: atomic and durable. Nothing survives a failure.
+# 1. Replace a path only after the complete file authenticates and syncs (§ 3.2).
 vault.unseal_to_path(src, "out.pdf", context={...})
 
 # 2. Best when the source can seek: truncation is caught at open, before any byte.
@@ -346,6 +385,9 @@ data = vault.unseal_bytes(blob, context={...})
 ```
 
 ## 8. Rotating your master key
+
+The rotation operations in this section are planned for M5. The frozen
+`RotationResult` type is already importable in the checkout.
 
 Three steps, and file bodies are never touched.
 
@@ -386,6 +428,8 @@ already extracted the data key of a specific file. It contains the compromise of
 which is the realistic one; re-sealing contains the other.
 
 ## 9. CLI
+
+These commands are planned for M6.
 
 ```bash
 aegis keygen --force > /run/secrets/aegis_master_key    # a fresh base64 KEK (TTY only without --force)
