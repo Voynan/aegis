@@ -15,6 +15,8 @@ from .errors import (
 )
 from .info import FileInfo, inspect
 from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource
+from .readers import Receipt
+from .vault import Vault
 
 __all__ = [
     "AegisError",
@@ -29,11 +31,13 @@ __all__ = [
     "KeySource",
     "MalformedHeader",
     "NotAnAegisFile",
+    "Receipt",
     "TruncatedFile",
     "UnknownKek",
     "UnsealFailed",
     "UnsupportedVersion",
     "UsageError",
+    "Vault",
     "inspect",
 ]
 

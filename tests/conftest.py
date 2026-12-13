@@ -58,3 +58,51 @@ def partial_sink():
             return len(accepted)
 
     return Sink
+
+
+@pytest.fixture
+def fake_kms():
+    """An opaque, in-memory provider using only the public Aegis protocol."""
+    from threading import Lock
+
+    class Provider:
+        key_id = b"P" * 16
+        capacity = 64
+
+        def __init__(self):
+            self.records = {}
+            self.lock = Lock()
+
+        def wrap(self, dek, aad):
+            with self.lock:
+                token = (len(self.records) + 1).to_bytes(8, "big") + b"\0"
+                self.records[token] = (self.key_id, aad, dek)
+            return token
+
+        def unwrap(self, key_id, payload, aad):
+            from aegis import KeyMismatch, UnknownKek
+
+            with self.lock:
+                if key_id != self.key_id:
+                    raise UnknownKek(
+                        file_key_id=key_id,
+                        available_key_ids=(self.key_id,),
+                        file_custody=2,
+                    )
+                item = self.records.get(payload)
+                if item is None or item[:2] != (key_id, aad):
+                    raise KeyMismatch(reason="unwrap")
+                return item[2]
+
+    return Provider()
+
+
+@pytest.fixture
+def custody_source(fake_kms):
+    import aegis
+
+    return {
+        "caller": aegis.CallerHeld(),
+        "local": aegis.BytesKey(bytes(range(32))),
+        "external": fake_kms,
+    }

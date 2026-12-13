@@ -1,0 +1,285 @@
+"""Seal orchestration and early errors at the public boundary."""
+
+from hashlib import sha256
+from io import BytesIO
+
+import pytest
+
+import aegis
+from aegis import context, envelope, errors, stream
+from aegis import format as fmt
+
+DATA = b"sealed payload"
+CTX = {"file": 42}
+
+
+@pytest.mark.req("US-011.AC1")
+@pytest.mark.parametrize("mode", ["caller", "local", "external"])
+def test_seal_material(mode, custody_source, monkeypatch, partial_sink):
+    from aegis import vault as module
+
+    draws = []
+
+    def draw(size):
+        draws.append(size)
+        return bytes([len(draws)]) * size
+
+    monkeypatch.setattr(module, "urandom", draw)
+    source = custody_source[mode]
+    vault = module.Vault(key=source)
+    for index in (1, 3):
+        dek, salt = bytes([index]) * 32, bytes([index + 1]) * 32
+        dst = partial_sink(7)
+        receipt = vault.seal(BytesIO(DATA), dst, context=CTX)
+        assert receipt is not None
+        raw = bytes(dst.data)
+        core = fmt.Core.from_bytes(raw[:73])
+        header_len = 73 + core.custody_len
+        header = fmt.Header.from_bytes(raw[:header_len])
+        filekeys = envelope.schedule(dek, salt)
+        assert (core.salt, core.commitment) == (salt, filekeys.commitment)
+        aad = sha256(fmt.L_HDR + raw[:73]).digest() + context.context_hash(
+            context.canonicalize(CTX)
+        )
+        assert (
+            stream.decrypt_chunk(
+                filekeys.body_key,
+                filekeys.nonce_prefix,
+                aad,
+                raw[header_len:],
+                index=0,
+                last=True,
+            )
+            == DATA
+        )
+        assert (receipt.size, receipt.algorithm, receipt.version) == (
+            len(DATA),
+            "AES-256-GCM/STREAM",
+            1,
+        )
+        assert receipt.key == (dek if mode == "caller" else None)
+        assert receipt.key_id == (header.record.key_id if header.record else None)
+        if mode == "local":
+            assert (
+                envelope.unwrap_local(bytes(range(32)), core, header.record.payload)
+                == dek
+            )
+        if mode == "external":
+            assert (
+                source.unwrap(
+                    header.record.key_id,
+                    header.record.payload,
+                    sha256(fmt.L_CUSTODY + raw[:73]).digest(),
+                )
+                == dek
+            )
+        if mode != "external":
+            fixed = b"".join(
+                vault._seal_parts(BytesIO(DATA), context.canonicalize(CTX), dek, salt)
+            )
+            assert fixed == raw
+    assert draws == [32] * 4
+
+
+@pytest.mark.req("US-011.AC2")
+@pytest.mark.parametrize(
+    ("mode", "ctx", "key"),
+    [
+        ("local", {"x": 1.5}, None),
+        ("local", {}, bytes(32)),
+        ("external", {}, b""),
+        ("caller", {}, None),
+        ("caller", {}, b"x"),
+        ("caller", {}, "x" * 32),
+    ],
+)
+def test_open_order_arguments(custody_source, mode, ctx, key):
+    from aegis.vault import Vault
+
+    src, dst = BytesIO(b"anything"), BytesIO()
+    with pytest.raises(errors.UsageError):
+        Vault(key=custody_source[mode]).unseal(src, dst, context=ctx, key=key)
+    assert src.tell() == 0
+    assert not dst.getvalue()
+
+
+@pytest.mark.req("US-011.AC2", "US-004.AC3")
+@pytest.mark.parametrize(
+    ("sealed", "opened", "expected"),
+    [
+        ("caller", "local", errors.UsageError),
+        ("caller", "external", errors.UsageError),
+        ("local", "caller", errors.UsageError),
+        ("external", "caller", errors.UsageError),
+        ("local", "external", errors.UnknownKek),
+        ("external", "local", errors.UnknownKek),
+        ("local", "unknown", errors.UnknownKek),
+        ("local", "damaged", errors.KeyMismatch),
+        ("caller", "wrong_key", errors.KeyMismatch),
+    ],
+)
+def test_open_order_header(custody_source, sealed, opened, expected):
+    from aegis.vault import Vault
+
+    dst = BytesIO()
+    Vault(key=custody_source[sealed]).seal(BytesIO(DATA), dst, context=CTX)
+    raw = bytearray(dst.getvalue())
+    header_len = 73 + int.from_bytes(raw[71:73], "big")
+    if opened == "damaged":
+        raw[header_len - 1] ^= 1
+        source = custody_source["local"]
+    elif opened == "unknown":
+        source = aegis.BytesKey(bytes(range(1, 33)))
+    else:
+        source = custody_source["caller" if opened == "wrong_key" else opened]
+    key = bytes(32) if isinstance(source, aegis.CallerHeld) else None
+    src, out = BytesIO(raw), BytesIO()
+    with pytest.raises(expected) as exc:
+        Vault(key=source).unseal(src, out, context=CTX, key=key)
+    assert type(exc.value) is expected
+    assert src.tell() == header_len
+    assert not out.getvalue()
+    if expected is errors.UnknownKek:
+        assert exc.value.file_custody == raw[6]
+    if expected is errors.KeyMismatch:
+        assert exc.value.reason == ("unwrap" if opened == "damaged" else "commitment")
+
+
+@pytest.mark.req("US-011.AC3")
+@pytest.mark.parametrize(
+    ("attribute", "value"),
+    [
+        ("capacity", 0),
+        ("capacity", 4079),
+        ("capacity", True),
+        ("key_id", bytes(16)),
+        ("key_id", b"x"),
+        ("wrap", None),
+        ("unwrap", None),
+    ],
+)
+def test_external_contract_configuration(fake_kms, attribute, value):
+    setattr(fake_kms, attribute, value)
+    with pytest.raises(errors.ConfigurationError) as exc:
+        aegis.Vault(key=fake_kms)
+    assert "keygen" not in str(exc.value)
+
+
+@pytest.mark.req("US-011.AC3")
+@pytest.mark.parametrize("payload", [b"", bytes(65), "text"])
+def test_external_contract_wrap(fake_kms, payload):
+    fake_kms.wrap = lambda dek, aad: payload
+    dst = BytesIO()
+    with pytest.raises(errors.UsageError):
+        aegis.Vault(key=fake_kms).seal(BytesIO(DATA), dst, context=CTX)
+    assert not dst.getvalue()
+
+
+@pytest.mark.req("US-011.AC3")
+@pytest.mark.parametrize(
+    "result",
+    [
+        bytes(31),
+        "A" * 32,
+        bytes(32),
+        PermissionError("denied"),
+        errors.KeyMismatch(reason="unwrap"),
+        None,
+    ],
+)
+def test_external_contract_recovery(fake_kms, result):
+    vault = aegis.Vault(key=fake_kms)
+    blob = BytesIO()
+    vault.seal(BytesIO(DATA), blob, context=CTX)
+    blob.seek(0)
+    dst = BytesIO()
+    original = fake_kms.unwrap
+
+    def unwrap(key_id, payload, aad):
+        assert len(payload) == 9
+        assert payload[-1:] == b"\0"
+        if isinstance(result, BaseException):
+            raise result
+        if result is None:
+            return original(key_id, payload, aad)
+        return result
+
+    fake_kms.unwrap = unwrap
+    if result is None:
+        vault.unseal(blob, dst, context=CTX)
+        assert dst.getvalue() == DATA
+    else:
+        expected = (
+            type(result) if isinstance(result, BaseException) else errors.KeyMismatch
+        )
+        with pytest.raises(expected) as exc:
+            vault.unseal(blob, dst, context=CTX)
+        if isinstance(result, BaseException):
+            assert exc.value is result
+        else:
+            assert exc.value.reason == (
+                "commitment" if result == bytes(32) else "unwrap"
+            )
+        assert blob.tell() == 73 + 18 + fake_kms.capacity
+        assert not dst.getvalue()
+
+
+@pytest.mark.req("US-009.AC3", "US-011.AC4")
+def test_previous_key_opens_old_files_but_never_wraps_new_files():
+    first, second = bytes(range(32)), bytes(range(100, 132))
+    old = aegis.Vault(key=aegis.BytesKey(first))
+    current = aegis.Vault(key=aegis.BytesKey(second))
+    rotated = aegis.Vault(key=aegis.BytesKey(second, previous=[first]))
+    blob = old.seal_bytes(DATA, context=CTX)
+    assert rotated.unseal_bytes(blob, context=CTX) == DATA
+    fresh = rotated.seal_bytes(DATA, context=CTX)
+    assert current.unseal_bytes(fresh, context=CTX) == DATA
+    with pytest.raises(errors.UnknownKek):
+        old.unseal_bytes(fresh, context=CTX)
+
+
+@pytest.mark.req("US-011.AC3")
+@pytest.mark.parametrize(
+    ("offset", "error"), [(73, errors.UnknownKek), (91, errors.KeyMismatch)]
+)
+def test_external_rejected_record(fake_kms, offset, error):
+    vault = aegis.Vault(key=fake_kms)
+    blob = bytearray(vault.seal_bytes(DATA, context=CTX))
+    blob[offset] ^= 1
+    src, dst = BytesIO(blob), BytesIO()
+    with pytest.raises(error) as exc:
+        vault.unseal(src, dst, context=CTX)
+    assert type(exc.value) is error
+    assert src.tell() == 73 + 18 + fake_kms.capacity
+    assert not dst.getvalue()
+
+
+@pytest.mark.req("US-011.AC2")
+@pytest.mark.parametrize(
+    "method",
+    [
+        "seal",
+        "seal_bytes",
+        "unseal",
+        "unseal_bytes",
+        "unseal_to_path",
+    ],
+)
+def test_context_required_before_io(method, tmp_path):
+    src, dst = BytesIO(DATA), BytesIO()
+    path = tmp_path / "out"
+    vault = aegis.Vault(key=aegis.BytesKey(bytes(range(32))))
+    call = getattr(vault, method)
+    if method.endswith("_bytes"):
+        args = (DATA,)
+    elif method == "unseal_to_path":
+        args = (src, path)
+    else:
+        args = (src, dst)
+    with pytest.raises(TypeError):
+        call(*args)
+    with pytest.raises(errors.UsageError):
+        call(*args, context=None)
+    assert src.tell() == 0
+    assert not dst.getvalue()
+    assert not path.exists()
