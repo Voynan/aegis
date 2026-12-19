@@ -63,6 +63,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0047](#adr-0047-define-inspection-provider-and-reader-results) | Define inspection, provider and reader results | accepted |
 | [0048](#adr-0048-keep-input-and-output-streams-independent) | Keep input and output streams independent | accepted |
 | [0049](#adr-0049-verify-the-wrapping-key-identified-by-the-external-record) | Verify the wrapping key identified by the external record | accepted |
+| [0050](#adr-0050-classify-a-short-tail-after-checking-the-preceding-block) | Classify a short tail after checking the preceding block | accepted |
 
 ---
 
@@ -1450,6 +1451,29 @@ encoding must specify it in the provider contract. Rotation may report a record
 as current only after verified key selection, successful unwrap and commitment
 validation. [Header validation](file-format.md#44-header-integrity-by-custody-mode)
 and [rotation](file-format.md#64-rotation)
+
+---
+
+## ADR-0050: Classify a short tail after checking the preceding block
+
+**Status.** Accepted at M4 for finding A3. Amends the EOF diagnosis in
+[ADR-0030](#adr-0030-how-a-reader-classifies-truncation-and-when-a-final-chunk-may-be-empty).
+
+**Context.** Sequential reading already authenticates a full block as non-final when
+another byte follows. Seekable open used the length alone to classify a short tail.
+
+**Decision.** An entire body shorter than a tag gives `TruncatedFile`. For a remainder
+of 1–15 bytes after one or more full blocks, check the preceding block as non-final.
+Successful authentication gives `TruncatedFile`. Failed authentication gives
+`UnsealFailed`, including when the block was a valid final block. Check the chunk
+limit before performing this diagnostic. [Random access](file-format.md#63-random-access)
+
+**Why.** The extra authentication is needed only on a failing input. Requiring an
+always-short final block would change the encoded size of valid exact multiples.
+
+**Consequences.** For these endings and an otherwise valid prefix, seekable open and
+sequential reading now agree on the exact exception. Valid seekable open still
+authenticates one chunk. Sequential output may already include an authenticated prefix.
 
 ---
 

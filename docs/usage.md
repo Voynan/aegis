@@ -345,9 +345,10 @@ the header, so a wrong key gets its own error, `KeyMismatch`. Once the body is b
 key is known to be right, and two causes remain: the context, or the data. A library that
 offered `WrongContextError` would still be guessing between those two.
 
-**Truncation, precisely.** A cut that leaves no chunk, a sliver of 1–15 bytes, or ends exactly at
-a chunk boundary is provable and raises `TruncatedFile`. A cut inside a chunk looks exactly like
-corruption and raises `UnsealFailed`.
+**Truncation.** A body shorter than a tag raises `TruncatedFile`. So does an authenticated
+non-final chunk followed by zero to 15 bytes. Extra bytes after a full final chunk raise
+`UnsealFailed`, as does a cut inside a chunk that leaves at least 16 bytes of that chunk.
+Seekable open checks the ending immediately. A pipe detects the error as it is read.
 
 **Debugging an `UnsealFailed`, in order:**
 1. Is the context byte-identical to what you sealed with — same keys, same types, `42` not `"42"`?

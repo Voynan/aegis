@@ -8,6 +8,6 @@ prd: PRD-004
 
 - **US-012.AC1** — The lazy sealed reader agrees with push output for the same inputs. Its read-only receipt is None until EOF, including after early close.
 - **US-012.AC2** — Opening a pipe validates the header and key immediately. Reads authenticate before returning plaintext, with no seeking or advertised size. A retry after a failed read cannot report successful EOF.
-- **US-012.AC3** — Seekable open validates the last chunk and derives a read-only authenticated size using the exact EOF rules of format §6.3.
+- **US-012.AC3** — Seekable open validates the last chunk and derives a read-only authenticated size using the exact EOF rules of format §6.3. For a short tail and an otherwise valid prefix, it raises the same exact error at open as a sequential reader raises on read. Reject an excessive chunk count before checking the tail.
 - **US-012.AC4** — Reads match plaintext slices at arbitrary positions. Valid seekable open decrypts one chunk, and bounded reads meet P14.
 - **US-012.AC5** — Both readers own the source after successful open. Bounded chunk iteration closes on exhaustion, failure or abandonment, including before the first read.

@@ -110,6 +110,8 @@ exception:
 | a complete header with no body | `TruncatedFile` |
 | a body of 15 bytes | `TruncatedFile` |
 | a two-chunk file cut right after its first chunk | `TruncatedFile` |
+| 1–15 trailing bytes after an authenticated non-final block | `TruncatedFile` |
+| 1–15 trailing bytes after a full final block or an invalid preceding block | `UnsealFailed` |
 | a flipped commitment byte | `KeyMismatch` |
 | a caller-held file opened with another key | `KeyMismatch` |
 | a full final chunk re-encoded as a non-final chunk plus an empty final chunk | `UnsealFailed` |
@@ -202,9 +204,10 @@ and chunk checks. [Format § 4.4](file-format.md#44-header-integrity-by-custody-
 | Supply an out-of-range record or payload length, or nonzero padding | Strict parsing → `MalformedHeader` |
 | Open a truncated file through a seekable reader | final chunk checked at open → raises before any byte |
 
-The suite asserts *that it raises*, not *which* error, except where the design promises a
-specific one: `TruncatedFile` where [file-format.md § 6.2](file-format.md#62-unsealing) proves
-it, `UnknownKek`, `KeyMismatch`, `MalformedHeader`.
+For a rejected input, assert the exact exception wherever the design specifies one.
+The EOF table defines when truncation yields `TruncatedFile`. The header and
+key-recovery rules specify `MalformedHeader`, `UnknownKek` and `KeyMismatch`.
+[Unsealing rules](file-format.md#62-unsealing)
 
 Hypothesis settings: `derandomize=False` in CI, with a nightly high-`max_examples` run, so that
 CI stays fast but coverage keeps growing. The example database (`.hypothesis/`) is git-ignored;

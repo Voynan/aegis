@@ -365,7 +365,8 @@ changes what *is* distinguishable, and three failures get classes of their own:
   most valuable disambiguation in operations.
 - `KeyMismatch` — decided by the commitment, before the body. It means a wrong caller key, a
   custody record copied from another file, or a damaged header — never a wrong context.
-- `TruncatedFile` — decided by the final-chunk flag, only where the reader can prove it
+- `TruncatedFile` — a body shorter than one tag, or an authenticated non-final block
+  with fewer than 16 bytes remaining
   ([file-format.md § 6.2](file-format.md#62-unsealing)).
 
 Past the commitment the key is known to be right, so `UnsealFailed` on a chunk names the two
@@ -810,7 +811,9 @@ the final block only as final, so the rule "a stream that ended after a chunk ma
 never ran. A cut at a chunk boundary or inside a chunk raised `UnsealFailed`, while tests.md and
 security.md promised `TruncatedFile` at any offset. Decision: a full-size final block that fails
 is retried as non-final, and if it authenticates the cut was at a boundary — `TruncatedFile`. A
-remainder of 0–15 bytes is `TruncatedFile`. A cut inside a chunk is `UnsealFailed`, and the
+remainder of 0–15 bytes gives `TruncatedFile` after an authenticated non-final block,
+as does an entire body shorter than a tag. A cut inside a chunk leaving at least a tag's
+length is `UnsealFailed`, and the
 documents say so
 ([ADR-0030](decisions.md#adr-0030-how-a-reader-classifies-truncation-and-when-a-final-chunk-may-be-empty)).
 

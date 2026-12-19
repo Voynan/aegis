@@ -473,13 +473,15 @@ damaged data, and `UnsealFailed` says exactly that. Truncation is classified by
 | How the body ends | Outcome |
 |---|---|
 | no chunk at all | `TruncatedFile` |
-| 1–15 bytes after the last complete chunk | `TruncatedFile` |
+| 1–15 bytes in the entire body, or following a block that authenticates as non-final | `TruncatedFile` |
+| 1–15 bytes following a full final block or a block that fails authentication as non-final | `UnsealFailed` |
 | at a chunk boundary, after a chunk marked non-final | `TruncatedFile` — that chunk is not emitted |
 | inside a chunk, leaving 16 bytes or more | `UnsealFailed` — indistinguishable from corruption |
 | with an empty final chunk after a full one | `UnsealFailed` — non-canonical |
 
-Each `TruncatedFile` is proven by the final-chunk flag, not guessed. The extra decryption at a
-boundary costs one GCM operation on a failing file only.
+A body shorter than a tag is structurally incomplete. At a boundary, a block that
+authenticates as non-final establishes that a final chunk is missing. Both readers use
+these diagnoses on the same otherwise valid prefix. [ADR-0050](decisions.md#adr-0050-classify-a-short-tail-after-checking-the-preceding-block)
 
 ### 6.3 Random access
 
@@ -492,8 +494,11 @@ body_len   = container_size − header_len
 body_len == 0                                            → TruncatedFile
 N          = ceil(body_len / 65552)
 last_len   = body_len − (N − 1) × 65552
-1 ≤ last_len ≤ 15                                        → TruncatedFile
 N > MAX_CHUNKS                                           → UnsealFailed
+1 ≤ last_len ≤ 15:
+    if N == 1                                            → TruncatedFile
+    authenticate block N − 2 at its index as non-final   → UnsealFailed on failure
+    authentication succeeded                             → TruncatedFile
 decrypt chunk N − 1 with last=True, applying the final-block rules of § 6.2
                                                          → TruncatedFile / UnsealFailed
 plaintext_size = (N − 1) × 65536 + (last_len − 16)

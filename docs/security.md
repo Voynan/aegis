@@ -40,7 +40,7 @@ runs.
 | **Key commitment** | A 32-byte HKDF commitment in the header, checked in constant time before any chunk: a header opens under exactly one DEK |
 | **Binding to a record** | The caller's `context` is in the associated data of every chunk |
 | **Order and completeness** | Chunk counter in the nonce; final-chunk flag in the nonce |
-| **Truncation detection** | A body that ends early never decrypts as complete. `TruncatedFile` where the reader can prove a cut; `UnsealFailed` where a cut inside a chunk is indistinguishable from corruption ([file-format.md § 6.2](file-format.md#62-unsealing)). Seekable readers detect truncation before returning any byte |
+| **Truncation detection** | A body shorter than a tag or a missing final block after an authenticated non-final block raises `TruncatedFile`. Extra bytes after a full final block give `UnsealFailed`. [EOF rules](file-format.md#62-unsealing) |
 | **Key separation** | The KEK only wraps DEKs; a DEK only seeds its file's key schedule |
 | **Blast-radius containment** | Per-file data key: compromising one file's DEK compromises exactly that file |
 | **Nonce uniqueness** | Body key and nonce prefix derived per file from the DEK and a 256-bit salt; DEKs are drawn by Aegis, never by a key source |
