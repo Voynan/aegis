@@ -308,7 +308,7 @@ flowchart TD
     more -- yes --> chunkok
     more -- no --> ok
     chunkok -- no --> cut
-    cut -- "yes: no chunk, 1–15 B,<br/>or at a chunk boundary" --> TF
+    cut -- "body shorter than a tag, or<br/>0–15 B after authenticated non-final block" --> TF
     cut -- "no: inside a chunk" --> UF
 
     classDef err fill:#ffebe9,stroke:#cf222e,color:#1f2328

@@ -179,10 +179,13 @@ class UnsealedReader(_Reader):
         index, remainder = divmod(length - 1, stream.BLOCK_SIZE)
         self._last_index = index
         self._last_length = remainder + 1
-        if self._last_length < stream.TAG_SIZE:
-            raise TruncatedFile()
         if index >= stream.MAX_CHUNKS:
             raise UnsealFailed()
+        if self._last_length < stream.TAG_SIZE:
+            if index:
+                # A short tail implies truncation only after a genuine non-final block.
+                self._chunk(index - 1)
+            raise TruncatedFile()
         last = self._chunk(index)
         if index and not last:
             raise UnsealFailed()

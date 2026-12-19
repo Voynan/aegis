@@ -71,14 +71,36 @@ def test_seekable_open_truncation():
     from aegis import TruncatedFile
 
     blob = VAULT.seal_bytes(bytes(65537), context={})
-    full = VAULT.seal_bytes(bytes(65536), context={})
-    for bad in [blob[:139], blob[:140], blob[:154], blob[:-17], full + b"extra"]:
+    for bad in [blob[:139], blob[:140], blob[:154], blob[:-17]]:
         with pytest.raises(TruncatedFile):
             VAULT.unsealed(BytesIO(bad), context={})
-    # Format review A3. A sequential reader encounters the extra byte on lookahead.
-    with pytest.raises(UnsealFailed) as exc:
-        VAULT.unsealed(Pipe(full + b"extra"), context={}).read()
-    assert type(exc.value) is UnsealFailed
+
+
+@pytest.mark.req("US-012.AC3")
+@pytest.mark.parametrize("tail", [1, 5, 15])
+def test_short_tail_diagnosis(tail):
+    from aegis import TruncatedFile
+
+    full = VAULT.seal_bytes(bytes(2 * 65536), context={})
+    longer = VAULT.seal_bytes(bytes(2 * 65536 + 1), context={})
+    cut = longer[: 139 + 2 * 65552 + tail]
+    damaged = bytearray(cut)
+    damaged[139 + 2 * 65552 - 1] ^= 1
+    for data, error in [
+        (full[: 139 + tail], TruncatedFile),
+        (cut, TruncatedFile),
+        (full + bytes(tail), UnsealFailed),
+        (damaged, UnsealFailed),
+    ]:
+        with (
+            VAULT.unsealed(Pipe(data), context={}) as reader,
+            pytest.raises(error) as failure,
+        ):
+            reader.read()
+        assert type(failure.value) is error
+        with pytest.raises(error) as failure:
+            VAULT.unsealed(BytesIO(data), context={})
+        assert type(failure.value) is error
 
 
 @pytest.mark.req("US-012.AC3")
@@ -86,15 +108,22 @@ def test_seekable_open_limit_and_empty_final():
     from aegis import stream
 
     class Oversized(BytesIO):
+        tail = 16
+
         def seek(self, offset, whence=0):
             if whence == 2:
-                return 139 + 65552 * 2**32 + 16
+                return 139 + 65552 * 2**32 + self.tail
+            if offset >= 139:
+                pytest.fail("Oversized input must fail before reading body blocks")
             return super().seek(offset, whence)
 
     blob = VAULT.seal_bytes(bytes(65537), context={})
-    with pytest.raises(UnsealFailed) as exc:
-        VAULT.unsealed(Oversized(blob), context={})
-    assert type(exc.value) is UnsealFailed
+    for tail in (5, 16):
+        source = Oversized(blob)
+        source.tail = tail
+        with pytest.raises(UnsealFailed) as exc:
+            VAULT.unsealed(source, context={})
+        assert type(exc.value) is UnsealFailed
     args = VAULT._open_body(BytesIO(blob), context={}, key=None)
     tag = stream.encrypt_chunk(*args, b"", index=1, last=True)
     with pytest.raises(UnsealFailed) as exc:
