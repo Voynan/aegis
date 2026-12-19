@@ -51,7 +51,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs) | Rotation: write path, torn-write journal, public calls, recursive runs | accepted |
 | [0036](#adr-0036-inspect-and-the-cli-contract) | `inspect` and the CLI contract | accepted |
 | [0037](#adr-0037-smaller-resolutions) | Smaller resolutions | accepted |
-| [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted |
+| [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted — M4 vector review amended by [0052](#adr-0052-accept-the-m4-vector-review) |
 | [0039](#adr-0039-milestone-specs-and-plans-are-local-working-files) | Milestone specs and plans are local working files | accepted |
 | [0040](#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock) | The floor job installs the published floors, not the lock | accepted |
 | [0041](#adr-0041-keep-public-document-paths-and-trace-tested-contracts) | Keep public document paths and trace tested contracts | accepted |
@@ -65,6 +65,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0049](#adr-0049-verify-the-wrapping-key-identified-by-the-external-record) | Verify the wrapping key identified by the external record | accepted |
 | [0050](#adr-0050-classify-a-short-tail-after-checking-the-preceding-block) | Classify a short tail after checking the preceding block | accepted |
 | [0051](#adr-0051-retain-suite-01-for-the-v1-reference-vectors) | Retain suite 01 for the v1 reference vectors | accepted |
+| [0052](#adr-0052-accept-the-m4-vector-review) | Accept the M4 vector review | accepted |
 
 ---
 
@@ -1500,6 +1501,30 @@ The approved v1 contract calls for the existing encoding and key schedule.
 **Consequences.** The vectors must exercise the ordering of supplementary Unicode
 characters, full final chunks, external padding and local wrapping under ADR-0043.
 A future version defines its own labels. [V1 format](file-format.md)
+
+---
+
+## ADR-0052: Accept the M4 vector review
+
+**Status.** Accepted by the maintainer on 2026-12-19. Amends the M4 vector-review
+clause of [ADR-0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge).
+
+**Context.** ADR-0038 called for another person to check the v1 reference against
+the format. Kaio Vinícios is the sole human reviewer for this validation. He reported
+three AI reviews of the candidate and authorized closure on that basis.
+
+**Decision.** Accept the maintainer's sign-off supported by those three reviews for
+the v1 reference in commit `7eed2ec`. The [review record](dev/m4-vector-review.md)
+identifies the human reviewer, the models and review method he reported, the SHA-256
+of the exact JSON, and the independent byte comparison.
+
+**Why.** The maintainer takes responsibility for accepting the reference. Recording
+the reviewers' roles and the artifact digest lets contributors identify who approved
+the bytes and reproduce the compatibility checks.
+
+**Consequences.** The M4 validation step is closed. Cite the review record in the
+freeze PR. The M2 implementation review, the M4 hosted matrix and the M8 public
+review follow their respective [roadmap criteria](roadmap.md).
 
 ---
 

@@ -1,19 +1,25 @@
 # M4 v1 vector review
 
-**Status on 2026-12-19.** The author approved this candidate for final review.
-An independent byte comparison reproduced all 18 containers. The two-person manual
-review remains open. Record both reviewers' names and the reviewed SHA-256 in the
-freeze PR. [M4 roadmap](../roadmap.md#m4--freeze-the-format-)
+**Validation closed on 2026-12-19.** Kaio Vinícios, the maintainer and sole human
+reviewer, accepted the v1 reference and authorized recording it in Git. He reported
+three AI reviews using **Grok 4.7**, **GPT Astra 6.3** and **Opus 5.5**. Each used
+subagents and the highest effort available in its respective harness. The model
+identifiers and execution settings are recorded as supplied by the maintainer.
+[ADR-0052](../decisions.md#adr-0052-accept-the-m4-vector-review)
 
 | Artifact | Value |
 | --- | --- |
 | [Reference JSON](../../tests/vectors/v1.json) | 4,616,360 bytes |
+| Commit containing the reviewed JSON | `7eed2ec41169f82ee27d36f04609a118560159b2` |
 | SHA-256 of the JSON file | `d3d0c116cdda7f3c6f65f73c517de42ed607285b7a1c6cabb09ac5c6608edde4` |
 | Contents | 18 valid containers and 26 rejection cases |
 | Provenance | [Standalone manual generator](../../tests/vectors/generate.py) |
 | Consumer | [Known-answer tests for the checkout and wheel](../../tests/unit/test_frozen_vectors.py) |
 
-## Offsets to verify
+To verify the committed copy, run `git show 7eed2ec:tests/vectors/v1.json | shasum -a 256`
+and compare the output with the digest above.
+
+## Byte offsets
 
 Offsets below are zero-based and endpoints are inclusive. For each positive case, decode
 `expected_container_hex`. Bytes 0–3 are `41 45 47 00`, 4 and 5 are each `01`, and
@@ -83,5 +89,5 @@ These answers cover the M4 diff and the six questions in the
 | Key material in strings | The reader change adds no rendering or logging. The public secret-hygiene test checks logs, object representations and errors. The keys written as hex in the vectors are public test inputs. |
 | Failure and success paths | Both public reader paths opened the 18 valid cases and returned the exact documented exception for each of the 26 rejection cases. The deterministic writer reproduced the 18 containers. |
 
-Independent human sign-off, the freeze commit and the hosted CI matrix remain pending.
-The [milestone checklist](v1-todo.md#2-status) also tracks the earlier M2/M3 closure.
+The [milestone checklist](v1-todo.md#2-status) tracks the remaining M2/M3 closure
+and the hosted M4 CI matrix.

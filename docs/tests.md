@@ -116,8 +116,9 @@ exception:
 | a full final chunk re-encoded as a non-final chunk plus an empty final chunk | `UnsealFailed` |
 
 **How they are generated.** Once, by a standalone script in `tests/vectors/generate.py`, run by
-hand, with the output hand-checked against [file-format.md](file-format.md) offset by offset by a
-second person. The script also builds the deliberately non-canonical case above, which no
+hand. The [M4 validation record](dev/m4-vector-review.md) identifies the reviewers, the
+accepted digest and the byte offsets checked against [file-format.md](file-format.md).
+The script also builds the deliberately non-canonical case above, which no
 conforming writer can produce. It stays in the repository as documentation of provenance and is
 **not** wired into CI. There is no `--update-vectors` flag, deliberately.
 

@@ -57,8 +57,10 @@ files and stay out of git, like the personal `dev/notes.md` and `dev/diary/`
 ## Status
 
 The checkout includes the M0 tooling, [M1 pure core](prds/PRD-002-pure-core.md),
-[M2 envelope and stream primitives](prds/PRD-003-crypto-primitives.md) and
-[M3 public API](prds/PRD-004-public-api.md).
+[M2 envelope and stream primitives](prds/PRD-003-crypto-primitives.md),
+[M3 public API](prds/PRD-004-public-api.md) and the committed M4 v1 reference.
+The [M4 review record](dev/m4-vector-review.md) identifies the reviewers, the accepted
+artifact and its byte comparison results.
 The published version `0.0.0` reserves the package name. See the [v1 checklist](dev/v1-todo.md)
 for status and the [traceability guide](testing/trace-check.md) for test evidence.
 

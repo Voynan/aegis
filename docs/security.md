@@ -269,6 +269,9 @@ today, see `age` or Tink.
 
 **One maintainer.** Aegis has a single maintainer, so changes to the cryptographic code are
 merged without a second person's approval. They carry the author's written answers to the review
-questions of [contributing.md § 7](contributing.md#7-reviewing). The construction and the format
-are read by someone independent before the format freezes and before 1.0
-([ADR-0038](decisions.md#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge)).
+questions of [contributing.md § 7](contributing.md#7-reviewing). At M4 the maintainer
+accepted the v1 vectors as sole human reviewer, supported by three AI reviews. The
+[vector validation record](dev/m4-vector-review.md) identifies the reviewers and
+reference digest. The implementation and public review requirements are recorded in
+[ADR-0038](decisions.md#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge)
+and the M4 amendment in [ADR-0052](decisions.md#adr-0052-accept-the-m4-vector-review).
