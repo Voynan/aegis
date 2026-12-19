@@ -352,8 +352,9 @@ The context is a mapping. Accepted types are **exactly** these, with no subclass
 `float` is rejected with `UsageError`: its representation is not stable enough to be a
 cryptographic input. Nested dicts and sequences are rejected in v1.
 
-Encoding, with keys sorted by their **UTF-8 byte sequence** (not by Unicode code point, not by
-locale):
+Sort keys lexicographically by their **UTF-8 bytes**. For valid Unicode this agrees
+with scalar-value order. U+FF5E precedes U+1F600 in UTF-8 and follows it in UTF-16
+code-unit order. Encode entries in that order:
 
 ```
 for each (key, value) in sorted order:
@@ -522,6 +523,15 @@ confused with a decryption error.
 6.  overwrite bytes 73 … 73 + custody_len − 1 with record'           # journaled, ADR-0035
 ```
 
+For external custody, step 2 includes the provider's wrapping-key identity check (§ 3.4).
+Step 4 can report the record as current only after that check and the DEK commitment check
+in step 3 succeed.
+
+The capacity fixed at seal limits future wraps for this file. Coordinate readers with
+in-place rotation. A concurrent reader may observe a partially written record and fail.
+The journal covers crash recovery. Use a separately written replacement where readers
+require a consistent snapshot.
+
 Bytes 0–72 and the entire body are untouched. For a local KEK the new record is deterministic
 given the destination KEK, the original core and its verified DEK (§ 3.3). On a seekable file
 this is one write of `custody_len` bytes at offset 73. Its cost is per file — a few `fsync`s for the journal of
@@ -567,8 +577,10 @@ does not have; see [security.md § 5.2](security.md#52-what-rotation-does-and-do
    of the blob.** Binding to a mutable field — an owner that can be transferred, a path that can
    be renamed — makes the file unopenable the moment that field changes. See
    [usage.md § 4](usage.md#4-context-the-one-thing-to-get-right).
-2. **Equal contexts are interchangeable.** Aegis proves a blob is genuine and bound to its
-   context; it cannot know whether it is the *current* blob for that context. Replacing a blob
+2. **Equal contexts are interchangeable.** Each chunk authenticates the supplied context.
+   The header commits to the DEK. A caller with the DEK, a local KEK holder, or a party
+   authorized to wrap with the external key can create a file in the corresponding mode.
+   Opening the file establishes no individual sender identity or freshness. Replacing a blob
    with another genuine blob sealed under an equal context — an older version, or a sibling file
    when the context names only the owner — is not detected. Put a per-file or per-version
    identifier in the context; see [security.md § 3](security.md#3-what-aegis-does-not-defend-against).
@@ -610,13 +622,16 @@ The format version byte exists so that this document never has to be edited in p
 - The reader keeps understanding every version it ever shipped. The writer emits the newest
   version only on explicit opt-in.
 
-## 9. Reference vectors (to be generated at M4)
+<a id="9-reference-vectors-to-be-generated-at-m4"></a>
 
-`tests/vectors/v1.json` will pin, for a fixed DEK, salt, KEK or test key source, context and
-plaintext:
+## 9. Reference vectors
+
+For a fixed DEK, salt, KEK or test key source, context and plaintext, the
+[v1 reference](../tests/vectors/v1.json) records
 - the derived body key, nonce prefix and commitment;
 - the exact expected bytes of the whole container;
 - a list of byte sequences that must be rejected, each with its exact exception.
 
-The vectors are generated once, by hand-checked code, and never regenerated. Format and freeze
-policy: [tests.md § 3](tests.md#3-layer-1--frozen-vectors-kat).
+The [manual generator](../tests/vectors/generate.py) constructs the examples independently
+of Aegis. The [compatibility tests](../tests/unit/test_frozen_vectors.py) consume the file
+read-only. See the [M4 review record](dev/m4-vector-review.md) for freeze status.

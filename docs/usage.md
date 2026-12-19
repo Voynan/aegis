@@ -194,8 +194,9 @@ context={"read_at": time.time()}   # also rejected: floats raise UsageError
 
 ### 4.2 Name the file, not only its owner
 
-Two blobs sealed under equal contexts are interchangeable. Aegis proves a blob is genuine and
-bound to its context, but it cannot know which of two genuine blobs is the current one. An
+Two blobs sealed under equal contexts are interchangeable. Successful opening authenticates
+the content under the supplied key and context. Sender identity and which version is current
+require application-level evidence. An
 attacker with write access to your storage could:
 - restore an older version of a document (rollback);
 - swap two documents of the same user, when the context names only the user.

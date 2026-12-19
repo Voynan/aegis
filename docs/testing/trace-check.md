@@ -89,6 +89,13 @@ The benchmark records one call per sample and writes percentiles to `extra_info`
 | [US-012](../stories/US-012-public-readers.md) | [Lifetime](../../tests/unit/test_readers.py), [equivalence](../../tests/property/test_readers.py) and [random access cost](../../tests/invariants/test_reader_io.py) |
 | [US-013](../stories/US-013-public-contract.md) | [Exports](../../tests/unit/test_package.py), [sharing and redaction](../../tests/invariants/test_public_vault.py), [layers](../../tests/invariants/test_purity.py) and [memory](../../tests/invariants/test_memory.py) |
 
+## M4 format compatibility
+
+[US-014](../stories/US-014-frozen-vectors.md) covers the inventory, byte-for-byte
+writer, two public reading paths and exact negative diagnoses. Its four markers
+live in the [wheel-compatible test module](../../tests/unit/test_frozen_vectors.py).
+The short-tail regression also verifies the existing `US-012.AC3` reader contract.
+
 ## Add a criterion or extend a test
 
 1. Find the normative section that specifies the behaviour. Add a criterion to the

@@ -64,6 +64,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0048](#adr-0048-keep-input-and-output-streams-independent) | Keep input and output streams independent | accepted |
 | [0049](#adr-0049-verify-the-wrapping-key-identified-by-the-external-record) | Verify the wrapping key identified by the external record | accepted |
 | [0050](#adr-0050-classify-a-short-tail-after-checking-the-preceding-block) | Classify a short tail after checking the preceding block | accepted |
+| [0051](#adr-0051-retain-suite-01-for-the-v1-reference-vectors) | Retain suite 01 for the v1 reference vectors | accepted |
 
 ---
 
@@ -1474,6 +1475,31 @@ always-short final block would change the encoded size of valid exact multiples.
 **Consequences.** For these endings and an otherwise valid prefix, seekable open and
 sequential reading now agree on the exact exception. Valid seekable open still
 authenticates one chunk. Sequential output may already include an authenticated prefix.
+
+---
+
+## ADR-0051: Retain suite 01 for the v1 reference vectors
+
+**Status.** Accepted in M4 review triage, 2026-12-15.
+
+**Context.** A1 changed local key derivation in ADR-0043. ADR-0049 resolved
+external custody (A2), and ADR-0050 resolved EOF classification (A3). The
+remaining findings concern what an implementation can promise interoperably.
+
+**Decision.** For A4 the commitment identifies the DEK and the chunk AAD binds
+the caller's context. For A5 document sealing authority per custody mode and the
+absence of sender identification. For A6 use UTF-8 byte ordering, a fixed external
+test capacity and a private fixed-input writer. Keep the 32-byte salt, the exact
+v1 KEK ID label and 16-byte tags. The file's original capacity bounds rotation,
+and applications must coordinate concurrent readers of an in-place rewrite.
+
+**Why.** A separate context commitment would change the immutable core. Switching
+to a different streaming construction would change the suite, framing and errors.
+The approved v1 contract calls for the existing encoding and key schedule.
+
+**Consequences.** The vectors must exercise the ordering of supplementary Unicode
+characters, full final chunks, external padding and local wrapping under ADR-0043.
+A future version defines its own labels. [V1 format](file-format.md)
 
 ---
 
