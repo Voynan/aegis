@@ -62,6 +62,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0046](#adr-0046-export-rotationresult-at-m3) | Export `RotationResult` at M3 | accepted |
 | [0047](#adr-0047-define-inspection-provider-and-reader-results) | Define inspection, provider and reader results | accepted |
 | [0048](#adr-0048-keep-input-and-output-streams-independent) | Keep input and output streams independent | accepted |
+| [0049](#adr-0049-verify-the-wrapping-key-identified-by-the-external-record) | Verify the wrapping key identified by the external record | accepted |
 
 ---
 
@@ -1416,6 +1417,39 @@ must leave a caller-owned stream usable regardless of the point of failure.
 **Consequences.** Different objects can still refer to the same storage.
 The caller must prevent that aliasing. On a failed open the stream remains
 open, but the caller may need to reposition it. See [usage](usage.md#34-the-readers).
+
+---
+
+## ADR-0049: Verify the wrapping key identified by the external record
+
+**Status.** Accepted 2026-12-15 during M4 triage of finding A2.
+
+**Context.** An external source advertises its current wrapping key through
+`source.key_id`. Existing files may name an earlier key that the same provider
+still manages. The core commits to the file's DEK. The mutable record describes
+how to recover it. [Provider protocol](#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap)
+and [custody record](#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block)
+
+**Decision.** On open, Aegis passes the file's key ID, exact payload and custody
+AAD to the provider. The provider must unwrap under the key named by that ID or
+verify that the backend used that key before returning the DEK. The provider
+defines which opaque representations it accepts for that key. Aegis checks the
+record structure, recovered DEK length and commitment. The recommendation to
+bind the core-derived AAD when the backend supports it also applies to previous
+keys. [Format § 3.4](file-format.md#34-external-custody-custody--0x02)
+and [provider errors](#adr-0047-define-inspection-provider-and-reader-results)
+
+**Why.** The provider owns the mapping between file IDs and backend keys. Including
+the ID in the external AAD would change the inputs passed to existing providers.
+Adding a MAC would change the record layout. Either approach would still require
+the provider to select the intended backend key.
+
+**Consequences.** Aegis can reproduce the external record given the provider's
+ID, capacity and returned payload. An implementation that needs a unique payload
+encoding must specify it in the provider contract. Rotation may report a record
+as current only after verified key selection, successful unwrap and commitment
+validation. [Header validation](file-format.md#44-header-integrity-by-custody-mode)
+and [rotation](file-format.md#64-rotation)
 
 ---
 

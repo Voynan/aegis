@@ -224,6 +224,37 @@ def test_external_contract_recovery(fake_kms, result):
         assert not dst.getvalue()
 
 
+@pytest.mark.req("US-011.AC3")
+def test_external_provider_opens_file_under_previous_key(fake_kms):
+    previous = fake_kms
+    current = type(fake_kms)()
+    current.key_id = b"C" * 16
+    providers = {previous.key_id: previous, current.key_id: current}
+    opened_ids = []
+
+    class Keyring:
+        key_id = current.key_id
+        capacity = current.capacity
+
+        def wrap(self, dek, aad):
+            return current.wrap(dek, aad)
+
+        def unwrap(self, key_id, payload, aad):
+            opened_ids.append(key_id)
+            return providers[key_id].unwrap(key_id, payload, aad)
+
+    original = aegis.Vault(key=previous).seal_bytes(DATA, context=CTX)
+    vault = aegis.Vault(key=Keyring())
+    assert vault.unseal_bytes(original, context=CTX) == DATA
+    assert opened_ids == [previous.key_id]
+
+    fresh = BytesIO()
+    receipt = vault.seal(BytesIO(DATA), fresh, context=CTX)
+    assert receipt.key_id == current.key_id
+    assert vault.unseal_bytes(fresh.getvalue(), context=CTX) == DATA
+    assert opened_ids == [previous.key_id, current.key_id]
+
+
 @pytest.mark.req("US-009.AC3", "US-011.AC4")
 def test_previous_key_opens_old_files_but_never_wraps_new_files():
     first, second = bytes(range(32)), bytes(range(100, 132))

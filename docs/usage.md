@@ -270,6 +270,10 @@ vault = Vault(key=MyKms(...))
 
 - **Aegis draws the data key.** Your source only wraps and unwraps it, and stores up to
   `capacity` bytes in the header.
+- **Open with the file's key.** Advertise the current wrapping key in `source.key_id`.
+  In `unwrap`, resolve the supplied ID to its backend key, including an earlier key you
+  still manage. Request that key explicitly or verify the key the backend used before
+  returning the DEK. Aegis checks the recovered DEK against the file's commitment.
 - **Check your provider.** Use a nonzero 16-byte ID and integer capacity of
   1 through 4,078. Invalid configuration raises `ConfigurationError`. A wrap
   must return 1 through `capacity` bytes or sealing raises `UsageError` before

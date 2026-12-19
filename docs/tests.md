@@ -177,24 +177,16 @@ Also property-tested:
 
 ### 4.2 The adversarial suite
 
-One property, applied to arbitrary mutations of a sealed file:
-
-> **No mutation of the blob ever yields plaintext. It either raises, or produces nothing.**
-
-```python
-@given(blob=sealed_files(), mutation=mutations())
-def test_no_mutation_yields_plaintext(blob, mutation):
-    with pytest.raises(AegisError):
-        unseal(mutation(blob))
-    # and: the destination stream received no byte that is not a prefix of the plaintext
-```
-
-Instantiated mutations, each of which is a real attack that a named line of the design
-blocks:
+On a damaged body, unsealing raises and any bytes already written are an authenticated
+prefix of the original plaintext. A malformed custody record fails before body output.
+For a structurally valid external record, the provider's contract determines which
+payloads it accepts under the file's key ID. If it accepts an equivalent representation
+of the same wrap, the expected result is the original plaintext after the normal commitment
+and chunk checks. [Format § 4.4](file-format.md#44-header-integrity-by-custody-mode)
 
 | Mutation | Blocked by |
 |---|---|
-| Flip any bit anywhere (header, ciphertext, tag) | GCM tags, the key commitment, strict parsing |
+| Flip a bit in the immutable core, ciphertext or chunk tag | Core parsing, key recovery and commitment, or chunk authentication |
 | Truncate at any offset | final-chunk flag → `TruncatedFile` where § 6.2 proves it, `UnsealFailed` inside a chunk |
 | Append bytes | the extra data is not an authenticated chunk |
 | Reorder two chunks | chunk counter in the nonce |
@@ -202,12 +194,12 @@ blocks:
 | Drop a middle chunk | chunk counter in the nonce |
 | Swap headers between two files | the body key and the core come from the header → `UnsealFailed` on chunk 0 |
 | Transplant a body under a different header | same |
-| Move a custody record into another header | custody AAD and commitment → `KeyMismatch` |
+| Move a local wrap to a different core | Local wrap authentication → `KeyMismatch` |
 | Unseal with a different context | context hash in the chunk AAD → `UnsealFailed` |
 | Unseal with a different KEK | `UnknownKek` |
 | Unseal a caller-held file with a different key | commitment → `KeyMismatch` |
 | Change the custody byte | `MalformedHeader`, `UsageError` or `UnknownKek` — never plaintext |
-| Change `custody_len`, `payload_len` or padding | strict parsing → `MalformedHeader`, or a failed unwrap |
+| Supply an out-of-range record or payload length, or nonzero padding | Strict parsing → `MalformedHeader` |
 | Open a truncated file through a seekable reader | final chunk checked at open → raises before any byte |
 
 The suite asserts *that it raises*, not *which* error, except where the design promises a
