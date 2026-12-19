@@ -223,6 +223,11 @@ class KeySource(Protocol):
 
 - **The library draws every DEK.** A source never generates or chooses one; it only wraps and
   unwraps.
+- **Select the wrapping key by ID.** Seal under the key advertised by `source.key_id`.
+  On open, Aegis passes the ID from the file. The source must select the backend key
+  identified by that ID or verify the identity of the key the backend used before returning
+  the DEK. This lets a source open files sealed under a previous key it still manages.
+  [ADR-0049](decisions.md#adr-0049-verify-the-wrapping-key-identified-by-the-external-record)
 - **Bind the associated data.** `aad` is `SHA256("aegis-custody-v1\x00" ‖ header core)`. Bind it
   when your backend can: an AWS KMS encryption context, Google Cloud KMS additional
   authenticated data, Vault Transit associated data. The key commitment detects a wrong DEK

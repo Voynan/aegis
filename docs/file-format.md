@@ -113,10 +113,9 @@ A reader **MUST** reject with `MalformedHeader` a record that breaks any rule of
 table. It is the only mutable region of the file: rotation rewrites it with a record of the same
 length, at the same offset.
 
-Exact lengths and zero padding make the format canonical: one plaintext, one key, one context
-and fixed randomness produce exactly one byte sequence, and there is no slack in which to hide
-data. An all-zero `key_id` is what a writer produces when it assembles a header before filling
-in the wrap; rejecting it catches that bug in any implementation.
+For a given key ID, payload and capacity, the length and zero-padding rules specify exactly
+one record. In external custody the source determines the payload bytes (§ 3.4). Rejecting
+an all-zero `key_id` catches a writer that left its placeholder in the header.
 
 ## 3. Key hierarchy
 
@@ -221,11 +220,13 @@ Transit token. Sources **SHOULD** bind `custody_aad` when their backend can — 
 encryption context, Google Cloud KMS additional authenticated data, or Vault Transit associated
 data.
 
-A reader passes `key_id`, the payload without its padding, and `custody_aad` to
-`source.unwrap`, which raises `UnknownKek` for a key it does not manage and `KeyMismatch` for a
-payload that does not authenticate. The reader **MUST** check that the result is 32 bytes and
-that it passes the commitment check of § 3.2. That check detects a wrong or transplanted DEK
-whether or not the source binds the associated data.
+A reader passes the file's `key_id`, exactly `payload_len` payload bytes and `custody_aad`
+to `source.unwrap`. The source **MUST** unwrap under the key identified by that ID or verify
+that its backend used that key before returning the DEK. This applies to every key the source
+manages, including a previous key. An unmanaged ID raises `UnknownKek`. A payload rejected
+under the identified key raises `KeyMismatch`. The reader **MUST** check that the returned
+DEK is 32 bytes and passes the commitment check of § 3.2. That check verifies the recovered
+data key. The source verifies the wrapping key's identity. [ADR-0049](decisions.md#adr-0049-verify-the-wrapping-key-identified-by-the-external-record)
 
 ### 3.5 Caller-held custody (`custody = 0x00`)
 
@@ -309,7 +310,7 @@ DEK-derived outputs use the label alone. The local wrap appends the custody dige
 > the file. Rotation and a whole-header AAD cannot both exist.
 >
 > **Resolution:** the chunk AAD covers the *immutable* core only — the bytes rotation never
-> touches. The custody record stays authenticated by other means (§ 4.4). The rule comes from
+> touches. Each custody mode defines its record checks (§ 4.4). The rule comes from
 > [ADR-0014](decisions.md#adr-0014-chunk-aad-covers-the-immutable-header-core-only); the core it
 > applies to is the one of [ADR-0028](decisions.md#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block).
 >
@@ -317,28 +318,25 @@ DEK-derived outputs use the label alone. The local wrap appends the custody dige
 > caller-held file to KEK custody by rewriting only the header. The custody byte is inside the
 > authenticated core, so that conversion means re-sealing. It was never a 1.0 feature.
 
-### 4.4 Every header byte is authenticated
+<a id="44-every-header-byte-is-authenticated"></a>
 
-The header carries no tag of its own; it does not need one.
+### 4.4 Header integrity by custody mode
 
-| Field | Authenticated by | Tampering produces |
-|---|---|---|
-| `magic`, `version`, `suite` | chunk AAD; custody AAD | `NotAnAegisFile` or `UnsupportedVersion` first |
-| `custody`, `custody_len` | chunk AAD; custody AAD; strict parsing | `MalformedHeader`, `UsageError` or `UnknownKek` before any decryption |
-| `salt` | input to the key schedule and the wrap key; chunk AAD; custody AAD | `KeyMismatch` |
-| `commitment` | checked against the DEK; chunk AAD; custody AAD | `KeyMismatch` |
-| `key_id` | custody AAD for local KEKs; key selection | `UnknownKek`, or `KeyMismatch` |
-| `payload_len`, padding | strict parsing | `MalformedHeader` |
-| `payload` | its own GCM tag (local) or the source's integrity check; then the commitment | `KeyMismatch` |
+Each chunk authenticates the entire 73-byte core through its associated data (§ 4.3).
+Before opening the body, the reader parses the fields in the order specified in § 6.2
+and checks the recovered DEK against the commitment. The mutable record has these checks:
 
-Every byte of the header is either authenticated, an input to a key derivation, or pinned by an
-exact parsing rule. There is no unauthenticated slack anywhere in the file.
+| Mode | Record checks |
+|---|---|
+| Caller-held | `custody_len` must be zero. The caller supplies the DEK. |
+| Local KEK | Fixed record and payload lengths. The file ID selects the KEK. The GCM wrap authenticates the DEK under that KEK with the core digest and key ID as associated data (§ 3.3). |
+| External | Aegis enforces the record bounds, a nonzero ID, payload length within capacity and zero padding. The source verifies the wrapping key's identity and validates its opaque payload under that key (§ 3.4). |
 
-Pasting one file's whole header onto another file's body yields a header that opens — but its
-body key and its core belong to the other file, so chunk 0 fails. Transplanting only a custody
-record into another header changes the record's associated data and the DEK it yields, so the
-unwrap or the key check fails before any chunk. Swapping two chunks changes their counters, so
-both fail.
+For an external record, a conforming provider may accept multiple representations of the
+same wrap. Aegis passes the declared payload verbatim, including any trailing zeros within
+it. The provider defines equivalence between such representations. All modes require a
+matching commitment before decrypting any chunk, and each returned chunk must authenticate
+under the recovered key schedule at its own index and with the supplied context.
 
 ## 5. Canonical serialization of `context`
 
@@ -548,9 +546,10 @@ does not have; see [security.md § 5.2](security.md#52-what-rotation-does-and-do
   for caller-held custody. 100 MB → 100.025 MB, against ~133 MB for base64.
 - **Constant memory** — one 64 KiB segment in flight, regardless of file size.
 - **Random access** — any chunk can be located and authenticated on its own (§ 6.3).
-- **Authenticated header** — see § 4.4. A tampered file never decrypts to garbage; it raises.
-- **Canonical encoding** — one plaintext, key and context yield exactly one byte sequence, given
-  fixed randomness. This is what makes frozen test vectors possible.
+- **Header integrity** — each chunk authenticates the immutable core. The reader validates
+  the record according to its custody mode (§ 4.4).
+- **Canonical encoding** — fixed plaintext, keys, context and randomness reproduce the
+  container. External vectors also fix the provider's ID, capacity and returned payload.
 
 ### 7.2 Accepted consequences
 

@@ -36,7 +36,7 @@ runs.
 | Property | Mechanism |
 |---|---|
 | **Confidentiality** at rest | AES-256-GCM under a per-file body key, derived from a per-file DEK and a per-file salt |
-| **Integrity and authenticity** | GCM tag on every 64 KiB chunk; every header byte is authenticated, a key-derivation input, or pinned by an exact parsing rule ([file-format.md § 4.4](file-format.md#44-every-header-byte-is-authenticated)) |
+| **Integrity and authenticity** | Each chunk tag binds its content to the immutable core and the caller's context. Aegis checks the custody record's structure. In external custody the provider verifies the identified wrapping key and validates its opaque payload. [Format § 4.4](file-format.md#44-header-integrity-by-custody-mode) |
 | **Key commitment** | A 32-byte HKDF commitment in the header, checked in constant time before any chunk: a header opens under exactly one DEK |
 | **Binding to a record** | The caller's `context` is in the associated data of every chunk |
 | **Order and completeness** | Chunk counter in the nonce; final-chunk flag in the nonce |
@@ -46,10 +46,11 @@ runs.
 | **Nonce uniqueness** | Body key and nonce prefix derived per file from the DEK and a 256-bit salt; DEKs are drawn by Aegis, never by a key source |
 | **Forward compatibility** | Magic, version and suite checked first; unknown values raise rather than guess |
 
-**The stated adversarial invariant**, tested directly
-([tests.md § 4.2](tests.md#42-the-adversarial-suite)):
-
-> No mutation of a sealed file ever yields plaintext. It either raises, or produces nothing.
+A reader releases only authenticated plaintext. If a later chunk fails, a streaming
+destination may already hold the authenticated prefix. An external provider can accept
+equivalent encodings of a wrap for the same key. Each accepted encoding must recover the
+DEK committed in the core before the reader authenticates the body.
+[Adversarial tests](tests.md#42-the-adversarial-suite) and [streaming guarantees](#6-the-streaming-trust-boundary)
 
 ## 3. What Aegis does not defend against
 
