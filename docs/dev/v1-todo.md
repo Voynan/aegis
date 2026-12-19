@@ -38,7 +38,7 @@ git-ignored.
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
 | M2 — `envelope`, `stream` | implemented and reviewed by an independent agent | human read and module-size criterion (see M2 evidence) |
 | M3 — `keys`, `vault`, `readers`, `info` | implemented, reviewed by an independent agent and verified in CI | M2 close |
-| M4 — Freeze 🔒 | vector validation closed and v1 reference committed (`7eed2ec`), 2026-12-19 | M3 close and hosted M4 CI |
+| M4 — Freeze 🔒 | v1 reference validated, committed and verified in hosted CI | M3 close |
 | M5 — `rotate` | not started | M4 |
 | M6 — CLI | not started | M3, M5 |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
@@ -276,7 +276,8 @@ checks the raw JSON digest on every CI platform.
 - [x] KAT both directions; confirm the `tests/vectors/` guard rejects a modified vector.
 - [x] The reference is committed with its `FROZEN` note in `7eed2ec`. The generator
   uses exclusive creation and the CI guard rejects changes to existing vectors.
-- [ ] Obtain a green hosted M4 run across Linux, macOS and Windows on CPython 3.11–3.14.
+- [x] Hosted M4 CI passed on Linux, macOS and Windows with CPython 3.11–3.14.
+  All 17 jobs passed, including `ci-ok`. [PR #28 run](https://github.com/Voynan/aegis/actions/runs/50544984827)
 
 ### M5 — `rotate.py`
 

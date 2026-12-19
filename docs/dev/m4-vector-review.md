@@ -10,13 +10,13 @@ identifiers and execution settings are recorded as supplied by the maintainer.
 | Artifact | Value |
 | --- | --- |
 | [Reference JSON](../../tests/vectors/v1.json) | 4,616,360 bytes |
-| Commit containing the reviewed JSON | `7eed2ec41169f82ee27d36f04609a118560159b2` |
+| Original review-branch commit containing the JSON | `7eed2ec41169f82ee27d36f04609a118560159b2` |
 | SHA-256 of the JSON file | `d3d0c116cdda7f3c6f65f73c517de42ed607285b7a1c6cabb09ac5c6608edde4` |
 | Contents | 18 valid containers and 26 rejection cases |
 | Provenance | [Standalone manual generator](../../tests/vectors/generate.py) |
 | Consumer | [Known-answer tests for the checkout and wheel](../../tests/unit/test_frozen_vectors.py) |
 
-To verify the committed copy, run `git show 7eed2ec:tests/vectors/v1.json | shasum -a 256`
+To verify the reference in a checkout containing M4, run `git show HEAD:tests/vectors/v1.json | shasum -a 256`
 and compare the output with the digest above.
 
 ## Byte offsets
@@ -54,6 +54,10 @@ chunk. [EOF decision](../decisions.md#adr-0050-classify-a-short-tail-after-check
 
 ## Verification evidence
 
+- GitHub Actions passed all 17 jobs on PR #28 at `0bf11c5`, including the 12
+  Linux, macOS and Windows cells on Python 3.11–3.14, dependency-floor tests,
+  coverage, the frozen-vector guard and `ci-ok`. [Hosted CI run](https://github.com/Voynan/aegis/actions/runs/50544984827)
+
 - A read-only comparison using Node.js 26.7.0 and OpenSSL 3.6.4 reproduced all
   985,485 container bytes across 18 cases and 24 chunks from the published inputs.
   It used the built-in HKDF and AES-GCM functions, with its own UTF-8 context encoder,
@@ -89,5 +93,4 @@ These answers cover the M4 diff and the six questions in the
 | Key material in strings | The reader change adds no rendering or logging. The public secret-hygiene test checks logs, object representations and errors. The keys written as hex in the vectors are public test inputs. |
 | Failure and success paths | Both public reader paths opened the 18 valid cases and returned the exact documented exception for each of the 26 rejection cases. The deterministic writer reproduced the 18 containers. |
 
-The [milestone checklist](v1-todo.md#2-status) tracks the remaining M2/M3 closure
-and the hosted M4 CI matrix.
+The [milestone checklist](v1-todo.md#2-status) tracks the remaining M2/M3 closure.
