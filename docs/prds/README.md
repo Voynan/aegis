@@ -9,6 +9,7 @@ lets the checker connect the tests to the milestone that called for the work.
 | [PRD-002 — M1 pure core](PRD-002-pure-core.md) | Exceptions, v1 headers and canonical context |
 | [PRD-003 — M2 cryptographic primitives](PRD-003-crypto-primitives.md) | Per-file key derivation, local wrap and authenticated streaming |
 | [PRD-004 — M3 public API](PRD-004-public-api.md) | Key custody, vault, readers and inspection |
+| [PRD-005 — M4 format compatibility](PRD-005-format-freeze.md) | Byte-for-byte reference vectors and reader diagnostics |
 
 The [roadmap](../roadmap.md) defines each milestone. Record durable changes to the design
 in the [decision log](../decisions.md).

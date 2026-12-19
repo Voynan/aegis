@@ -8,9 +8,8 @@ the tests are written to be read.
 
 ## 1. Principles
 
-1. **Test the invariant, not the implementation.** "No mutation ever yields plaintext" is
-   one property covering hundreds of attacks; a hundred hand-written mutation tests cover
-   only the hundred we thought of.
+1. **Test the invariant.** For example, every byte delivered by a streaming reader belongs
+   to an authenticated chunk. Check that property across generated inputs and boundary cases.
 2. **The frozen vectors are the compatibility promise.** If a code change makes them fail,
    the code is wrong. They are never regenerated to match new behaviour — regenerating them
    *is* a format change ([file-format.md § 8](file-format.md#8-changing-this-format)).
@@ -59,16 +58,16 @@ A versioned JSON file pinning, for fixed inputs, the exact expected output byte 
 ```json
 {
   "format_version": 1,
-  "generated": "2026-…",
+  "generated": "2026-12-19",
   "note": "FROZEN. Regenerating this file is a format change. See docs/file-format.md §8.",
   "cases": [
     {
-      "name": "local-kek/empty-plaintext",
-      "kek_b64": "…", "dek_hex": "…", "salt_hex": "…",
+      "name": "local-kek/0",
+      "mode": "local-kek", "kek_hex": "…", "dek_hex": "…", "salt_hex": "…",
       "body_key_hex": "…", "nonce_prefix_hex": "…", "commitment_hex": "…",
-      "context": [["user_id", "int", "42"], ["kind", "str", "invoice"]],
+      "context": [],
       "plaintext_hex": "",
-      "expected_container_hex": "41454700 01 01 01 …"
+      "expected_container_hex": "41454700010101…"
     }
   ]
 }
@@ -82,8 +81,8 @@ zero padding is pinned too.
 - 1 byte
 - 65535, 65536, 65537 bytes (the chunk boundary in all three directions)
 - exactly 2 × 65536 bytes (a full final chunk, no empty trailing chunk)
-- a context exercising every type tag, including `bool` versus `int` and a key whose UTF-8
-  sort order differs from its code-point order
+- a context exercising every type tag, including `bool` versus `int` and the keys
+  U+FF5E and U+1F600, whose UTF-8 order differs from UTF-16 code-unit order
 - an empty context `{}` ([ADR-0020](decisions.md#adr-0020-context-is-required-but-may-be-empty))
 
 Every case pins the derived `body_key`, `nonce_prefix` and `commitment` as well as the container,
@@ -126,6 +125,14 @@ conforming writer can produce. It stays in the repository as documentation of pr
 that the architecture already requires — no monkey-patching — seals, and compares the full
 container to `expected_container_hex`. Then it unseals `expected_container_hex` and compares to
 `plaintext_hex`. Both directions, every case.
+
+Run `uv run pytest tests/unit/test_frozen_vectors.py` to replay the reference.
+The inventory test checks the SHA-256 of the raw JSON against the digest in the
+[review record](dev/m4-vector-review.md). Git checks out the vector JSON with LF on every platform.
+Each negative entry names the positive case supplying its custody and context inputs.
+The external fixture specifies its public lookup token, ID and 40-byte capacity in the
+JSON. Byte-valued context entries use hexadecimal. The release job runs this same test
+module against the installed wheel. [Reference data](../tests/vectors/v1.json)
 
 ## 4. Layer 2 & 3 — Property-based testing
 

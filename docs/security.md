@@ -66,7 +66,11 @@ none.
   file size is sensitive, pad before sealing.
 - **Metadata.** Filenames, paths, timestamps, row counts and access patterns are yours to
   protect. `key_id` and the custody mode are deliberately in cleartext.
-- **Substitution and rollback.** Aegis proves that a blob is genuine and bound to its context;
+- **Origin.** The commitment identifies the DEK. Each chunk authenticates the context.
+  A caller with the DEK can create a caller-held file. A local KEK holder or a party
+  permitted to wrap under the external key can create files in those modes. Authenticating
+  a file supplies no individual sender identity.
+- **Substitution and rollback.** Aegis authenticates a blob under its key and context;
   it cannot know whether it is the *current* blob for that context. An attacker with write
   access can put back an older version sealed under the same context, or swap two files whose
   contexts are equal — two documents of one user, when the context names only the user.
