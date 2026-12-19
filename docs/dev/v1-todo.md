@@ -38,7 +38,7 @@ git-ignored.
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
 | M2 — `envelope`, `stream` | implemented and reviewed by an independent agent | human read and module-size criterion (see M2 evidence) |
 | M3 — `keys`, `vault`, `readers`, `info` | implemented, reviewed by an independent agent and verified in CI | M2 close |
-| M4 — Freeze 🔒 | not started | M3; format review feedback triaged |
+| M4 — Freeze 🔒 | vector validation closed and v1 reference committed (`7eed2ec`), 2026-12-19 | M3 close and hosted M4 CI |
 | M5 — `rotate` | not started | M4 |
 | M6 — CLI | not started | M3, M5 |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
@@ -66,7 +66,8 @@ The ones that shape the code, in one place:
   ([milestone-specs-and-plans.md](../../.claude/rules/milestone-specs-and-plans.md),
   [tdd-and-testing.md](../../.claude/rules/tdd-and-testing.md)).
 - **Review:** one maintainer, so no required approvals. Crypto PRs answer the six questions of
-  contributing.md § 7 in writing, and the M2 and M4 reads are done by someone else (ADR-0038).
+  contributing.md § 7 in writing. M2 requires an independent human reader (ADR-0038).
+  For the v1 vectors the maintainer accepted three AI reviews alongside his own (ADR-0052).
 - **Project:** Python 3.11–3.14 (ADR-0023), `click` (ADR-0021), Hatchling (ADR-0022),
   `.hypothesis/` ignored with failures pinned as `@example` (Q17). Milestone specs and
   plans live in `docs/dev/superpowers/`, git-ignored (ADR-0039); `diagrams.md` is kept in step with the documents (contributing.md § 6).
@@ -246,16 +247,36 @@ two POSIX directory sync cases were skipped. M2 close remains outstanding.
 
 ### M4 — Freeze the format 🔒
 
-- [ ] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
-  approved before any other task.
-- [ ] Gate: `file-format.md` review feedback triaged; no open issue touching bytes.
-- [ ] `tests/vectors/generate.py`, run by hand: every positive case in all three custody modes
+**M4-1 · External custody (2026-12-15).** A2 is resolved in
+[ADR-0049](../decisions.md#adr-0049-verify-the-wrapping-key-identified-by-the-external-record).
+The public API regression opens a file under its previous wrapping key and seals a new
+file under the current key. Selecting the current key when opening the old file made
+the regression fail. With the file's key ID, all 25 external-custody cases passed.
+The full suite passed 727 tests on macOS with CPython 3.14.7. Ruff, strict mypy and
+the per-file coverage gates passed. The trace checker covered 69/69 criteria and
+mapped the new regression to `US-011.AC3`.
+
+**M4-2 through M4-5 (2026-12-19).** Both readers now agree on A3
+([ADR-0050](../decisions.md#adr-0050-classify-a-short-tail-after-checking-the-preceding-block)).
+The remaining review dispositions are in [ADR-0051](../decisions.md#adr-0051-retain-suite-01-for-the-v1-reference-vectors).
+The GitHub open-issues query returned no issues on 2026-12-19. The
+[review record](m4-vector-review.md) identifies the accepted reference and its reviewers.
+An independent implementation reproduced all 18 containers. The inventory test now
+checks the raw JSON digest on every CI platform.
+
+- [x] Spec and plans in `docs/dev/superpowers/` (git-ignored, ADR-0039). The author
+  approved the design and authorized execution of all remaining plans with one final validation.
+- [x] Gate: `file-format.md` review feedback triaged; no open issue touching bytes.
+- [x] `tests/vectors/generate.py`, run by hand: every positive case in all three custody modes
   (with derived values), every negative vector of [tests.md § 3](../tests.md#3-layer-1--frozen-vectors-kat),
   the deliberately non-canonical case.
-- [ ] Hand-check offset by offset with a second person; record both names in the PR.
-- [ ] KAT both directions; confirm the `tests/vectors/` guard rejects a modified vector.
-- [ ] DoD: the vector file is committed with its "FROZEN" note; CI runs it on every matrix cell;
-  no code path anywhere in the repository rewrites it.
+- [x] Vector validation closed by Kaio Vinícios as the sole human reviewer, supported by
+  three AI reviews. The [review record](m4-vector-review.md) gives the models, method and
+  accepted digest. [ADR-0052](../decisions.md#adr-0052-accept-the-m4-vector-review)
+- [x] KAT both directions; confirm the `tests/vectors/` guard rejects a modified vector.
+- [x] The reference is committed with its `FROZEN` note in `7eed2ec`. The generator
+  uses exclusive creation and the CI guard rejects changes to existing vectors.
+- [ ] Obtain a green hosted M4 run across Linux, macOS and Windows on CPython 3.11–3.14.
 
 ### M5 — `rotate.py`
 
@@ -330,7 +351,7 @@ See [v2-django.md](v2-django.md).
 | Vectors are read-only | CI change guard; generator never run in CI |
 | Per-file coverage | `tools/coverage_gates.py` |
 | `stream.py` and `envelope.py` fit on one screen | review; `ruff` `C90` |
-| Crypto-path PRs answer the six review questions; M2 and M4 reads by someone other than the author | review; the PR description ([ADR-0038](../decisions.md#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge)) |
+| Crypto-path PRs answer the six questions and identify the applicable M2 reader or M4 validation record | PR description per [ADR-0038](../decisions.md#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) and [ADR-0052](../decisions.md#adr-0052-accept-the-m4-vector-review) |
 | Third-party actions pinned by SHA | `zizmor` |
 | No known-vulnerable dependency in the lock | `pip-audit` nightly and before every release |
 | The diagrams never contradict the documents | review — [contributing.md § 6](../contributing.md#6-documentation-is-part-of-the-change) |

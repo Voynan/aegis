@@ -152,8 +152,10 @@ touching bytes on disk.
 - Generate `tests/vectors/v1.json` with `tests/vectors/generate.py`, run by hand: every case of
   [tests.md § 3](tests.md#3-layer-1--frozen-vectors-kat) in all three custody modes, and every
   negative vector.
-- **Hand-check the output against [file-format.md](file-format.md), offset by offset, with
-  a second pair of eyes.** This is the last moment a byte can move.
+- **Review the output against [file-format.md](file-format.md), offset by offset.**
+  The maintainer accepted the v1 reference as sole human reviewer with three AI reviews.
+  The [validation record](dev/m4-vector-review.md) identifies the reviewed bytes and
+  the participants. [ADR-0052](decisions.md#adr-0052-accept-the-m4-vector-review)
 - Wire the KAT test in both directions for every case, including the negative vectors.
 
 **DoD:** the vector file is committed with its "FROZEN" note; CI runs it on every matrix
