@@ -60,7 +60,9 @@ The checkout includes the M0 tooling, [M1 pure core](prds/PRD-002-pure-core.md),
 [M2 envelope and stream primitives](prds/PRD-003-crypto-primitives.md),
 [M3 public API](prds/PRD-004-public-api.md) and the committed M4 v1 reference.
 The [M4 review record](dev/m4-vector-review.md) identifies the reviewers, the accepted
-artifact and its byte comparison results.
+artifact and its byte comparison results. The checkout also implements
+[M5 rotation](architecture.md#55-rotation-m5) for [files and streams](usage.md#8-rotating-your-master-key).
+The [M5 checklist](dev/v1-todo.md#m5--rotatepy) separates local evidence from hosted checks.
 The published version `0.0.0` reserves the package name. See the [v1 checklist](dev/v1-todo.md)
 for status and the [traceability guide](testing/trace-check.md) for test evidence.
 
@@ -86,7 +88,7 @@ decided or moved to the V2 plan. Q27–Q46 were raised by the review of 2026-10-
 | Format (settled before the M4 freeze) | Q1, Q3, Q5, Q6, Q25, Q27, Q29–Q32, Q45 | ADR-0014, 0018, 0019, 0020, 0026–0030, 0033 |
 | Public API and behaviour | Q7, Q10, Q12, Q20–Q23, Q26, Q36, Q38, Q40, Q46 | ADR-0026, 0031, 0032, 0036, 0037 |
 | Keys and custody | Q2, Q28, Q33, Q37 | ADR-0015, 0029 |
-| Rotation | Q8, Q9, Q11, Q15, Q43 | ADR-0035 |
+| Rotation | Q8, Q9, Q11, Q15, Q43 | ADR-0035, 0053–0055 |
 | CLI | Q13, Q14, Q24 | ADR-0036 |
 | Project and process | Q17, Q18, Q19, Q44 | ADR-0037, 0023 |
 | Claims corrected | Q34, Q35 | security.md §§ 1, 3, 5.2 |

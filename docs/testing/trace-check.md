@@ -96,6 +96,18 @@ writer, two public reading paths and exact negative diagnoses. Its four markers
 live in the [wheel-compatible test module](../../tests/unit/test_frozen_vectors.py).
 The short-tail regression also verifies the existing `US-012.AC3` reader contract.
 
+## M5 rotation
+
+[US-015](../stories/US-015-streaming-rewrap.md) links [custody selection](../../tests/unit/test_rewrap.py)
+and [stream handling](../../tests/invariants/test_rewrap_io.py).
+The [memory checks](../../tests/invariants/test_memory.py) cover all three custody modes under US-013.AC5.
+
+[US-016](../stories/US-016-in-place-rotation.md) covers [in-place rotation](../../tests/unit/test_rotate.py),
+[recovery](../../tests/unit/test_rotation_recovery.py), [write ordering and exact I/O](../../tests/invariants/test_rotate_io.py)
+and [process interruption](../../tests/invariants/test_rotation_process.py).
+The [P8 benchmark](../../benchmarks/bench_rotate.py) traces to
+[NFR-003](../requirements/non-functional.md#nfr-003--measure-rotation-cpu-cost).
+
 ## Add a criterion or extend a test
 
 1. Find the normative section that specifies the behaviour. Add a criterion to the

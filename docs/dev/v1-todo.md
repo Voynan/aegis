@@ -36,10 +36,10 @@ git-ignored.
 |---|---|---|
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
-| M2 — `envelope`, `stream` | implemented and reviewed by an independent agent | human read and module-size criterion (see M2 evidence) |
-| M3 — `keys`, `vault`, `readers`, `info` | implemented, reviewed by an independent agent and verified in CI | M2 close |
-| M4 — Freeze 🔒 | v1 reference validated, committed and verified in hosted CI | M3 close |
-| M5 — `rotate` | not started | M4 |
+| M2 — `envelope`, `stream` | implemented, formal closure deferred | human read and module-size criterion (see M2 evidence) |
+| M3 — `keys`, `vault`, `readers`, `info` | verified in CI, formal closure deferred | M2 close |
+| M4 — Freeze 🔒 | reference validated and verified in CI, formal closure deferred | M3 close |
+| M5 — `rotate` | implemented and verified locally | hosted body-identity checks |
 | M6 — CLI | not started | M3, M5 |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
 | M8 — Docs and public review | not started | M0–M6 |
@@ -196,6 +196,10 @@ passed 112 tests. The envelope is 70 physical lines and the stream is 176. The r
 found the stream auditable and flagged its size against the one-screen criterion.
 The earlier October review covered the format. Independent human review remains open.
 
+On 2026-12-20 [PR #29](https://github.com/Voynan/aegis/pull/29) corrected
+boolean write counts. The earlier agent review predates this change. Use
+the current `stream.py` for the pending human read.
+
 ### M3 — `keys.py`, `vault.py`, `readers.py`, `info.py`
 
 - [x] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
@@ -281,16 +285,67 @@ checks the raw JSON digest on every CI platform.
 
 ### M5 — `rotate.py`
 
-- [ ] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
-  approved before any other task.
-- [ ] `vault.rotate(path)`: leftover-journal recovery first; DEK recovered and commitment checked
+**Design approved on 2026-12-19.** A successful `rewrap` emits a complete copy,
+including both unchanged outcomes. The author also approved the recovery,
+writer coordination and dependency rules. [ADR-0053](../decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap),
+[ADR-0054](../decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
+and [ADR-0055](../decisions.md#adr-0055-place-rotation-below-the-vault).
+The author approved all three plans on 2026-12-19.
+
+- [x] Spec in `docs/dev/superpowers/` approved by the author (ADR-0039).
+- [x] Author approval of M5-1 (streaming), M5-2 (in-place rotation) and M5-3
+  (interruption and performance evidence) before executing each plan.
+- [x] `vault.rotate(path)`: leftover-journal recovery first; DEK recovered and commitment checked
   before writing; journal written and synced (with its directory on POSIX); one write of the
   record at offset 73 (`os.pwrite`, or `seek` + `write`); `fsync`; journal deleted.
-- [ ] `vault.rewrap(src, dst)`: body copied byte for byte, never decrypted.
-- [ ] Return the M3 `RotationResult` from both rotation operations.
-- [ ] Tests: body identity on three platforms; idempotence; no-op on the current key; untouched
-  on `UnknownKek` / `KeyMismatch`; a killed process; a simulated torn write; a corrupt journal;
-  P7, P8.
+- [x] `vault.rewrap(src, dst)`: body copied byte for byte, never decrypted. Copy the
+  entire input unchanged on `already_current` and `skipped_caller_held`.
+- [x] Return the M3 `RotationResult` from both rotation operations.
+- [x] Local and external body identity, idempotence and unchanged files on
+  `UnknownKek` or `KeyMismatch`. [Tests](../../tests/unit/test_rotate.py)
+- [x] A [killed writer](../../tests/invariants/test_rotation_process.py) before the
+  write and after target sync, a [simulated tear and journal failures](../../tests/unit/test_rotation_recovery.py).
+  [ADR-0056](../decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
+- [x] [P7 exact I/O](../../tests/invariants/test_rotate_io.py) and
+  [P8 local measurement](../performance.md#local-m5-measurement).
+- [ ] Verify body identity on Linux, macOS and Windows on the M5 revision.
+  The hosted M4 run predates these changes.
+- [ ] Close M5 on its own evidence under [ADR-0057](../decisions.md#adr-0057-assess-m5-on-its-own-acceptance-criteria).
+
+**Local verification (2026-12-20).** On macOS arm64, all 928 tests passed on
+CPython 3.11–3.14. Trace-check covered 82/82 criteria. The 41 marker lines in
+the M5 test and benchmark modules matched 44 links in the matrix, including NFR-003.
+Ruff, mypy and the coverage gates passed. `rotate.py` reached 99.2% line coverage.
+The [v1 reference](m4-vector-review.md)
+retained its accepted SHA-256 digest. P7 measured 139 bytes read, 66 written
+at offset 73 and 116 journaled locally, or 155, 82 and 132 with the test
+provider. Both positional and seek-based writes ran on macOS.
+
+**Independent review.** Three agents separately checked in-place rotation,
+streaming and custody, and acceptance evidence. The follow-up rejects inconsistent
+provider byte counts and verifies the serialized record size before output.
+The stream fix landed in [PR #29](https://github.com/Voynan/aegis/pull/29).
+The root README now distinguishes the two Python methods from the planned CLI.
+
+**[Six review questions](../contributing.md#7-reviewing) · M5 self-review**
+
+1. Rotation issues no body nonces. A local retry with the same core and KEK
+   repeats the same verified DEK and associated data under the
+   [core-bound derivation](../decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core).
+   Callers serialize changes to each file.
+2. The vault still draws new DEKs only when sealing. Rotation checks the
+   recovered key's commitment before reuse. Caller-held files have no record.
+3. The core and ciphertext are byte-identical. The v1 record has fixed
+   framing. A journal checksum detects incomplete writes, and restoration
+   requires a successful unwrap and commitment check against this core.
+4. Invalid headers fail unless a saved record verifies against an intact
+   core. Truncated, reordered or transplanted bodies remain unverified during
+   rotation. Open through EOF with the original context to check them.
+5. The new calls expose only the outcome and recovery flag. No new key
+   representations or logs were added. The journal contains wrapped custody.
+6. Tests cover short and failed I/O, descriptor cleanup, sync ordering, a
+   provider outage, unusable journals, interrupted writes and successful retries.
+   The process test and benchmark use disposable fixtures and add no production hooks.
 
 ### M6 — CLI
 
