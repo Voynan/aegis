@@ -62,7 +62,9 @@ The checkout includes the M0 tooling, [M1 pure core](prds/PRD-002-pure-core.md),
 The [M4 review record](dev/m4-vector-review.md) identifies the reviewers, the accepted
 artifact and its byte comparison results. The checkout also implements
 [M5 rotation](architecture.md#55-rotation-m5) for [files and streams](usage.md#8-rotating-your-master-key).
-The [M5 checklist](dev/v1-todo.md#m5--rotatepy) separates local evidence from hosted checks.
+[M5 closed on 2026-12-20](dev/v1-todo.md#m5--rotatepy) after the three-platform
+checks passed. Formal closure of M2–M4 remains deferred under
+[ADR-0057](decisions.md#adr-0057-assess-m5-on-its-own-acceptance-criteria).
 The published version `0.0.0` reserves the package name. See the [v1 checklist](dev/v1-todo.md)
 for status and the [traceability guide](testing/trace-check.md) for test evidence.
 

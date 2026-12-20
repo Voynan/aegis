@@ -39,8 +39,8 @@ git-ignored.
 | M2 — `envelope`, `stream` | implemented, formal closure deferred | human read and module-size criterion (see M2 evidence) |
 | M3 — `keys`, `vault`, `readers`, `info` | verified in CI, formal closure deferred | M2 close |
 | M4 — Freeze 🔒 | reference validated and verified in CI, formal closure deferred | M3 close |
-| M5 — `rotate` | implemented and verified locally | hosted body-identity checks |
-| M6 — CLI | not started | M3, M5 |
+| M5 — `rotate` | **done** — 2026-12-20 | — |
+| M6 — CLI | not started | M3 close |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
 | M8 — Docs and public review | not started | M0–M6 |
 | M9 — 1.0 | not started | M8 |
@@ -308,9 +308,15 @@ The author approved all three plans on 2026-12-19.
   [ADR-0056](../decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
 - [x] [P7 exact I/O](../../tests/invariants/test_rotate_io.py) and
   [P8 local measurement](../performance.md#local-m5-measurement).
-- [ ] Verify body identity on Linux, macOS and Windows on the M5 revision.
-  The hosted M4 run predates these changes.
-- [ ] Close M5 on its own evidence under [ADR-0057](../decisions.md#adr-0057-assess-m5-on-its-own-acceptance-criteria).
+- [x] Verify body identity on Linux, macOS and Windows on the M5 revision.
+- [x] Close M5 on its own evidence under [ADR-0057](../decisions.md#adr-0057-assess-m5-on-its-own-acceptance-criteria).
+
+**Closed on 2026-12-20.** [PR #30](https://github.com/Voynan/aegis/pull/30)
+passed [CI run 50661525877](https://github.com/Voynan/aegis/actions/runs/50661525877)
+at `255b481`. All 12 combinations of Linux, macOS and Windows with CPython
+3.11–3.14 passed the suite, including the byte-for-byte comparisons for
+both operations. The coverage, dependency floor, lint and frozen-vector
+checks passed, as did `ci-ok`. Formal closure of M2–M4 remains deferred.
 
 **Local verification (2026-12-20).** On macOS arm64, all 928 tests passed on
 CPython 3.11–3.14. Trace-check covered 82/82 criteria. The 41 marker lines in
