@@ -1,15 +1,22 @@
 """Rotate custody while preserving the v1 core and ciphertext."""
 
+import os
+import stat
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import BinaryIO, Literal
+from hashlib import sha256
+from pathlib import Path
+from typing import BinaryIO, Literal, cast
 
 from . import envelope
 from . import format as fmt
-from .errors import UsageError
+from .errors import KeyMismatch, MalformedHeader, UnknownKek, UsageError
 from .keys import CallerHeld, KeySource, _LocalKeys
 
 Outcome = Literal["rotated", "already_current", "skipped_caller_held"]
+_LABEL = b"aegis-rotate-v1\x00"
+_OVERHEAD = len(_LABEL) + 2 + sha256().digest_size
+_UNVERIFIED = (MalformedHeader, UnknownKek, KeyMismatch)
 
 
 def _encode_header(header: fmt.Header) -> bytes:
@@ -18,6 +25,63 @@ def _encode_header(header: fmt.Header) -> bytes:
     if len(data) != fmt.CORE_LEN + header.core.custody_len:
         raise UsageError(field="payload", reason="invalid_wrap")
     return data
+
+
+def _journal_bytes(record: bytes) -> bytes:
+    prefix = _LABEL + len(record).to_bytes(2, "big") + record
+    return prefix + sha256(prefix).digest()
+
+
+def _load_journal(path: Path) -> bytes | None:
+    try:
+        meta = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    limit = _OVERHEAD + fmt.MAX_CUSTODY_LEN
+    if not stat.S_ISREG(meta.st_mode) or meta.st_size > limit:
+        raise UsageError(field="path", reason="journal")
+    with path.open("rb") as backup:
+        data = backup.read(limit + 1)
+    if len(data) < _OVERHEAD or sha256(data[:-32]).digest() != data[-32:]:
+        path.unlink()
+        return None
+    size = len(data) - _OVERHEAD
+    if not size or not data.startswith(_LABEL + size.to_bytes(2, "big")):
+        raise UsageError(field="path", reason="journal")
+    return data[len(_LABEL) + 2 : -32]
+
+
+def _write_record(target: BinaryIO, record: bytes) -> None:
+    if hasattr(os, "pwrite"):
+        count = os.pwrite(target.fileno(), record, fmt.RECORD_OFFSET)
+    else:
+        target.seek(fmt.RECORD_OFFSET)
+        count = target.write(record)
+    if count != len(record):
+        raise OSError("Incomplete custody record write")
+    os.fsync(target.fileno())
+
+
+def _commit(target: BinaryIO, journal: Path, old: bytes, new: bytes) -> None:
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+    fd = os.open(journal, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb", closefd=False) as backup:
+            data = _journal_bytes(old)
+            if backup.write(data) != len(data):
+                raise OSError("Incomplete rotation journal write")
+            backup.flush()
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+    if os.name == "posix":
+        directory = os.open(journal.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    _write_record(target, new)
+    journal.unlink()
 
 
 @dataclass(frozen=True, repr=False)
@@ -71,3 +135,47 @@ class _Rotation:
                 break
             del block
         return outcome
+
+    def reconcile(
+        self, target: BinaryIO, journal: Path, core: fmt.Core, raw: bytes, saved: bytes
+    ) -> tuple[fmt.Header, bytes]:
+        """Prefer a verified disk record, including after interrupted cleanup."""
+        if len(saved) != core.custody_len:
+            raise UsageError(field="path", reason="journal")
+        prefix = core.to_bytes()
+        try:
+            header = fmt.Header.from_bytes(prefix + raw)
+            dek = self.verify(header)
+        except _UNVERIFIED as disk_error:
+            try:
+                header = fmt.Header.from_bytes(prefix + saved)
+                dek = self.verify(header)
+            except _UNVERIFIED:
+                raise disk_error from None
+            _write_record(target, saved)
+        else:
+            os.fsync(target.fileno())
+        journal.unlink()
+        return header, dek
+
+    def in_place(
+        self, path: Path, read_core: Callable[[BinaryIO], fmt.Core]
+    ) -> tuple[Outcome, bool]:
+        """Read only the core and its declared custody record."""
+        with path.open("r+b", buffering=0) as file:
+            target = cast(BinaryIO, file)
+            core = read_core(target)
+            raw = self.read(target, core.custody_len)
+            journal = Path(str(path) + ".aegis-rotate")
+            saved = _load_journal(journal)
+            if saved is None:
+                header = fmt.Header.from_bytes(core.to_bytes() + raw)
+                outcome, selected = self.prepare(header)
+            else:
+                header, dek = self.reconcile(target, journal, core, raw, saved)
+                outcome, selected = self.replacement(header, dek)
+            if outcome == "rotated":
+                old = header.to_bytes()[fmt.RECORD_OFFSET :]
+                new = _encode_header(selected)[fmt.RECORD_OFFSET :]
+                _commit(target, journal, old, new)
+            return outcome, saved is not None

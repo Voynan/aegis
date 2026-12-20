@@ -102,6 +102,8 @@ def test_public_surface(tmp_path):
         "from typing import BinaryIO\n"
         "def copy(src: BinaryIO, dst: BinaryIO) -> RotationResult:\n"
         "    return vault.rewrap(src, dst)\n"
+        "def rotate(path: str) -> RotationResult:\n"
+        "    return vault.rotate(path)\n"
         "def abandon(reader: SealedReader | UnsealedReader) -> None:\n"
         "    reader.chunks().close()\n"
     )

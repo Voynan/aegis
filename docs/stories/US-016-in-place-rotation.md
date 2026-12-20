@@ -1,0 +1,16 @@
+---
+id: US-016
+title: Rotate a file in place
+prd: PRD-006
+---
+
+# US-016 — Rotate a file in place
+
+Follow [format § 6.4](../file-format.md#64-rotation) and the
+[recovery rules](../decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write).
+
+- **US-016.AC1** — Verify a wrapped record even when its ID is current. Skip caller-held files. A no-op or failed validation without a journal leaves the file untouched and creates no journal.
+- **US-016.AC2** — Preserve the core and body, replace only the verified record and make the next call a no-op. Exclusively create and sync the private journal, sync its directory on POSIX and sync the target before removal.
+- **US-016.AC3** — Reconcile a valid journal before rotating. Prefer verified disk bytes, otherwise restore only verified saved bytes. Preserve evidence on failures and propagate operational errors. Discard an incomplete or bad checksum without applying it.
+- **US-016.AC4** — For record length `n`, read exactly `73 + n` target bytes. A fresh rotation issues one `n`-byte write at offset 73 and a separate `50 + n`-byte journal. A current file needs neither write.
+- **US-016.AC5** — Killing a writer immediately before the target write or after its sync leaves a readable file. Retrying resolves the journal and leaves the primary key usable by itself.

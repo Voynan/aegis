@@ -25,7 +25,7 @@ def _fill(src: BinaryIO, size: int) -> bytes:
     return bytes(data)
 
 
-def _read_header(src: BinaryIO) -> fmt.Header:
+def _read_core(src: BinaryIO) -> fmt.Core:
     prefix = b""
     while len(prefix) < len(fmt.MAGIC):
         part = _read(src, len(fmt.MAGIC) - len(prefix))
@@ -36,9 +36,12 @@ def _read_header(src: BinaryIO) -> fmt.Header:
     fmt.check_version(prefix)
     prefix += _fill(src, 1)
     fmt.check_suite(prefix)
-    raw = prefix + _fill(src, fmt.CORE_LEN - len(prefix))
-    core = fmt.Core.from_bytes(raw)
-    return fmt.Header.from_bytes(raw + _fill(src, core.custody_len))
+    return fmt.Core.from_bytes(prefix + _fill(src, fmt.CORE_LEN - len(prefix)))
+
+
+def _read_header(src: BinaryIO) -> fmt.Header:
+    core = _read_core(src)
+    return fmt.Header.from_bytes(core.to_bytes() + _fill(src, core.custody_len))
 
 
 @dataclass(frozen=True)
