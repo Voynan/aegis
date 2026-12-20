@@ -31,11 +31,11 @@ def write_all(dst: BinaryIO, data: bytes) -> None:
             count: object = dst.write(view)
         except TypeError:
             raise UsageError(field="dst", reason="invalid_write") from None
-        if not isinstance(count, int) or not 0 <= count <= len(view):
+        if not isinstance(count, int) or isinstance(count, bool):
             raise UsageError(field="dst", reason="invalid_write")
         if count == len(view):
             return
-        if count == 0:
+        if not 0 < count < len(view):
             raise UsageError(field="dst", reason="invalid_write")
         view = view[count:]
 

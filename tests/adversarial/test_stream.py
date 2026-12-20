@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from aegis import stream
-from aegis.errors import TruncatedFile, UnsealFailed
+from aegis.errors import TruncatedFile, UnsealFailed, UsageError
 
 KINDS = (
     "ciphertext",
@@ -53,3 +53,19 @@ def test_body_mutation(kind, seed, position):
         stream.decrypt(key, prefix, aad, BytesIO(body), dst)
     assert type(caught.value) is failure
     assert data.startswith(dst.getvalue())
+
+
+@pytest.mark.req("US-008.AC1")
+@given(st.binary(max_size=128), st.booleans())
+def test_boolean_write_count(data, flag):
+    class Sink(BytesIO):
+        def write(self, block):
+            super().write(block)
+            return flag
+
+    dst = Sink()
+    with pytest.raises(UsageError) as caught:
+        stream.write_all(dst, data)
+    assert caught.value.field == "dst"
+    assert caught.value.reason == "invalid_write"
+    assert dst.getvalue() == data
