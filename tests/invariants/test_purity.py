@@ -90,6 +90,7 @@ def test_stream_is_pure():
     ("module", "source"),
     [
         ("readers", "from .vault import Vault"),
+        ("rotate", "from .vault import Vault"),
         ("info", "import aegis.readers as hidden"),
         ("vault", "import os as system\nsystem.getenv('EXAMPLE')"),
         ("keys", "from os import urandom as draw\ndraw(32)"),
@@ -107,7 +108,7 @@ def test_public_layers_reject_violations(module, source):
 def test_public_layers():
     from pathlib import Path
 
-    for name in ["keys", "readers", "info", "vault"]:
+    for name in ["keys", "readers", "info", "rotate", "vault"]:
         path = files("aegis").joinpath(f"{name}.py")
         check_imports(name, path.read_text(encoding="utf-8"))
     fixtures = (Path(__file__).parents[1] / "conftest.py").read_text(encoding="utf-8")
@@ -123,6 +124,7 @@ def check_imports(module, source):
     import aegis
 
     allowed = {
+        "rotate": {"keys", "format", "envelope", "errors"},
         "info": {"errors", "format"},
         "keys": {"envelope", "errors"},
         "readers": {"stream", "format", "errors"},
@@ -134,6 +136,7 @@ def check_imports(module, source):
             "errors",
             "info",
             "readers",
+            "rotate",
             "stream",
         },
         "provider": set(aegis.__all__),

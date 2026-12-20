@@ -20,6 +20,7 @@ wording to the pytest functions that exercise it.
 | [US-012 — Read sealed containers and authenticated plaintext](US-012-public-readers.md) | Python library users and maintainers |
 | [US-013 — Use the typed public API across threads](US-013-public-contract.md) | Python library users and maintainers |
 | [US-014 — Reproduce and open v1 reference containers](US-014-frozen-vectors.md) | Independent implementers and release maintainers |
+| [US-015 — Stream a replacement container](US-015-streaming-rewrap.md) | Object storage callers |
 
 Use the [story template](../_templates/story.md) for a new contract and the
 [trace-check guide](../testing/trace-check.md) to link it to a test.

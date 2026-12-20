@@ -106,3 +106,29 @@ def custody_source(fake_kms):
         "local": aegis.BytesKey(bytes(range(32))),
         "external": fake_kms,
     }
+
+
+@pytest.fixture
+def rotating_kms(fake_kms):
+    """A primary and a previous key, each with its own token namespace."""
+    import aegis
+
+    current = type(fake_kms)()
+    current.key_id = b"C" * 16
+
+    class Ring:
+        key_id = current.key_id
+        capacity = current.capacity
+
+        def __init__(self):
+            self.opened = []
+
+        def wrap(self, dek, aad):
+            return current.wrap(dek, aad)
+
+        def unwrap(self, key_id, payload, aad):
+            self.opened.append((key_id, payload, aad))
+            provider = fake_kms if key_id == fake_kms.key_id else current
+            return provider.unwrap(key_id, payload, aad)
+
+    return aegis.Vault(key=fake_kms), Ring(), aegis.Vault(key=current)

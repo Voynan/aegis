@@ -37,6 +37,8 @@ def exercise(vault, operation, src, size, key, path):
         assert vault.seal(src, Discard(), context={}).size == size
     elif operation == "unseal":
         vault.unseal(src, Discard(), context={}, key=key)
+    elif operation == "rewrap":
+        vault.rewrap(src, Discard())
     elif operation == "path":
         vault.unseal_to_path(src, path, context={}, key=key)
         assert path.stat().st_size == size
@@ -86,7 +88,7 @@ def peak_bytes(vault, operation, size, tmp_path):
 @pytest.mark.slow
 @pytest.mark.parametrize("mode", ["local", "caller", "external"])
 @pytest.mark.parametrize(
-    "operation", ["seal", "sealed", "unseal", "path", "pipe", "seek"]
+    "operation", ["seal", "sealed", "unseal", "path", "pipe", "seek", "rewrap"]
 )
 def test_memory_bounds(operation, mode, custody_source, tmp_path, record_property):
     vault = Vault(key=custody_source[mode])

@@ -99,6 +99,9 @@ def test_public_surface(tmp_path):
         "from aegis import " + ", ".join(sorted(names)) + "\n"
         'result = RotationResult("rotated", recovered=False)\n'
         "vault = Vault(key=CallerHeld())\n"
+        "from typing import BinaryIO\n"
+        "def copy(src: BinaryIO, dst: BinaryIO) -> RotationResult:\n"
+        "    return vault.rewrap(src, dst)\n"
         "def abandon(reader: SealedReader | UnsealedReader) -> None:\n"
         "    reader.chunks().close()\n"
     )

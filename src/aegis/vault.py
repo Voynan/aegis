@@ -8,10 +8,11 @@ from io import BytesIO
 from os import urandom
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import BinaryIO, Literal, cast
+from typing import BinaryIO, cast
 
 from . import envelope, stream
 from . import format as fmt
+from . import rotate as rotation
 from .context import canonicalize, context_hash
 from .errors import ConfigurationError, KeyMismatch, UnknownKek, UsageError
 from .info import _read_header
@@ -26,7 +27,7 @@ _Source = EnvKey | FileKey | BytesKey | CallerHeld | KeySource
 class RotationResult:
     """Custody rotation outcome and whether a journal was recovered."""
 
-    outcome: Literal["rotated", "already_current", "skipped_caller_held"]
+    outcome: rotation.Outcome
     recovered: bool
 
 
@@ -43,6 +44,23 @@ def _custody_aad(core: fmt.Core) -> bytes:
     return sha256(fmt.L_CUSTODY + core.to_bytes()).digest()
 
 
+def _provider_bytes(value: object, limit: int) -> bytes | None:
+    """Check the actual buffer before relying on a provider's byte count."""
+    if not isinstance(value, bytes):
+        return None
+    view = memoryview(value)
+    if not 1 <= view.nbytes <= limit or view.nbytes != len(value):
+        return None
+    return value if type(value) is bytes else bytes(view)
+
+
+def _provider_id(value: object) -> bytes:
+    key_id = _provider_bytes(value, 16)
+    if key_id is None or len(key_id) != 16 or not any(key_id):
+        raise ConfigurationError(field="key_id", reason="invalid")
+    return key_id
+
+
 @dataclass(frozen=True, repr=False)
 class Vault:
     """A shareable custody configuration with independent per-call state.
@@ -56,10 +74,8 @@ class Vault:
 
     def __init__(self, *, key: _Source) -> None:
         if not isinstance(key, (_LocalKeys, CallerHeld)):
-            key_id = getattr(key, "key_id", None)
+            _provider_id(getattr(key, "key_id", None))
             capacity = getattr(key, "capacity", None)
-            if not isinstance(key_id, bytes) or len(key_id) != 16 or not any(key_id):
-                raise ConfigurationError(field="key_id", reason="invalid")
             if (
                 type(capacity) is not int
                 or not 1 <= capacity <= fmt.MAX_CUSTODY_LEN - fmt.PAYLOAD_OFFSET
@@ -80,18 +96,25 @@ class Vault:
             return fmt.Header(fmt.Core(0, salt, commitment, 0), None)
         if isinstance(source, _LocalKeys):
             core = fmt.Core(1, salt, commitment, fmt.LOCAL_CUSTODY_LEN)
+        else:
+            core = fmt.Core(2, salt, commitment, fmt.PAYLOAD_OFFSET + source.capacity)
+        return fmt.Header(core, self._wrap_record(core, dek))
+
+    def _wrap_record(self, core: fmt.Core, dek: bytes) -> fmt.CustodyRecord:
+        source = self._source
+        if isinstance(source, CallerHeld):
+            raise UsageError(field="key", reason="custody")
+        if isinstance(source, _LocalKeys):
             kek = source._primary
             payload = envelope.wrap_local(kek, core, dek)
-            return fmt.Header(core, fmt.CustodyRecord(envelope.kek_id(kek), payload))
-        core = fmt.Core(2, salt, commitment, fmt.PAYLOAD_OFFSET + source.capacity)
-        key_id = source.key_id
-        wrapped: object = source.wrap(dek, _custody_aad(core))
-        if (
-            not isinstance(wrapped, bytes)
-            or not 1 <= len(wrapped) <= core.custody_len - fmt.PAYLOAD_OFFSET
-        ):
+            return fmt.CustodyRecord(envelope.kek_id(kek), payload)
+        key_id = _provider_id(source.key_id)
+        wrapped = _provider_bytes(
+            source.wrap(dek, _custody_aad(core)), core.custody_len - fmt.PAYLOAD_OFFSET
+        )
+        if wrapped is None:
             raise UsageError(field="payload", reason="invalid_wrap")
-        return fmt.Header(core, fmt.CustodyRecord(key_id, wrapped))
+        return fmt.CustodyRecord(key_id, wrapped)
 
     def _seal_parts(
         self, src: BinaryIO, canonical: bytes, dek: bytes, salt: bytes
@@ -158,10 +181,13 @@ class Vault:
             available = source._key_ids
         else:
             if header.core.custody == 2:
-                dek: object = source.unwrap(
-                    record.key_id, record.payload, _custody_aad(header.core)
+                dek = _provider_bytes(
+                    source.unwrap(
+                        record.key_id, record.payload, _custody_aad(header.core)
+                    ),
+                    32,
                 )
-                if not isinstance(dek, bytes) or len(dek) != 32:
+                if dek is None or len(dek) != 32:
                     raise KeyMismatch(reason="unwrap")
                 return dek
             available = (source.key_id,)
@@ -190,6 +216,32 @@ class Vault:
         """
         _check_streams(src, dst)
         stream.decrypt(*self._open_body(src, context=context, key=key), src, dst)
+
+    def _rotation(self) -> rotation._Rotation:
+        return rotation._Rotation(
+            self._source,
+            self._recover,
+            self._wrap_record,
+            stream.read_exactly,
+            stream.write_all,
+        )
+
+    def rewrap(self, src: BinaryIO, dst: BinaryIO) -> RotationResult:
+        """Copy to an independent stream, rewrapping only the custody record.
+
+        The encrypted body is copied without authentication. Both streams
+        stay open. Publish the copy only after a successful return.
+
+        Raises:
+            FormatError: Invalid or unsupported header.
+            UnknownKek: No configured key for this file.
+            KeyMismatch: Failed unwrap or commitment check.
+            UsageError: Incompatible custody, capacity or stream arguments.
+            ConfigurationError: The provider's wrapping key ID became invalid.
+        """
+        _check_streams(src, dst)
+        outcome = self._rotation().rewrap(_read_header(src), src, dst)
+        return RotationResult(outcome, False)
 
     def seal_bytes(self, data: bytes, *, context: _Context) -> bytes:
         """Seal an in-memory value with local or external custody.
