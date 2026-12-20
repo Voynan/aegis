@@ -181,7 +181,16 @@ for development and simple deployments, knowing the list above.
 
 ### 5.2 What rotation does and does not do
 
-`aegis rotate` re-wraps each file's data key under the new key and leaves the body untouched.
+Rotation preserves the data key and the encrypted body. In-place rotation
+never reads the body. Streaming `rewrap` copies it without authenticating it,
+including when the header is unchanged. To verify the body, unseal through EOF
+with the original context.
+
+Serialize changes to the same file and reserve the sibling journal name.
+The journal contains the previous wrapped record. Protect it alongside the
+file. Its checksum detects an incomplete journal. Recovery still requires
+successful unwrap and commitment verification before restoring a record.
+[Recovery rules](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 
 - **It contains a KEK compromise only for copies the attacker does not hold.** A backup, an
   object version, a replica or a cache made before rotation still opens with the old KEK. The DEK

@@ -33,13 +33,14 @@ out.
 | `keys.py` | Key configuration: `EnvKey`, `FileKey`, `BytesKey`, `CallerHeld`, the `KeySource` protocol | `envelope`, `errors` | a fake environment, temp files |
 | `readers.py` | Pull-style readers over `stream.py`, seekable when the source is | `stream`, `format`, `errors` | `BytesIO`, properties |
 | `info.py` | `inspect()`: the header and size-derived numbers, never decrypts | `format`, `errors` | raw bytes |
-| `vault.py` | Orchestrates the above and draws all randomness. Reads like prose | all of the above | integration |
 | `rotate.py` | In-place custody rewrite with its journal, and `rewrap` | `format`, `envelope`, `keys`, `errors` | temp files |
+| `vault.py` | Orchestrates the above and draws all randomness. Reads like prose | all of the above, including `rotate` at M5 | integration |
 
 ```
 aegis.cli                                      ← adapter: public API only
 aegis/__init__.py                              ← the public surface (§ 2.2)
-vault.py · rotate.py                           ← orchestration
+vault.py                                       ← public orchestration
+rotate.py                                      ← rotation and recovery (M5)
 readers.py · info.py · keys.py · context.py    ← I/O shape and configuration
 stream.py · envelope.py · format.py            ← crypto (pure) and the format
 errors.py                                      ← leaf, imports nothing
@@ -86,12 +87,12 @@ Everything `aegis/__init__.py` exports, and nothing else:
 
 | Name | What it is |
 |---|---|
-| `Vault` | `seal`, `unseal`, `seal_bytes`, `unseal_bytes`, `unseal_to_path`, `sealed`, `unsealed`. M5 adds `rotate` and `rewrap` |
+| `Vault` | `seal`, `unseal`, `seal_bytes`, `unseal_bytes`, `unseal_to_path`, `sealed`, `unsealed`, `rotate`, `rewrap` |
 | `EnvKey`, `FileKey`, `BytesKey` | local-KEK key sources ([ADR-0029](decisions.md#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor)) |
 | `CallerHeld` | the caller-custody marker |
 | `KeySource` | the protocol for external custody (§ 6) |
 | `inspect` | reads a header without a key, returns `FileInfo` |
-| `Receipt`, `FileInfo`, `RotationResult` | frozen records. M5 operations will return the [rotation result](decisions.md#adr-0046-export-rotationresult-at-m3) |
+| `Receipt`, `FileInfo`, `RotationResult` | frozen records. Both rotation methods return the [rotation result](decisions.md#adr-0046-export-rotationresult-at-m3) |
 | `SealedReader`, `UnsealedReader` | the reader types, for annotations |
 | the errors of § 9 | exceptions |
 
@@ -99,7 +100,7 @@ Anything not exported here is private and may change in a patch release.
 
 ## 3. Layering rules
 
-1. **Downward dependencies only.** A module may import modules below it in the table above.
+1. **Downward dependencies only.** A module may import its listed dependencies in lower layers of the diagram above.
    Never sideways into a peer's internals, never upward.
 2. **The core imports no framework.** `aegis` (excluding `cli/`) depends on exactly one
    third-party package: `cryptography`.
@@ -200,6 +201,32 @@ It measures the body by seeking to the end or counting bytes on a pipe.
 Impossible lengths leave both derived counts unset. No value in the resulting
 `FileInfo` is authenticated. [ADR-0047](decisions.md#adr-0047-define-inspection-provider-and-reader-results)
 
+### 5.5 Rotation (M5)
+
+`Vault` owns both methods and constructs the existing `RotationResult`.
+It passes custody and stream operations to `rotate.py`, keeping the provider
+checks in one place. The dependency runs from the vault to rotation.
+[ADR-0055](decisions.md#adr-0055-place-rotation-below-the-vault)
+
+Both operations follow [format § 6.4](file-format.md#64-rotation). For a wrapped
+key, verify the recovered DEK before reporting `already_current`. A caller-held
+file yields `skipped_caller_held`. Only a changed record yields `rotated`.
+
+- `rotate(path)` reconciles a leftover journal before the new operation. The
+  on-disk record takes precedence if it verifies. Restore and sync a verified
+  saved record if necessary. Keep the valid journal if neither record verifies
+  or a target write or sync fails. Successful reconciliation sets `recovered`
+  even when only cleanup was needed. A discarded bad checksum leaves it false.
+  [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
+  Preserve the original disk error when both candidates fail verification.
+  An incompatible journal raises `UsageError` with reason `journal`.
+  [ADR-0056](decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
+- `rewrap(src, dst)` checks stream identity before I/O, completes custody
+  validation before output and copies through EOF with bounded memory. Both
+  unchanged outcomes emit the original header and body. The caller owns both
+  streams and `recovered` is always false.
+  [ADR-0053](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
+
 ## 6. The custody seam
 
 One decision in the constructor, three custody modes:
@@ -242,7 +269,9 @@ class KeySource(Protocol):
 At construction, the vault checks the key ID, the integer capacity (1–4,078)
 and that both methods are callable. Invalid configuration raises
 `ConfigurationError`. A wrap outside the byte-length contract raises `UsageError`
-before output. An unwrap result other than exactly 32 bytes raises
+before output. Provider byte counts must match the underlying buffers.
+Before writing either output, rotation verifies that the encoded header
+occupies exactly `73 + custody_len` bytes. An unwrap result other than exactly 32 bytes raises
 `KeyMismatch(reason="unwrap")` before the commitment check.
 [ADR-0047](decisions.md#adr-0047-define-inspection-provider-and-reader-results)
 
@@ -325,6 +354,10 @@ two hashes. Targets, the measured baseline and the release gates are in
   safe, provided the `KeySource` is (the bundled ones are).
 - A single `seal`/`unseal` call, and a single reader, is **not** re-entrant across threads: the
   streams belong to the caller and are consumed sequentially. One call, one thread.
+- Serialize writers to the same file during rotation and reserve its
+  `.aegis-rotate` sibling. Coordinate readers that require a consistent snapshot.
+  Independent files can rotate concurrently under the same vault if its source
+  is thread-safe. [Rotation recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 - Encryption is CPU-bound. To use more cores, run whole `seal` calls in a `ThreadPoolExecutor`
   or `ProcessPoolExecutor`. There is no async API and no internal threading
   ([ADR-0007](decisions.md#adr-0007-no-async-api-in-10)). An async server reads one chunk per

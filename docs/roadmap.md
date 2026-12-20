@@ -163,8 +163,13 @@ cell; there is no code path anywhere in the repository that rewrites it.
 
 ## M5 — `rotate.py`
 
+The maintainer deferred formal closure of M2–M4. Assess M5 using the
+criteria below under [ADR-0057](decisions.md#adr-0057-assess-m5-on-its-own-acceptance-criteria).
+
 [ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)
-decides everything this milestone needs.
+defines both operations. The M5 design specifies [streaming output](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap),
+[recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
+and [module dependencies](decisions.md#adr-0055-place-rotation-below-the-vault).
 
 - `vault.rotate(path)`: recover the DEK and verify the commitment before writing; one write of
   the custody record at offset 73 (`os.pwrite` where available, `seek` + `write` elsewhere),
@@ -172,8 +177,9 @@ decides everything this milestone needs.
 - The journal: written and synced before the record, deleted after; leftover journals recovered
   before any new work (Q9, option 3).
 - `vault.rewrap(src, dst)` for object stores: the body copied byte for byte, never decrypted.
-- Both operations return the `RotationResult` record introduced in M3. Rotation
-  reports a no-op when the file is already under the primary key.
+- Both operations return the `RotationResult` record introduced in M3. When the
+  key is already current or the file is caller-held, a fresh `rotate` writes
+  nothing and `rewrap` copies the entire input unchanged.
 
 **DoD:**
 - the body-byte-identity test passes on all three platforms;

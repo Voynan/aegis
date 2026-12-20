@@ -272,8 +272,24 @@ Also, for `vault.rotate`:
   ([ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)),
   and a journal with a bad checksum is discarded without touching the file.
 
-For `vault.rewrap`, the destination's body is byte-identical to the source's, and the
-destination opens with the new key.
+Exercise inconsistent provider byte counts and short or long serialized
+records. Both paths must reject them before emitting the replacement.
+Assert that the original file is intact and the output stream remains empty.
+
+For journal recovery, prefer a verified disk record even when the saved one
+also opens. Check `recovered=True` after cleanup alone and after restoration.
+Discarding a bad checksum alone leaves it false. When neither record verifies,
+retain the valid journal and target and report the disk error. Check that
+[journal conflicts](decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
+preserve both files. A short target write or failed target sync
+must leave recovery possible. [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
+
+For `vault.rewrap`, compare the body byte for byte and open a rotated copy with
+the new key alone. For `already_current` and `skipped_caller_held`, compare
+the entire destination to the input. Assert `recovered=False` in all three
+cases. Exercise independent forward-only streams, short reads, partial writes,
+failure before output on a bad record, and bounded memory. Copying a damaged
+body must preserve its bytes. [ADR-0053](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
 
 **The dogfood test — the public API is complete.**
 

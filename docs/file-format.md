@@ -513,6 +513,9 @@ confused with a decryption error.
 
 ### 6.4 Rotation
 
+The algorithm below describes an in-place `rotate` after journal recovery.
+For `rewrap`, steps 1–5 determine which record to emit in the new copy.
+
 ```
 1.  read the header (§ 6.2, steps 2–3); caller-held → nothing to rotate
 2.  dek = unwrap with the configured key that matches key_id         → UnknownKek
@@ -537,9 +540,12 @@ given the destination KEK, the original core and its verified DEK (§ 3.3). On a
 this is one write of `custody_len` bytes at offset 73. Its cost is per file — a few `fsync`s for the journal of
 [ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)
 — not per byte. Object stores cannot overwrite part of an object; there, rotation streams a new
-copy with the body bytes copied verbatim and never decrypted (`rewrap`). That "the body is
-byte-identical after rotation" is a **tested invariant**, not a claim
-(see [tests.md § 6](tests.md#6-layer-5--rotation-and-dogfood)).
+copy with the body bytes copied verbatim and never decrypted (`rewrap`). For
+`already_current` and `skipped_caller_held`, `rewrap` copies the entire input
+unchanged. [ADR-0053](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
+
+The [M5 test contract](tests.md#6-layer-5--rotation-and-dogfood) requires a
+byte-for-byte comparison of the body before and after both operations.
 
 Rotation never changes the DEK, so it does not re-key the file body. An attacker who already
 captured a file's DEK keeps it, and an older copy of a file still opens with the key it was

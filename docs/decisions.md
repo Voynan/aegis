@@ -66,6 +66,11 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0050](#adr-0050-classify-a-short-tail-after-checking-the-preceding-block) | Classify a short tail after checking the preceding block | accepted |
 | [0051](#adr-0051-retain-suite-01-for-the-v1-reference-vectors) | Retain suite 01 for the v1 reference vectors | accepted |
 | [0052](#adr-0052-accept-the-m4-vector-review) | Accept the M4 vector review | accepted |
+| [0053](#adr-0053-always-emit-a-complete-copy-on-successful-rewrap) | Always emit a complete copy on successful rewrap | accepted |
+| [0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write) | Reconcile interrupted rotation before a new write | accepted |
+| [0055](#adr-0055-place-rotation-below-the-vault) | Place rotation below the vault | accepted |
+| [0056](#adr-0056-diagnose-an-unusable-rotation-journal) | Diagnose an unusable rotation journal | accepted |
+| [0057](#adr-0057-assess-m5-on-its-own-acceptance-criteria) | Assess M5 on its own acceptance criteria | accepted |
 
 ---
 
@@ -1525,6 +1530,132 @@ the bytes and reproduce the compatibility checks.
 **Consequences.** The M4 validation step is closed. Cite the review record in the
 freeze PR. The M2 implementation review, the M4 hosted matrix and the M8 public
 review follow their respective [roadmap criteria](roadmap.md).
+
+---
+
+## ADR-0053: Always emit a complete copy on successful rewrap
+
+**Status.** Accepted during M5 design review, 2026-12-19. Clarifies
+[ADR-0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs).
+
+**Context.** A file may already use the primary key or have no custody record.
+The in-place operation has nothing to overwrite. A streaming caller still
+needs to know whether it can publish the destination.
+
+**Decision.** On success, `Vault.rewrap(src, dst)` writes the entire container
+to a separate caller-owned stream. For `already_current` and `skipped_caller_held`
+it copies every byte unchanged. For `rotated` only the custody record changes.
+It always returns `recovered=False`. Reject identical stream objects before
+I/O and finish header and custody checks before output. Leave both streams
+open. [Stream ownership](#adr-0048-keep-input-and-output-streams-independent)
+
+**Why.** Leaving the destination untouched would save a copy but could cause
+callers to publish an empty object. A forward-only source has already yielded
+its header when the outcome becomes known.
+
+**Consequences.** Budget one pass for every successful call. Publication belongs
+to the caller. A late I/O error may leave partial output. Copying the ciphertext
+provides no assurance about body integrity. The v1 layout and the zero-write
+behaviour of a fresh in-place no-op are unchanged. [Usage](usage.md#8-rotating-your-master-key)
+
+---
+
+## ADR-0054: Reconcile interrupted rotation before a new write
+
+**Status.** Accepted during M5 design review, 2026-12-19. Clarifies
+[ADR-0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs).
+
+**Context.** A crash can leave a journal alongside an intact old record, a torn
+record or an already durable replacement. In the last case both records may open.
+
+**Decision.** Callers serialize changes to the same file and reserve its
+`.aegis-rotate` sibling. After checking the journal, prefer a verified on-disk
+record. If only the saved record verifies against the immutable core, restore
+it and sync the target before proceeding. Verification includes key selection,
+unwrap and commitment. If neither verifies, keep the target and valid journal
+and report the failure. Propagate operational errors. Keep the journal on
+a short target write or failed target sync.
+
+**Why.** Always restoring the old record could undo a completed rotation.
+Trusting the on-disk record without verification would miss a torn write.
+Exclusive journal creation alone cannot distinguish an active writer from a
+crashed one.
+
+**Consequences.** Successful reconciliation of a valid journal sets
+`recovered=True`, even if only cleanup was needed. Discarding a bad checksum
+does not set the flag. The outcome describes the rotation after recovery.
+Applications still coordinate readers that need a consistent snapshot.
+[Rotation](file-format.md#64-rotation) and [concurrency](architecture.md#8-concurrency)
+
+---
+
+## ADR-0055: Place rotation below the vault
+
+**Status.** Accepted during M5 design review, 2026-12-19.
+
+**Context.** The original module map put `vault.py` and `rotate.py` side by
+side. The public methods and the [result type](#adr-0046-export-rotationresult-at-m3)
+belong to the vault, while rotation needs some of the same operations as sealing
+and opening.
+
+**Decision.** Place `rotate.py` immediately below `vault.py`. The vault passes
+the needed custody and stream operations down and constructs `RotationResult`.
+Rotation owns the copy, journal and in-place write. It never imports the vault.
+
+**Why.** A peer import would violate the layering rule. Duplicating provider
+validation could let opening and rotation disagree about the same record.
+
+**Consequences.** Keep the public exports unchanged. Test the permitted edge
+and reject the reverse import. [Module map](architecture.md#2-module-map)
+and [dependency diagram](diagrams.md#2-inside-the-package)
+
+---
+
+## ADR-0056: Diagnose an unusable rotation journal
+
+**Status.** Accepted for M5, 2026-12-19. Clarifies
+[ADR-0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write).
+
+**Context.** A crash can leave a partial journal. A complete journal can also
+conflict with the core, or the two candidate records can fail in different ways.
+
+**Decision.** Discard an incomplete journal or a failed checksum at the
+reserved path. Only read a regular file within the v1 limit of 4,146 bytes.
+Reject any other entry, or a checksum-valid journal with a wrong label,
+empty record or inconsistent length, with `UsageError(field="path", reason="journal")`.
+Preserve both files in these cases. If neither record verifies, retain both
+and report the original on-disk error. Propagate operational failures immediately.
+
+**Why.** Reporting the last verification failure would mask the file's own
+diagnostic. Deleting a conflicting but complete journal could destroy evidence
+needed to recover another file. The checksum detects incomplete writes and
+cannot authorize restoration.
+
+**Consequences.** Resolve a journal conflict before retrying. Keep both
+keys available. The [v1 container](file-format.md#64-rotation) is unchanged.
+
+---
+
+## ADR-0057: Assess M5 on its own acceptance criteria
+
+**Status.** Accepted by the maintainer on 2026-12-20.
+
+**Context.** The working checklist put M5 after formal closure of M4. The
+implementation and accepted [v1 reference](dev/m4-vector-review.md) are
+available, while formal closure of M2, M3 and M4 is deferred.
+
+**Decision.** Close M5 once its [roadmap criteria](roadmap.md#m5--rotatepy)
+are demonstrated, including body identity on all three platforms. Keep the
+three earlier milestones open with their existing criteria.
+
+**Why.** Waiting for every earlier sign-off would delay the rotation work
+despite the availability of the implementation and reference it depends on.
+Closing the earlier milestones together would obscure the pending human review.
+
+**Consequences.** This exception applies only to M5. The independent
+implementation review and size criterion for M2 remain open. The
+[M4 vector review](#adr-0052-accept-the-m4-vector-review), the dependencies
+of later milestones and the release gates retain their existing scope.
 
 ---
 
