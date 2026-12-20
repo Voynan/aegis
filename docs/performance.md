@@ -109,6 +109,10 @@ Notes:
   Process RSS is too noisy to gate on.
 - **P7, P9, P10 and P14** are counted with a stream wrapper that records every `read`,
   `write` and `seek`, and a counter around chunk decryption.
+- **P7** measures a fresh in-place change. Measure recovery separately.
+  An unchanged in-place record needs no new write. Streaming `rewrap` copies
+  the entire container even for unchanged custody, with bounded memory.
+  [Streaming outcomes](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
 - P6 is already implied by [file-format.md § 4.1](file-format.md#41-framing); listing it here
   makes size accounting a named promise.
 - **Rotation is `fsync`-bound, not CPU-bound.** P8 bounds the CPU; the wall-clock cost of
@@ -154,6 +158,16 @@ benchmarks/
   a trend kept across releases.
 - The blocking tests (P3, P4, P6, P7, P9, P10, P12, P14) live in `tests/invariants/` and
   `tests/property/`, not in `benchmarks/`.
+
+### Local M5 measurement
+
+On 2026-12-20, [P8](../benchmarks/bench_rotate.py) measured **24.88 µs p50**
+and **31.25 µs p99** on macOS 27.2.1 arm64, CPython 3.14.7 and
+`cryptography` 50.0.2. Both percentiles were below 1,000 µs. After 100 warm-ups,
+each of 20,000 samples parsed the same old local header, verified and replaced
+its record, and encoded the new header and journal. The timed section excludes
+fixture creation, body copying, filesystem operations and provider calls.
+Release checks still require both reference runners.
 
 ## 6. Gates
 
