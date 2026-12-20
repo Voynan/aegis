@@ -73,7 +73,7 @@ flowchart TB
 
     subgraph orchestration["Orchestration"]
         vault["vault.py<br/>draws the DEK and the salt"]
-        rotate["rotate.py<br/>in-place rotation · rewrap"]
+        rotate["rotate.py (M5)<br/>in-place rotation · rewrap"]
     end
 
     subgraph ioshape["I/O shape and configuration"]
@@ -92,9 +92,10 @@ flowchart TB
     lib[("cryptography<br/>OpenSSL")]
 
     cli --> api
-    api --> vault & rotate
+    api --> vault
+    vault --> rotate
     vault --> readers & info & keys & ctx
-    rotate --> keys
+    rotate --> keys & envelope & fmt
     readers --> stream
     keys --> envelope
     info & ctx --> fmt
@@ -358,36 +359,45 @@ sequenceDiagram
 
 ## 8. Rotating a key
 
-**Rotation rewrites one small record per file and never reads the body; a journal makes a power
-cut mid-write recoverable.**
+**In-place rotation rewrites one small record per file and never reads the body.
+A journal makes an interrupted write recoverable.**
 
 ```mermaid
 flowchart TD
     start(["vault.rotate(path)"])
     leftover{"journal left<br/>by a crash?"}
-    recover["recover first:<br/>keep the record that opens"]
+    recover["reconcile journal<br/>prefer verified disk record"]
+    held{"caller-held?"}
+    skip(["skipped_caller_held"])
     check["recover the DEK<br/>check the commitment"]
     untouched["file left untouched"]
     current{"already under<br/>the primary key?"}
-    noop(["no-op —<br/>nothing written"])
-    step1["1 · journal the old record<br/>fsync it and its directory"]
+    noop(["already_current<br/>no new write"])
+    step1["1 · journal the old record and fsync it<br/>also fsync the directory on POSIX"]
     step2["2 · write the new record<br/>at offset 73 · fsync"]
     step3["3 · delete the journal"]
     rotated(["rotated —<br/>core and body unchanged"])
 
-    start --> leftover
-    leftover -- yes --> recover --> check
-    leftover -- no --> check
+    start --> header["validate core and read declared record"] --> leftover
+    leftover -- yes --> recover
+    recover -- "neither verifies or journal conflicts" --> stop(["fail and retain both files"])
+    recover -- "resolved or bad checksum discarded" --> held
+    leftover -- no --> held
+    held -- yes --> skip
+    held -- no --> check
     check -- "UnknownKek or KeyMismatch" --> untouched
     check -- ok --> current
     current -- yes --> noop
     current -- no --> step1 --> step2 --> step3 --> rotated
 ```
 
-- **Cost.** It is a few `fsync`s per file, so it scales with the number of files, never with their
-  size.
-- **Object stores.** S3, GCS and Azure Blob cannot rewrite part of an object, so there
-  `vault.rewrap(src, dst)` streams a new copy instead: a new header, and the body bytes copied
-  verbatim, never decrypted.
+- **Recovery.** Serialize writers per file. Resolving a valid journal sets
+  `recovered=True`. Discarding a bad checksum alone leaves the flag false.
+  [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
+- **Cost.** In-place rotation costs a few `fsync`s per changed file.
+- **Object stores.** `vault.rewrap(src, dst)` emits a complete copy on every
+  successful call. Only `rotated` changes the record. Both other outcomes copy
+  every input byte unchanged. The body is never decrypted and `recovered` is
+  always false. [ADR-0053](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
 - **What rotation does not undo.** Copies made before rotation — backups, object versions — still
   open with the old key ([security.md § 5.2](security.md#52-what-rotation-does-and-does-not-do)).
