@@ -1,8 +1,7 @@
 # Usage
 
-The checkout implements sealing, opening, readers and inspection. Sections 8 and 9
-describe the planned rotation operations (M5) and CLI (M6). The format remains
-subject to review before the M4 freeze.
+The checkout implements sealing, opening, readers, inspection and key
+rotation. The CLI in section 9 is planned for M6.
 
 ---
 
@@ -392,14 +391,20 @@ data = vault.unseal_bytes(blob, context={...})
 
 ## 8. Rotating your master key
 
-The rotation operations in this section are planned for M5. The frozen
-`RotationResult` type is already importable in the checkout.
+`Vault.rotate` and `Vault.rewrap` return the frozen `RotationResult`.
 
-Three steps, and file bodies are never touched.
+Rotation preserves the encrypted body. In-place rotation reads only the header.
 
 ```python
 vault = Vault(key=EnvKey(primary="AEGIS_KEY_V2", previous=["AEGIS_KEY_V1"]))
+result = vault.rotate("report.aegis")
 ```
+
+For an object store, use the old object's binary stream as `src` and an
+independent upload stream as `dst`. Finalize the upload only after
+`vault.rewrap(src, dst)` succeeds.
+
+The recursive CLI example below is planned for M6.
 
 ```bash
 # 1. add AEGIS_KEY_V2 to the environment and deploy with previous=[...]
@@ -418,12 +423,36 @@ happens depends on the storage:
   `vault.rewrap(src, dst)`: it streams a new copy with the record re-wrapped and the body copied
   byte for byte, never decrypted.
 
+| `result.outcome` | `rotate(path)` after recovery | `rewrap(src, dst)` |
+| --- | --- | --- |
+| `rotated` | Replace the custody record | Write the new header and copy the original body |
+| `already_current` | Keep the verified current record | Copy the entire input unchanged |
+| `skipped_caller_held` | Leave the file in caller custody | Copy the entire input unchanged |
+
+Give `rewrap` independent binary streams. It leaves both open and returns
+`recovered=False`. Publish the destination only after the call succeeds.
+An I/O failure can leave partial output. A successful copy does not verify
+body integrity. [Streaming outcomes](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
+
+For `rotate`, serialize writers to the same file and reserve the name
+`<file>.aegis-rotate`. If interrupted, keep the journal and retry with the
+relevant keys available. The next call prefers a verified on-disk record
+and restores the saved record if needed. A successful call reports
+`recovered=True` when it resolved a valid journal, even if only cleanup
+remained. Discarding a journal with a bad checksum leaves the flag false.
+[Recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
+
+If neither record verifies, you get the original error for the file on disk.
+For `UsageError` with reason `journal`, keep both files and check that the
+sibling is a regular v1 journal of the right length for this file. Provider
+outages propagate. [Recovery errors](decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
+
 **Plan by file count, not by size.** Each file costs a few `fsync`s on a filesystem, or one object
 copy on an object store, whatever its size.
 
-During step 2, files in both states are readable, so there is no downtime and no ordering
-requirement. A reader that happens to race the rewrite of one file can fail once with
-`KeyMismatch` and succeed on retry.
+During step 2, keep the previous and current keys available. A reader racing
+an in-place update may see a partial record and fail. Coordinate readers or
+publish a separate replacement when readers require a consistent snapshot.
 
 **After a suspected key leak**, rotating is not enough on its own. Backups, object versions and
 replicas made before rotation still open with the old key. Purge or re-seal them

@@ -16,8 +16,10 @@ attacker code: see [what it does not defend against](https://github.com/Voynan/a
 
 ## Status
 
-**Pre-1.0.** This checkout includes the Python API for sealing, opening and inspecting
-files. The published `0.0.0` reserves the name on PyPI. The format is still under review. An independent agent reviewed the draft [file format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md).
+**Pre-1.0.** This checkout includes the Python API for sealing, opening, inspecting
+and rotating files. The published `0.0.0` reserves the name on PyPI. The
+[v1 reference vectors](https://github.com/Voynan/aegis/blob/main/docs/dev/m4-vector-review.md)
+have been validated against the [file format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md).
 Further public requests for format feedback are deferred indefinitely under [ADR-0044](https://github.com/Voynan/aegis/blob/main/docs/decisions.md#adr-0044-defer-further-public-format-review-requests).
 Aegis is [not audited](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
 
@@ -37,8 +39,10 @@ assert vault.unseal_bytes(blob, context=context) == b"hello"
 ```
 
 The [usage guide](https://github.com/Voynan/aegis/blob/main/docs/usage.md)
-covers persistent keys, streaming and authenticated output. Rotation and the CLI
-are planned for later milestones.
+covers persistent keys, streaming and authenticated output. To change a wrapping key,
+use `vault.rotate(path)` for a file or `vault.rewrap(src, dst)` for independent
+binary streams. Both preserve the encrypted body. Open the file through EOF to
+verify its contents. The CLI is planned for M6.
 
 ## Documentation
 

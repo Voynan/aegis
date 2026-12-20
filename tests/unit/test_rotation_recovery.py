@@ -1,0 +1,311 @@
+"""Construct interrupted updates independently of the journal writer."""
+
+import os
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+
+import pytest
+
+from aegis import (
+    BytesKey,
+    KeyMismatch,
+    MalformedHeader,
+    RotationResult,
+    UsageError,
+    Vault,
+    rotate,
+)
+
+OLD = bytes(range(32))
+NEW = bytes(range(100, 132))
+DATA = bytes(65537)
+CTX = {"id": 4}
+
+
+def journal_bytes(record, *, label=b"aegis-rotate-v1\0", size=None):
+    size = len(record) if size is None else size
+    content = label + size.to_bytes(2, "big") + record
+    return content + sha256(content).digest()
+
+
+@pytest.fixture
+def rotation(tmp_path):
+    old = Vault(key=BytesKey(OLD))
+    vault = Vault(key=BytesKey(NEW, previous=[OLD]))
+    before = old.seal_bytes(DATA, context=CTX)
+    dst = BytesIO()
+    vault.rewrap(BytesIO(before), dst)
+    path = tmp_path / "asset"
+    path.write_bytes(before)
+    journal = tmp_path / "asset.aegis-rotate"
+    journal.write_bytes(journal_bytes(before[73:139]))
+    return path, journal, vault, before, dst.getvalue()
+
+
+@pytest.mark.req("US-016.AC3")
+@pytest.mark.parametrize(
+    ("case", "writes", "syncs", "result"),
+    [
+        ("old", 1, 2, "rotated"),
+        ("new", 0, 1, "already_current"),
+        ("torn", 2, 2, "rotated"),
+        ("length", 2, 2, "rotated"),
+        ("checksum", 0, 0, "already_current"),
+        ("incomplete", 0, 0, "already_current"),
+    ],
+)
+def test_reconcile_journal(rotation, monkeypatch, case, writes, syncs, result):
+    path, journal, vault, before, after = rotation
+    if case == "torn":
+        path.write_bytes(after[:106] + before[106:])
+    elif case == "length":
+        path.write_bytes(before[:89] + bytes(2) + before[91:])
+    elif case != "old":
+        path.write_bytes(after)
+    backup = journal.read_bytes()
+    if case == "checksum":
+        journal.write_bytes(backup[:-1] + bytes([backup[-1] ^ 1]))
+    elif case == "incomplete":
+        journal.write_bytes(backup[:30])
+    written = []
+    durable = []
+    write, sync = rotate._write_record, os.fsync
+
+    def observe_write(file, record):
+        assert journal.read_bytes() == backup
+        written.append(record)
+        write(file, record)
+
+    def observe_sync(fd):
+        if os.path.samestat(os.fstat(fd), path.stat()):
+            assert journal.exists()
+            durable.append(path.read_bytes())
+        sync(fd)
+
+    monkeypatch.setattr(rotate, "_write_record", observe_write)
+    monkeypatch.setattr(os, "fsync", observe_sync)
+    assert vault.rotate(path) == RotationResult(result, syncs > 0)
+    assert written == [before[73:139], after[73:139]][2 - writes :]
+    assert durable == [before, after][2 - syncs :]
+    assert path.read_bytes() == after
+    assert Vault(key=BytesKey(NEW)).unseal_bytes(after, context=CTX) == DATA
+    assert not journal.exists()
+
+
+@pytest.mark.req("US-016.AC3")
+@pytest.mark.parametrize(
+    ("case", "error", "reason"),
+    [
+        ("neither", MalformedHeader, "invalid"),
+        ("other_core", KeyMismatch, "unwrap"),
+        ("different_size", UsageError, "journal"),
+        ("declared_size", UsageError, "journal"),
+        ("label", UsageError, "journal"),
+        ("oversize", UsageError, "journal"),
+        ("core", MalformedHeader, "invalid"),
+    ],
+)
+def test_reconcile_preserves_failures(rotation, case, error, reason):
+    path, journal, vault, before, _ = rotation
+    saved = before[73:139]
+    if case == "neither":
+        path.write_bytes(before[:89] + bytes(2) + before[91:])
+        journal.write_bytes(journal_bytes(bytes(16) + saved[16:]))
+    elif case == "other_core":
+        path.write_bytes(before[:91] + bytes(48) + before[139:])
+        other = Vault(key=BytesKey(OLD)).seal_bytes(DATA, context=CTX)
+        journal.write_bytes(journal_bytes(other[73:139]))
+    elif case == "different_size":
+        journal.write_bytes(journal_bytes(saved[:-1]))
+    elif case == "declared_size":
+        journal.write_bytes(journal_bytes(saved, size=67))
+    elif case == "label":
+        journal.write_bytes(journal_bytes(saved, label=b"X" * 16))
+    elif case == "oversize":
+        journal.write_bytes(journal_bytes(bytes(4097)))
+    else:
+        path.write_bytes(before[:6] + b"\x04" + before[7:])
+    original, backup = path.read_bytes(), journal.read_bytes()
+    with pytest.raises(error) as exc:
+        vault.rotate(path)
+    assert type(exc.value) is error
+    assert exc.value.reason == reason
+    if case == "neither":
+        assert exc.value.field == "payload_len"
+    assert path.read_bytes() == original
+    assert journal.read_bytes() == backup
+
+
+@pytest.mark.req("US-016.AC3")
+@pytest.mark.parametrize("fault", ["padding", "outage", "saved_outage"])
+def test_reconcile_external(rotating_kms, tmp_path, fault):
+    old, ring, current = rotating_kms
+    path = tmp_path / "external"
+    journal = Path(str(path) + ".aegis-rotate")
+    before = old.seal_bytes(DATA, context=CTX)
+    original = before if fault == "outage" else before[:154] + b"\x01" + before[155:]
+    path.write_bytes(original)
+    backup = journal_bytes(before[73:155])
+    journal.write_bytes(backup)
+    vault = Vault(key=ring)
+    if fault == "padding":
+        assert vault.rotate(path) == RotationResult("rotated", True)
+        assert current.unseal_bytes(path.read_bytes(), context=CTX) == DATA
+        assert not journal.exists()
+        return
+    outage = PermissionError()
+
+    def unavailable(*args):
+        raise outage
+
+    ring.unwrap = unavailable
+    with pytest.raises(PermissionError) as exc:
+        vault.rotate(path)
+    assert exc.value is outage
+    assert path.read_bytes() == original
+    assert journal.read_bytes() == backup
+
+
+@pytest.mark.req("US-016.AC3")
+def test_reconcile_non_file_sibling(tmp_path):
+    path = tmp_path / "asset"
+    journal = tmp_path / "asset.aegis-rotate"
+    journal.mkdir()
+    vault = Vault(key=BytesKey(OLD))
+    before = vault.seal_bytes(DATA, context=CTX)
+    path.write_bytes(before)
+    with pytest.raises(UsageError) as exc:
+        vault.rotate(path)
+    assert exc.value.reason == "journal"
+    assert path.read_bytes() == before
+    assert journal.is_dir()
+
+
+def observe_files(patch, path, fault):
+    fdopen, real_open = os.fdopen, Path.open
+    handles = []
+
+    def observe_backup(fd, mode, **kwargs):
+        file = fdopen(fd, mode, **kwargs)
+        handles.append(file)
+        if fault == "write":
+            write = file.write
+            file.write = lambda data: write(data[:30])
+        return file
+
+    def observe_target(name, *args, **kwargs):
+        file = real_open(name, *args, **kwargs)
+        handles.append(file)
+        if name == path and fault == "short":
+            write = file.write
+            file.write = lambda data: write(data[:33])
+        return file
+
+    patch.setattr(Path, "open", observe_target)
+    patch.setattr(os, "fdopen", observe_backup)
+    return handles
+
+
+def inject_failure(patch, path, journal, fault):
+    create, sync = os.open, os.fsync
+    error = PermissionError
+
+    def conflict(name, flags, mode):
+        journal.write_bytes(b"competitor")
+        return create(name, flags, mode)
+
+    def fail_sync(fd):
+        meta = os.fstat(fd)
+        if os.path.samestat(meta, path.stat()):
+            phase = "target"
+        elif os.path.samestat(meta, journal.stat()):
+            phase = "journal"
+        else:
+            phase = "dir"
+        if fault == phase:
+            raise PermissionError
+        sync(fd)
+
+    def fail_unlink(name):
+        assert name == journal
+        raise PermissionError
+
+    if fault == "conflict":
+        patch.setattr(os, "open", conflict)
+        error = FileExistsError
+    elif fault == "unlink":
+        patch.setattr(Path, "unlink", fail_unlink)
+    elif fault in {"short", "write"}:
+        patch.delattr(os, "pwrite", raising=False)
+        error = OSError
+    patch.setattr(os, "fsync", fail_sync)
+    return error
+
+
+@pytest.mark.req("US-016.AC3")
+@pytest.mark.parametrize(
+    "fault", ["conflict", "write", "journal", "dir", "short", "target", "unlink"]
+)
+def test_rotate_io_failure(rotation, monkeypatch, fault):
+    if fault == "dir" and os.name != "posix":
+        pytest.skip("POSIX directory sync")
+    path, journal, vault, before, after = rotation
+    saved = journal.read_bytes()
+    journal.unlink()
+    with monkeypatch.context() as patch:
+        handles = observe_files(patch, path, fault)
+        error = inject_failure(patch, path, journal, fault)
+        with pytest.raises(error) as exc:
+            vault.rotate(path)
+    assert type(exc.value) is error
+    assert all(file.closed for file in handles)
+    if fault in {"target", "unlink"}:
+        assert path.read_bytes() == after
+    elif fault == "short":
+        assert path.read_bytes() == after[:106] + before[106:]
+    else:
+        assert path.read_bytes() == before
+    if fault == "conflict":
+        assert journal.read_bytes() == b"competitor"
+        journal.unlink()
+    elif fault == "write":
+        assert journal.read_bytes() == saved[:30]
+    else:
+        assert journal.read_bytes() == saved
+    expected = "already_current" if fault in {"unlink", "target"} else "rotated"
+    assert vault.rotate(path) == RotationResult(
+        expected, fault not in {"write", "conflict"}
+    )
+    assert path.read_bytes() == after
+    assert Vault(key=BytesKey(NEW)).unseal_bytes(after, context=CTX) == DATA
+    assert not journal.exists()
+
+
+@pytest.mark.req("US-016.AC3")
+def test_journal_descriptor_closed_on_open_failure(rotation, monkeypatch):
+    path, journal, vault, before, after = rotation
+    journal.unlink()
+    opened, closed = [], []
+    close = os.close
+
+    def unavailable(fd, *args, **kwargs):
+        opened.append(fd)
+        raise PermissionError
+
+    def observe_close(fd):
+        closed.append(fd)
+        close(fd)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "fdopen", unavailable)
+        patch.setattr(os, "close", observe_close)
+        with pytest.raises(PermissionError):
+            vault.rotate(path)
+    assert len(opened) == 1
+    assert opened[0] in closed
+    assert path.read_bytes() == before
+    assert journal.read_bytes() == b""
+    assert vault.rotate(path) == RotationResult("rotated", False)
+    assert path.read_bytes() == after
+    assert not journal.exists()

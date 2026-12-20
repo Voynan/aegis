@@ -15,7 +15,7 @@ from . import format as fmt
 from . import rotate as rotation
 from .context import canonicalize, context_hash
 from .errors import ConfigurationError, KeyMismatch, UnknownKek, UsageError
-from .info import _read_header
+from .info import _read_core, _read_header
 from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource, _LocalKeys
 from .readers import Receipt, SealedReader, UnsealedReader
 
@@ -242,6 +242,22 @@ class Vault:
         _check_streams(src, dst)
         outcome = self._rotation().rewrap(_read_header(src), src, dst)
         return RotationResult(outcome, False)
+
+    def rotate(self, path: str | os.PathLike[str]) -> RotationResult:
+        """Rotate custody in place without reading the encrypted body.
+
+        Serialize writers and reserve the .aegis-rotate sibling for recovery.
+
+        Raises:
+            FormatError: Invalid or unsupported header.
+            UnknownKek: No configured key for this file.
+            KeyMismatch: Failed unwrap or commitment check.
+            UsageError: Incompatible custody, capacity or journal.
+            ConfigurationError: The provider's wrapping key ID became invalid.
+            OSError: File access or synchronization failed.
+        """
+        outcome, recovered = self._rotation().in_place(Path(path), _read_core)
+        return RotationResult(outcome, recovered)
 
     def seal_bytes(self, data: bytes, *, context: _Context) -> bytes:
         """Seal an in-memory value with local or external custody.
