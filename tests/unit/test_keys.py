@@ -176,3 +176,69 @@ def test_previous_material_validation(tmp_path, monkeypatch, kind, encoded, reas
     with pytest.raises(errors.ConfigurationError) as exc:
         source(first, previous=[second])
     assert exc.value.reason == reason
+
+
+@pytest.mark.req("US-017.AC2", "US-009.AC3")
+def test_combine_sources(monkeypatch, tmp_path):
+    from aegis import Vault
+    from aegis.envelope import kek_id
+
+    ordered = [bytes(range(i, i + 32)) for i in (0, 16, 100, 128, 160)]
+    with monkeypatch.context() as env:
+        env.setenv("AEGIS_FIRST", base64.b64encode(ordered[0]).decode())
+        env.setenv("AEGIS_SECOND", base64.b64encode(ordered[1]).decode())
+        primary = keys.EnvKey("AEGIS_FIRST", previous=["AEGIS_SECOND"])
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.write_bytes(base64.b64encode(ordered[2]))
+    second.write_bytes(base64.b64encode(ordered[3]))
+    file_ring = keys.FileKey(first, previous=[second])
+    first.unlink()
+    second.unlink()
+
+    raw = keys.BytesKey(ordered[4])
+    ring = keys.BytesKey.from_sources(primary, previous=[file_ring, raw])
+    assert ring._key_ids == tuple(kek_id(k) for k in ordered)
+    assert ring._primary == ordered[0]
+    assert all(ring._lookup(kek_id(k)) == k for k in ordered)
+    assert all(repr(k) not in repr(ring) for k in ordered)
+    old = Vault(key=keys.BytesKey(ordered[3])).seal_bytes(b"old", context={})
+    assert Vault(key=ring).unseal_bytes(old, context={}) == b"old"
+
+
+@pytest.mark.req("US-017.AC2", "US-009.AC1")
+def test_combine_sources_duplicate(tmp_path):
+    path = tmp_path / "previous"
+    path.write_bytes(base64.b64encode(PREVIOUS))
+    file_ring = keys.FileKey(path)
+    duplicate = keys.BytesKey(bytes(range(100, 132)), previous=[PREVIOUS])
+    with pytest.raises(errors.ConfigurationError) as exc:
+        keys.BytesKey.from_sources(keys.BytesKey(KEK), previous=[file_ring, duplicate])
+    assert exc.value.reason == "duplicate"
+
+
+@pytest.mark.req("US-017.AC3")
+@pytest.mark.parametrize("ending", [b"\n", b"\r\n", b"\x00"])
+def test_read_caller_key(tmp_path, ending):
+    path = tmp_path / "data-key"
+    expected = bytes(32 - len(ending)) + ending
+    path.write_bytes(expected)
+    assert keys.CallerHeld.read_key(path) == expected
+    assert keys.CallerHeld.read_key(str(path)) == expected
+
+
+@pytest.mark.req("US-017.AC3")
+@pytest.mark.parametrize("size", [0, 31, 33, 44])
+def test_read_caller_key_wrong_length(tmp_path, size):
+    path = tmp_path / "data-key"
+    path.write_bytes(bytes(size))
+    with pytest.raises(errors.UsageError) as exc:
+        keys.CallerHeld.read_key(path)
+    assert exc.value.field == "key"
+
+
+@pytest.mark.req("US-017.AC3")
+def test_read_caller_key_missing(tmp_path):
+    missing = tmp_path / "missing"
+    with pytest.raises(FileNotFoundError):
+        keys.CallerHeld.read_key(missing)
+    assert not missing.exists()

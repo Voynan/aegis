@@ -1,5 +1,7 @@
 """Key custody configuration."""
 
+from __future__ import annotations
+
 import base64
 import binascii
 import os
@@ -10,7 +12,7 @@ from types import MappingProxyType
 from typing import Protocol
 
 from .envelope import kek_id
-from .errors import ConfigurationError, UnknownKek
+from .errors import ConfigurationError, UnknownKek, UsageError
 
 
 @dataclass(frozen=True, repr=False)
@@ -56,6 +58,20 @@ class BytesKey(_LocalKeys):
 
     def __init__(self, primary: bytes, previous: Sequence[bytes] = ()) -> None:
         super().__init__((primary, *previous))
+
+    @classmethod
+    def from_sources(
+        cls,
+        primary: EnvKey | FileKey | BytesKey,
+        previous: Sequence[EnvKey | FileKey | BytesKey] = (),
+    ) -> BytesKey:
+        """Combine loaded local key rings, keeping the first source's primary.
+
+        Raises:
+            ConfigurationError: A key occurs in more than one ring.
+        """
+        keys = [key for ring in (primary, *previous) for key in ring._by_id.values()]
+        return cls(keys[0], previous=keys[1:])
 
 
 def _decode(encoded: bytes) -> bytes:
@@ -118,6 +134,20 @@ class FileKey(_LocalKeys):
 @dataclass(frozen=True)
 class CallerHeld:
     """Return each file's data key to the sealing caller."""
+
+    @staticmethod
+    def read_key(path: str | os.PathLike[str]) -> bytes:
+        """Read the exact bytes of a caller-held data key.
+
+        Raises:
+            UsageError: The file does not contain exactly 32 bytes.
+            OSError: The file could not be read.
+        """
+        with Path(path).open("rb") as source:
+            key = source.read(33)
+        if len(key) != 32:
+            raise UsageError(field="key", reason="caller_key_required")
+        return key
 
 
 class KeySource(Protocol):

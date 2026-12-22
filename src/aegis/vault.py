@@ -90,6 +90,23 @@ class Vault:
     def __repr__(self) -> str:
         return "Vault(key=<redacted>)"
 
+    @staticmethod
+    def generate_kek() -> bytes:
+        """Draw a fresh 32-byte key accepted by the local wrapping sources.
+
+        Raises:
+            OSError: The operating system could not provide random bytes.
+        """
+        while True:
+            key = urandom(32)
+            try:
+                BytesKey(key)
+            except ConfigurationError as error:
+                if error.reason != "entropy":
+                    raise
+            else:
+                return key
+
     def _header(self, dek: bytes, salt: bytes, commitment: bytes) -> fmt.Header:
         source = self._source
         if isinstance(source, CallerHeld):

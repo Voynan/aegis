@@ -98,6 +98,10 @@ def test_public_surface(tmp_path):
     probe.write_text(
         "from aegis import " + ", ".join(sorted(names)) + "\n"
         'result = RotationResult("rotated", recovered=False)\n'
+        "k: bytes = Vault.generate_kek()\n"
+        'r: BytesKey = BytesKey.from_sources(EnvKey("A"), '
+        '[FileKey("b"), BytesKey(k)])\n'
+        'd: bytes = CallerHeld.read_key("d")\n'
         "vault = Vault(key=CallerHeld())\n"
         "from typing import BinaryIO\n"
         "def copy(src: BinaryIO, dst: BinaryIO) -> RotationResult:\n"
@@ -137,3 +141,12 @@ def test_reader_hints_are_resolvable():
         hints = get_type_hints(reader.readinto)
         assert hints["return"] is int
         assert "buffer" in hints
+
+
+@pytest.mark.req("US-013.AC1")
+def test_key_method_hints_are_resolvable():
+    from typing import get_type_hints
+
+    assert get_type_hints(aegis.Vault.generate_kek)["return"] is bytes
+    assert get_type_hints(aegis.BytesKey.from_sources)["return"] is aegis.BytesKey
+    assert get_type_hints(aegis.CallerHeld.read_key)["return"] is bytes
