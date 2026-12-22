@@ -190,10 +190,17 @@ and [module dependencies](decisions.md#adr-0055-place-rotation-below-the-vault).
 
 ## M6 — CLI
 
+The maintainer authorized development and assessment of M6 while M2–M4
+remain open. Use the criteria below under
+[ADR-0058](decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria).
+The dependency on M0–M6 for M8 still holds.
+
 `keygen`, `seal`, `unseal`, `inspect`, `rotate`, with the contract of
 [architecture.md § 12](architecture.md#12-the-cli) and
 [ADR-0036](decisions.md#adr-0036-inspect-and-the-cli-contract): key options, every context
 type, size-derived numbers labelled as such, recursive rotation as specified in Q15.
+Use the [three public key methods](decisions.md#adr-0059-keep-cli-key-operations-on-public-classes)
+and distinguish [operational I/O failures](decisions.md#adr-0060-report-operational-io-failures-with-exit-code-6).
 
 **DoD:** subprocess integration tests covering every exit code; `inspect` never decrypts
 (asserted by giving it a file whose key is not configured); stdin/stdout piping works; the

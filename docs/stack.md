@@ -97,7 +97,8 @@ later floor raise, not a 1.0 requirement; the code uses one path, the one the fl
 |---|---|
 | `hashlib` | SHA-256 for `kek_id`, the AAD hashes, the custody AAD and the rotation journal's checksum |
 | `hmac` | `compare_digest` for the key commitment |
-| `os` | `urandom` (DEK and salt, in `vault.py` only); `replace` and `fsync` (`unseal_to_path`); `pwrite` and `fsync` (rotation) |
+| `os` | `urandom` for the DEK, salt and generated KEK in `vault.py`, `replace` and `fsync` for authenticated output, `pwrite` and `fsync` for rotation, exclusive CLI output creation |
+| `os`, `stat` | CLI file identity and [non-following metadata](https://docs.python.org/3.11/library/os.html#os.lstat), including [Windows junction tags](https://docs.python.org/3.11/library/stat.html#stat.IO_REPARSE_TAG_MOUNT_POINT) |
 | `base64` | strict KEK decoding (`b64decode(..., validate=True)`, [ADR-0015](decisions.md#adr-0015-keks-in-environment-variables-are-base64)) |
 | `io`, `tempfile` | stream handling and the readers; the temporary file of `unseal_to_path`, in the destination directory |
 | `dataclasses` | frozen `Header`, `Receipt`, `FileInfo`, `RotationResult` |
@@ -115,9 +116,14 @@ one `write`, then `fsync`
 
 - **Why `click`.** It has no runtime dependencies of its own. `typer` adds `rich`,
   `shellingham` and `annotated-doc`. The CLI is five commands with a fixed exit-code
-  contract ([architecture.md § 12](architecture.md#12-the-cli)) and binary standard streams
-  (`click.get_binary_stream`). Type-hint-driven parsing and rich output are not worth three
-  more packages in a security tool's install.
+  contract ([architecture.md § 12](architecture.md#12-the-cli)) and binary standard streams.
+  Use [`click.open_file`](https://click.palletsprojects.com/en/stable/api/#click.open_file)
+  with `-` and `rb` or `wb` to borrow those streams. It supports the 8.1
+  floor and avoids [`get_binary_stream`, deprecated in 8.5](https://click.palletsprojects.com/en/stable/api/#click.get_binary_stream).
+- **Process status.** The adapter invokes the Click group directly. It
+  [handles failed standard stream flushes](https://docs.python.org/3.11/library/signal.html#note-on-sigpipe)
+  before interpreter shutdown. A broken data pipe returns [exit 6](decisions.md#adr-0060-report-operational-io-failures-with-exit-code-6).
+  Failure to write a diagnostic preserves the original status.
 - **Entry point:** `[project.scripts] aegis = "aegis.cli.__main__:main"`, plus
   `python -m aegis.cli`.
 - **Isolation:** `import aegis` never imports `click` (a test checks `sys.modules`).
@@ -181,7 +187,7 @@ dev = [
 
 [project.urls]                       # Homepage, Documentation, Issues, Security
 
-[project.scripts]                    # M6, with aegis/cli/ — earlier, it would install a broken command
+[project.scripts]
 aegis = "aegis.cli.__main__:main"
 
 [tool.hatch.build.targets.wheel]

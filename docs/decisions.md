@@ -71,6 +71,15 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0055](#adr-0055-place-rotation-below-the-vault) | Place rotation below the vault | accepted |
 | [0056](#adr-0056-diagnose-an-unusable-rotation-journal) | Diagnose an unusable rotation journal | accepted |
 | [0057](#adr-0057-assess-m5-on-its-own-acceptance-criteria) | Assess M5 on its own acceptance criteria | accepted |
+| [0058](#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria) | Develop and assess M6 on its own acceptance criteria | accepted |
+| [0059](#adr-0059-keep-cli-key-operations-on-public-classes) | Keep CLI key operations on public classes | accepted |
+| [0060](#adr-0060-report-operational-io-failures-with-exit-code-6) | Report operational I/O failures with exit code 6 | accepted |
+| [0061](#adr-0061-create-sealed-output-exclusively) | Create sealed output exclusively | accepted |
+| [0062](#adr-0062-measure-seekable-inputs-through-the-public-inspection-api) | Measure seekable inputs through the public inspection API | accepted |
+| [0063](#adr-0063-define-the-three-key-methods) | Define the three key methods | accepted |
+| [0064](#adr-0064-interpret-cli-paths-and-context) | Interpret CLI paths and context | accepted |
+| [0065](#adr-0065-protect-sealed-output-and-caller-keys) | Protect sealed output and caller keys | accepted |
+| [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted |
 
 ---
 
@@ -1656,6 +1665,251 @@ Closing the earlier milestones together would obscure the pending human review.
 implementation review and size criterion for M2 remain open. The
 [M4 vector review](#adr-0052-accept-the-m4-vector-review), the dependencies
 of later milestones and the release gates retain their existing scope.
+
+---
+
+## ADR-0058: Develop and assess M6 on its own acceptance criteria
+
+**Status.** Accepted by the maintainer on 2026-12-20.
+
+**Context.** The [checklist](dev/v1-todo.md#2-status) required formal M3
+closure before M6. The [public API passed its CI matrix](dev/v1-todo.md#m3--keyspy-vaultpy-readerspy-infopy),
+the [v1 reference](dev/m4-vector-review.md) is committed and
+[rotation passed on all three platforms](dev/v1-todo.md#m5--rotatepy).
+[ADR-0057](#adr-0057-assess-m5-on-its-own-acceptance-criteria) applies only to M5.
+
+**Decision.** Allow development of the CLI while M2, M3 and M4 remain open.
+Close M6 only when its own [roadmap criteria](roadmap.md#m6--cli) have been
+demonstrated. Keep the [public API boundary](architecture.md#3-layering-rules)
+and the [frozen reference](#adr-0013-freeze-the-format-at-milestone-m4) in force.
+
+**Why.** Waiting for formal M3 closure would delay exercising the available
+API through the CLI. Closing M2–M4 together would obscure the outstanding
+independent human read and module-size criterion at M2.
+
+**Consequences.** This exception applies only to M6. Its specification and
+each implementation plan still require author approval. Earlier milestones
+retain their criteria and closure order. M8 still depends on M0–M6, and all
+release gates remain in force.
+
+---
+
+## ADR-0059: Keep CLI key operations on public classes
+
+**Status.** Accepted by the maintainer during M6 design on 2026-12-20.
+Extends [ADR-0036](#adr-0036-inspect-and-the-cli-contract).
+
+**Context.** The CLI needs a fresh master key, a single local key ring
+that can combine environment and file sources, and a way to read a
+caller-held data key. M3 exposes no public operation for these tasks.
+The [layering rules](architecture.md#3-layering-rules) require adapters
+to use the public API. Only the vault draws randomness and only the key
+module reads key files and the environment.
+
+**Decision.** Add three methods to existing public classes for M6.
+
+- `Vault.generate_kek()` generates a fresh 32-byte local KEK in `vault.py`.
+  The CLI applies the [standard base64 encoding](#adr-0015-keks-in-environment-variables-are-base64)
+  for `keygen`.
+- `BytesKey.from_sources(...)` combines configured local sources in
+  `keys.py`. Preserve the selected primary and enforce the
+  [local key rules](#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor)
+  across all sources.
+- `CallerHeld.read_key(path)` reads a caller-held DEK in `keys.py`.
+  The `--key-out` file contains exactly the 32 bytes of
+  [`Receipt.key`](usage.md#53-the-caller-holds-the-key). Read those bytes
+  unchanged for `--key-in`, including any final byte that happens to be LF.
+
+**Why.** Free functions would expand the package export list. Direct
+environment reads or private imports in the adapter would bypass the
+boundaries the CLI is meant to exercise. Base64 for the caller key would
+give a DEK the same file representation as a local KEK.
+
+**Consequences.** The 23 top-level exports stay fixed. Python callers can
+use the same operations without installing the CLI. Exclusive creation
+and POSIX mode `0600` still apply to `--key-out`. The separate key file
+changes no byte of the v1 container.
+
+---
+
+## ADR-0060: Report operational I/O failures with exit code 6
+
+**Status.** Accepted by the maintainer during M6 design on 2026-12-20.
+Extends the exit-code table of [ADR-0036](#adr-0036-inspect-and-the-cli-contract).
+
+**Context.** File access, writes and synchronization can fail during an
+otherwise valid invocation. The [rotation recovery rules](#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
+propagate operational errors. A [recursive run](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)
+must return the first failure's code, including when that failure is an I/O error.
+
+**Decision.** Map operational I/O failures reaching the CLI to exit code
+`6`. Preserve codes `0` through `5` and the existing Python exceptions.
+For example, a missing configured KEK file still raises `ConfigurationError`
+and exits `5`. A failed target sync exits `6`.
+
+**Why.** Reusing `2` would tell scripts that a valid command was misused.
+Reusing `1` would conflate a storage failure with an authentication failure.
+
+**Consequences.** Include code `6` in subprocess tests and first-failure
+ordering checks. A sync failure can occur after a file has changed.
+Follow the [path output](usage.md#32-and-one-safety-helper) and
+[rotation recovery](usage.md#8-rotating-your-master-key) rules before retrying.
+
+---
+
+## ADR-0061: Create sealed output exclusively
+
+**Status.** Accepted by the maintainer during M6 design on 2026-12-20.
+
+**Context.** [ADR-0048](#adr-0048-keep-input-and-output-streams-independent)
+requires independent streams. Sealing can write a header before it reads
+plaintext. Opening an existing destination for writing could destroy its
+contents, including the input when two paths refer to the same file.
+
+**Decision.** When `aegis seal` receives an output path, create the file
+exclusively. Refuse an existing destination with exit code `2` before
+reading the input. Keep `--force` specific to `keygen`.
+
+**Why.** Staging output and replacing the destination on success would
+still allow an unintended overwrite. Exclusive creation also covers a file
+that appears between argument validation and creation.
+
+**Consequences.** This rule applies to paths the CLI opens for sealing.
+The shell controls redirection. The exclusive caller-key rule in
+[ADR-0036](#adr-0036-inspect-and-the-cli-contract) still holds.
+For `unseal` to a path, use the existing
+[`unseal_to_path` replacement contract](usage.md#32-and-one-safety-helper).
+
+---
+
+## ADR-0062: Measure seekable inputs through the public inspection API
+
+**Status.** Accepted by the maintainer during M6 design on 2026-12-20.
+Amends the size measurement in [P9](performance.md#3-objectives)
+under the [exact objective rules](performance.md#8-changing-an-objective).
+
+**Context.** P9 specified `stat` for the CLI. The [public inspection API](architecture.md#54-inspection)
+measures a seekable input by seeking to its end. Both the API and CLI
+must leave the body unread on such inputs.
+
+**Decision.** Use `aegis.inspect` and its seek-to-end measurement for
+seekable inputs. Read exactly `73 + custody_len` bytes for a valid header
+and perform zero decryptions. On a pipe, count bytes to EOF. All reported
+sizes remain unauthenticated.
+
+**Why.** A separate `stat` path in the CLI would duplicate a measurement
+already supplied by `FileInfo` and would depend on filesystem metadata
+that some seekable streams lack.
+
+**Consequences.** P9 retains its exact read and decryption counts. Check
+the command with a key that is absent from the environment, and count I/O
+separately. The Python inspection behaviour and v1 bytes stay unchanged.
+
+---
+
+## ADR-0063: Define the three key methods
+
+**Status.** Accepted with the M6 design on 2026-12-20. Completes
+[ADR-0059](#adr-0059-keep-cli-key-operations-on-public-classes).
+
+**Context.** A new KEK must work with the existing [local validation](architecture.md#61-local-keks).
+Configured sources can carry previous keys of their own. A caller-held
+DEK has a different job and a different file representation.
+
+**Decision.** `Vault.generate_kek() -> bytes` returns 32 bytes accepted
+by `BytesKey`. Retry a draw rejected by the entropy floor.
+`BytesKey.from_sources(primary, previous=()) -> BytesKey` accepts configured
+`EnvKey`, `FileKey` and `BytesKey` instances. Combine their snapshots in
+source order, retaining all keys. Only the first source's primary becomes
+the combined primary. Reject duplicates across the entire ring.
+`CallerHeld.read_key(path) -> bytes` takes an exact 32-byte file, raises
+`UsageError` on any other length and propagates file I/O failures.
+
+**Why.** Reloading sources could undo the startup snapshot. Keeping only
+each primary could strand older files. A DEK needs no KEK entropy check
+or text conversion. The vault checks its commitment on open.
+
+**Consequences.** The CLI can use mixed sources without reading key bytes
+out of a configured object. A bad caller-file length exits 2, an incorrect
+32-byte DEK exits 1 on open and an operational read error exits 6.
+
+---
+
+## ADR-0064: Interpret CLI paths and context
+
+**Status.** Accepted with the M6 design on 2026-12-20. Clarifies
+[the CLI contract](#adr-0036-inspect-and-the-cli-contract).
+
+**Context.** [Architecture § 12](architecture.md#12-the-cli) permits
+`aegis seal < in > out`. The [Python API](#adr-0020-context-is-required-but-may-be-empty)
+requires an explicit context. A shell invocation can supply the same
+context name more than once or combine incompatible custody options.
+
+**Decision.** For `seal` and `unseal`, input and output paths are optional.
+`inspect` takes an optional input. An omitted path or `-` selects a standard
+data stream. Reject `-` for key paths. Supply `context={}` to the vault
+when the CLI receives no context options. Split assignments on the first
+`=`. Return 2 for duplicate context names across all types, malformed values,
+conflicting custody options, incomplete option pairs, `--fail-fast` without
+`--recursive` or non-TTY `keygen` without `--force`.
+
+**Why.** Keeping the last value could silently change what a file binds
+to. Splitting at every separator would lose part of a string value.
+Requiring an extra flag for empty context would break the documented pipe.
+
+**Consequences.** Scripts can combine named files and pipes. An empty
+context binds no record identity. The Python keyword stays mandatory.
+
+---
+
+## ADR-0065: Protect sealed output and caller keys
+
+**Status.** Accepted with the M6 design on 2026-12-20. Extends
+[exclusive output creation](#adr-0061-create-sealed-output-exclusively).
+
+**Context.** A [caller-held seal](usage.md#53-the-caller-holds-the-key)
+can emit ciphertext before the receipt makes the DEK available. A later
+key write may fail. Input, output and key paths may name the same file.
+
+**Decision.** Reject known aliases between input and output and between
+data and key paths. Reserve all requested named seal outputs before
+reading plaintext. An existing key output exits 2. On failure remove only
+unfinished outputs this invocation created. A named ciphertext remains
+unfinished until its requested key file has been written successfully.
+Preserve a complete key if ciphertext may already have been delivered.
+
+**Why.** Discovering a key path conflict at EOF could leave the user
+with unusable ciphertext. Unconditional cleanup could destroy an older
+file or the only key for bytes already delivered.
+
+**Consequences.** The CLI cannot retract stdout or guarantee atomic
+publication of a pair of files. Check the exit code before accepting
+either output. Named plaintext still uses [authenticated replacement](usage.md#32-and-one-safety-helper).
+
+---
+
+## ADR-0066: Traverse rotation trees in a defined order
+
+**Status.** Accepted with the M6 design on 2026-12-20. Completes
+[recursive rotation](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs).
+
+**Context.** The return code depends on the first failure. Directory
+entries may include links, special files or [recovery journals](#adr-0054-reconcile-interrupted-rotation-before-a-new-write).
+
+**Decision.** For `rotate --recursive`, sort entries by name in each
+directory and visit them depth first. Rotate regular files. Report and
+skip symbolic links and special files without following them. Reserve
+`*.aegis-rotate` for the vault and exclude journals from targets. Apply
+the same first-failure policy to traversal errors and file failures.
+Count outcomes and failures in the summary even after `--fail-fast`.
+
+**Why.** Filesystem enumeration order can vary. Following links can leave
+the selected tree. Treating a journal as a target could interfere with
+recovery or report a file that the vault has already removed.
+
+**Consequences.** The processed prefix is reproducible for an unchanged
+tree. Let `Vault.rotate` reconcile interrupted writes before classifying
+the record. Callers still [coordinate writers](architecture.md#8-concurrency).
 
 ---
 

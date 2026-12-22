@@ -91,7 +91,7 @@ The JSON records latency percentiles in each benchmark's `extra_info`.
 | **P6** | Size overhead | **exactly** `73 + custody_len + 16 × max(1, ⌈n / 65536⌉)` bytes — `139 + …` for a local KEK, `73 + …` caller-held | — | property test |
 | **P7** | Rotation I/O on the target file: read exactly `73 + custody_len` bytes and write exactly `custody_len` bytes at offset 73; the body is never read. The journal is one extra file of `50 + custody_len` bytes | **exact** | — | blocking test |
 | **P8** | Rotation CPU per file, excluding I/O | **≤ 1 ms** | — | benchmark |
-| **P9** | `aegis inspect` on a seekable file reads exactly `73 + custody_len` bytes (sizes come from `stat`) and never decrypts | **exact** | — | blocking test |
+| **P9** | `aegis inspect` on a seekable input reads exactly `73 + custody_len` bytes for a valid header, measures length by seeking to the end and never decrypts ([ADR-0062](decisions.md#adr-0062-measure-seekable-inputs-through-the-public-inspection-api)) | **exact** | — | blocking test |
 | **P10** | Time to first byte: `unseal` emits the first plaintext after consuming at most the header `+ 65552 + 1` bytes; `seal` writes the header before reading any plaintext | **exact** | — | blocking test |
 | **P11** | Parallel scaling: 4 whole `seal` calls in `ThreadPoolExecutor(4)` on ≥ 4 physical cores, versus 1 | **≥ 2×** | 2.6× | benchmark |
 | **P12** | Import isolation: `import aegis` loads neither `click` nor `aegis.cli` | **exact** | — | blocking test |
@@ -109,6 +109,8 @@ Notes:
   Process RSS is too noisy to gate on.
 - **P7, P9, P10 and P14** are counted with a stream wrapper that records every `read`,
   `write` and `seek`, and a counter around chunk decryption.
+- **P9** also counts [physical reads below the stdin buffer](../tests/invariants/test_inspect_io.py)
+  on a redirected regular file. Reading ahead into the body breaks the budget.
 - **P7** measures a fresh in-place change. Measure recovery separately.
   An unchanged in-place record needs no new write. Streaming `rewrap` copies
   the entire container even for unchanged custody, with bounded memory.

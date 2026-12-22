@@ -67,8 +67,11 @@ src/aegis/
 ├── rotate.py
 ├── py.typed
 └── cli/               # extra: [cli]
-    ├── __init__.py
-    └── __main__.py
+    ├── __init__.py    # shared exit codes
+    ├── _files.py      # data streams, aliases and output cleanup
+    ├── _options.py    # key and context arguments
+    ├── _rotation.py   # rotation targets and reports
+    └── __main__.py    # shared entry point for both invocations
 ```
 
 The package sits under `src/`, so it is importable only once installed
@@ -96,6 +99,17 @@ Everything `aegis/__init__.py` exports, and nothing else:
 | `SealedReader`, `UnsealedReader` | the reader types, for annotations |
 | the errors of § 9 | exceptions |
 
+M6 adds three methods to these classes under
+[ADR-0059](decisions.md#adr-0059-keep-cli-key-operations-on-public-classes)
+and [ADR-0063](decisions.md#adr-0063-define-the-three-key-methods).
+The top-level exports stay the same.
+
+| Public method | Result |
+| --- | --- |
+| `Vault.generate_kek() -> bytes` | Return a fresh 32-byte KEK accepted by `BytesKey`. Retry an entropy rejection. |
+| `BytesKey.from_sources(primary, previous=()) -> BytesKey` | Combine configured local rings in source order, retaining all keys and the first source's primary. Reject duplicates across rings. |
+| `CallerHeld.read_key(path) -> bytes` | Return the file's exact 32 bytes. Raise `UsageError` for any other length and propagate I/O failures. |
+
 Anything not exported here is private and may change in a patch release.
 
 ## 3. Layering rules
@@ -122,8 +136,9 @@ wrong by writing the obvious code first.
   the KEK and the AAD as parameters. They never call `os.urandom` and never open a file;
   `stream.py` consumes and produces byte segments through iterators.
 - `keys.py` is where the environment and key files enter.
-- `vault.py` is the **only** module that draws randomness: the DEK and the salt, two calls per
-  seal. It passes them to an internal pure function that the frozen vectors call directly.
+- `vault.py` is the **only** module that draws randomness. It draws the DEK and the salt
+  in two calls per seal and passes them to an internal pure function that the frozen vectors
+  call directly. M6 keeps the separate master key generation for `keygen` in this module.
 
 Because of this split, a known-answer test can pin every byte of the output without
 monkey-patching the random module, and the modules carrying all the risk can be tested as pure
@@ -198,6 +213,9 @@ closes the source.
 
 `inspect(src)` uses the same staged header reader in `info.py` as `Vault`.
 It measures the body by seeking to the end or counting bytes on a pipe.
+The CLI uses the same measurement for [P9](decisions.md#adr-0062-measure-seekable-inputs-through-the-public-inspection-api).
+It reads named files and fresh seekable stdin without read-ahead so the
+physical read budget includes buffering.
 Impossible lengths leave both derived counts unset. No value in the resulting
 `FileInfo` is authenticated. [ADR-0047](decisions.md#adr-0047-define-inspection-provider-and-reader-results)
 
@@ -475,14 +493,15 @@ Options ([ADR-0036](decisions.md#adr-0036-inspect-and-the-cli-contract)):
 |---|---|
 | `--key-env NAME` | primary KEK from an environment variable (default `AEGIS_MASTER_KEY`) |
 | `--key-file PATH` | primary KEK from a file (instead of `--key-env`) |
-| `--previous-env NAME`, `--previous-file PATH` | older KEKs, repeatable — for `unseal` and `rotate` |
-| `seal --caller-held --key-out PATH` | caller custody; the key goes to a new file, mode `0600`, never to a stream |
-| `unseal --key-in PATH` | the caller-held key, read from a file |
+| `--previous-env NAME`, `--previous-file PATH` | older KEKs for `unseal` and `rotate`. Both options may repeat and mix sources |
+| `seal --caller-held --key-out PATH` | write the 32 raw bytes of `Receipt.key` to an exclusively created file, mode `0600` on POSIX |
+| `unseal --key-in PATH` | read exactly 32 raw bytes with `CallerHeld.read_key(path)` |
 | `--context k=v` | a `str` value |
 | `--context-int`, `--context-hex`, `--context-bool`, `--context-null` | an `int`, `bytes` (hex), `bool` (`true`/`false`) or `None` value |
 | `rotate PATH --recursive [--fail-fast]` | rotate a tree; see below |
 
-Key bytes never appear on argv or on a standard stream.
+Key inputs use names or paths. Only `keygen` may emit key material on stdout.
+[Key operations](decisions.md#adr-0059-keep-cli-key-operations-on-public-classes)
 
 Exit codes are part of the contract, so the CLI is usable in a shell script:
 
@@ -494,16 +513,53 @@ Exit codes are part of the contract, so the CLI is usable in a shell script:
 | 3 | `FormatError` — not an Aegis file, unsupported version, malformed header |
 | 4 | `UnknownKek` |
 | 5 | `ConfigurationError` |
+| 6 | Operational I/O failure, including a failed write or sync ([ADR-0060](decisions.md#adr-0060-report-operational-io-failures-with-exit-code-6)) |
 
-The CLI reads and writes standard streams by default, so `aegis seal < in > out` works and never
-materialises a file. It never prints key material except from `keygen`, which prints only to a
-TTY unless `--force` is given.
+The CLI owns its streams. An unavailable required stream or an invalid
+write count from its output is an I/O failure. The Python
+[writer contract](decisions.md#adr-0045-reject-invalid-write-counts)
+still raises `UsageError` for a sink supplied by a library caller.
+
+For `seal` and `unseal`, an omitted input or output path or `-` selects
+the corresponding binary standard stream. The same input rule applies
+to `inspect`. Reject `-` for key paths. The CLI passes `context={}` when
+no context flags are present, so `aegis seal < in > out` works without
+materialising a file. Split assignments on the first `=`. Reject duplicate
+names, malformed values, conflicting custody options and incomplete pairs
+with exit 2. The same code covers non-TTY `keygen` without `--force`
+and `--fail-fast` without `--recursive`. Each primary or caller-key option
+accepts a single occurrence. Reject directory syntax for output files,
+key files and single-file rotation before converting the argument to a path.
+[ADR-0064](decisions.md#adr-0064-interpret-cli-paths-and-context)
+
+Reject known aliases between input and output or data and key paths.
+Include regular files used for diagnostics or reports. When either report
+stream is redirected to a regular file, check the rotation targets and
+journals before processing the first one. A conflicting diagnostic
+destination can leave exit 2 as the only signal.
+Reserve named seal and caller-key outputs exclusively before reading
+plaintext. An existing output exits 2. On failure, remove only unfinished
+outputs this invocation created. Preserve a complete key if ciphertext
+may have been delivered. For `unseal` to a named path, use
+`Vault.unseal_to_path` (§ 10). [ADR-0061](decisions.md#adr-0061-create-sealed-output-exclusively)
+and [ADR-0065](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
+
+Require a nonempty `rotate PATH`. Protect the target and its reserved journal name from key
+file aliases. Recovery can remove a journal even when no rotation is needed.
+[ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 
 `rotate --recursive` (Q15, [ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs))
 works through a whole tree:
 - Caller-held files, files that are not Aegis files, and external-custody files (the CLI holds no
   `KeySource`) each get one report line and do not fail the run.
-- Per-file errors are reported and the run continues, and a summary ends the output.
+- Visit entries in name order, descending into each directory before its
+  next sibling. Report and skip links and special files. Exclude reserved
+  journals using the volume's name comparison rules. Identify journal names
+  at directory enumeration time, before recovery can remove a sibling.
+  Let `Vault.rotate` handle recovery before record classification.
+- Report file and traversal errors and finish with counts for the processed
+  entries, including on early stop.
+  [ADR-0066](decisions.md#adr-0066-traverse-rotation-trees-in-a-defined-order)
 - The exit code is `0` if nothing failed, otherwise the code of the first failure.
   `--fail-fast` stops at that failure.
 

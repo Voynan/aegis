@@ -56,7 +56,9 @@ flowchart LR
   count, and which key id sealed each file — nothing about content. The context fields in your
   database are not secret: they bind, they do not encrypt.
 - **Where the key ends up.** With a local KEK, the key sits in process memory. With a KMS, only
-  per-file data keys ever do. With `CallerHeld`, Aegis keeps nothing.
+  per-file data keys ever do. With `CallerHeld`, the application receives the DEK.
+  The [CLI](usage.md#9-cli) writes it to the caller's separate
+  `--key-out` file. Keep that file outside the storage shown in blue.
 - **What Aegis cannot fix.** A server compromised at runtime sees what the process sees, which is
   why Aegis does not claim to stop it
   ([security.md § 3](security.md#3-what-aegis-does-not-defend-against)).
@@ -110,8 +112,11 @@ flowchart TB
   points up or sideways, and a test enforces it.
 - **What is left out.** Only the main paths are drawn. `vault.py` and `rotate.py` also import the
   bottom layer directly, and `errors.py` — the leaf every module imports — is omitted.
-- **Where randomness and the environment enter.** Only `vault.py` calls `os.urandom` — two calls
-  per seal — and only `keys.py` reads the environment and key files.
+- **Where randomness and the environment enter.** Only `vault.py` calls `os.urandom`
+  (two calls per seal). Only `keys.py` reads the environment and key files.
+  [M6](decisions.md#adr-0059-keep-cli-key-operations-on-public-classes) keeps
+  master key generation in the vault and adds mixed local sources and
+  caller-held key input to `keys.py`.
 - **Why the vectors need no mocks.** The two red modules receive every key, salt and nonce as a
   parameter, so the frozen vectors can pin their output without patching anything
   ([architecture.md § 4](architecture.md#4-the-purity-boundary-randomness-lives-at-the-edges)).
@@ -237,6 +242,10 @@ sequenceDiagram
     V-->>App: Receipt(size, key_id, key if caller-held)
 ```
 
+- **CLI output.** Before reading plaintext, `seal` reserves the named
+  ciphertext and any `--key-out` file. It writes the receipt's raw key
+  and closes that file first. A late error flushing the ciphertext leaves
+  a complete key available. [Output failures](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
 - **Memory.** Exactly one segment is in flight at any time, which is what keeps memory constant
   for a file of any size.
 - **Reading ahead.** The writer must know whether a segment is the last before encrypting it, so
@@ -395,6 +404,11 @@ flowchart TD
   `recovered=True`. Discarding a bad checksum alone leaves the flag false.
   [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 - **Cost.** In-place rotation costs a few `fsync`s per changed file.
+- **Recursive CLI runs (M6).** The CLI visits regular files in name order,
+  depth first. It leaves journals to the vault and reports skipped links,
+  special files, non-Aegis files and caller or external custody. Its summary
+  covers the processed entries even after an early stop.
+  [ADR-0066](decisions.md#adr-0066-traverse-rotation-trees-in-a-defined-order)
 - **Object stores.** `vault.rewrap(src, dst)` emits a complete copy on every
   successful call. Only `rotated` changes the record. Both other outcomes copy
   every input byte unchanged. The body is never decrypted and `recovered` is
