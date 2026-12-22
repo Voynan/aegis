@@ -51,6 +51,30 @@ benchmarks/                    # separate suite, separate command
 
 The Django adapter's tests arrive with the adapter in V2 ([dev/v2-django.md](dev/v2-django.md)).
 
+**M6 integration.** Run the [CLI](architecture.md#12-the-cli) in subprocesses.
+Exercise both [entry points](stack.md#41-cli--click), every exit code
+from 0 to 6, binary pipes including Windows, and inspection without a
+configured key. Check that an operational I/O error participates in
+recursive first-failure reporting ([ADR-0060](decisions.md#adr-0060-report-operational-io-failures-with-exit-code-6)).
+Verify that [sealing to an existing path](decisions.md#adr-0061-create-sealed-output-exclusively)
+exits 2 before reading input and preserves the previous bytes.
+Exercise [typed context](decisions.md#adr-0064-interpret-cli-paths-and-context)
+in both directions between Python and the CLI. Cover path aliases, private
+caller-key creation and [cleanup after partial output](decisions.md#adr-0065-protect-sealed-output-and-caller-keys).
+Run [recursive rotation](decisions.md#adr-0066-traverse-rotation-trees-in-a-defined-order)
+against a mixed tree, including a recoverable file. Check skip reports,
+first-failure order and the summary with and without `--fail-fast`.
+Use the [public API import check](#6-layer-5--rotation-and-dogfood)
+and measure [P9 and P12](performance.md#3-objectives) independently.
+Count physical reads below a redirected stdin buffer, exercise broken data
+and diagnostic pipes separately, and protect configured keys from journal
+cleanup. Check [valid progress](decisions.md#adr-0045-reject-invalid-write-counts)
+on small CLI key writes as well. An invalid count from a CLI output is an
+operational failure. Check unavailable descriptors, single-value key
+options, directory syntax, report and diagnostic redirection, and journal
+name equivalence on the actual filesystem. The [M6 test map](testing/trace-check.md#m6-command-line-interface)
+identifies the process and in-process tests for each contract.
+
 ## 3. Layer 1 — Frozen vectors (KAT)
 
 A versioned JSON file pinning, for fixed inputs, the exact expected output byte for byte.
@@ -340,6 +364,9 @@ def test_repr_and_errors_never_contain_key_material():
   than 16 distinct byte values, selection by `key_id`. `FileKey` with one trailing `\n` or `\r\n`
   (accepted) and with two (rejected). `CallerHeld` with a missing key, a short key, a key of the
   wrong type.
+- M6 [key methods](decisions.md#adr-0059-keep-cli-key-operations-on-public-classes):
+  exercise fresh KEK generation, duplicate checks across local sources and the exact
+  caller-key file length. Retain a final LF when it is byte 32. Reject an additional byte.
 - `stream.py`: the I/O contract — `None` from `read` or `write`, a `read` that returns more than
   asked, a text stream — each raising `UsageError`; `MAX_CHUNKS` lowered through its parameter,
   in both directions (Q22).

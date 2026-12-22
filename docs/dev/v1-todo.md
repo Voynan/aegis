@@ -40,7 +40,7 @@ git-ignored.
 | M3 — `keys`, `vault`, `readers`, `info` | verified in CI, formal closure deferred | M2 close |
 | M4 — Freeze 🔒 | reference validated and verified in CI, formal closure deferred | M3 close |
 | M5 — `rotate` | **done** — 2026-12-20 | — |
-| M6 — CLI | not started | M3 close |
+| M6 — CLI | implemented and reviewed locally | hosted matrix including Windows ([ADR-0058](../decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria)) |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
 | M8 — Docs and public review | not started | M0–M6 |
 | M9 — 1.0 | not started | M8 |
@@ -59,8 +59,9 @@ The ones that shape the code, in one place:
   refused on `CallerHeld()` (Q46).
 - **I/O:** full segments, full writes, non-blocking and text streams refused (ADR-0031).
 - **Rotation:** `pwrite` or `seek` + `write`, then `fsync`; torn writes journaled (ADR-0035).
-- **CLI:** `--key-env` / `--key-file` / `--previous-*`, `--key-out` / `--key-in`, every context
-  type, labelled size-derived numbers, recursive semantics (ADR-0036, ADR-0035).
+- **CLI.** Use public key methods, typed context, exclusive seal outputs,
+  labelled size estimates, exit codes 0–6 and ordered recursive rotation.
+  See [architecture § 12](../architecture.md#12-the-cli) and ADR-0035, 0036 and 0059–0066.
 - **Workflow:** every milestone starts with an approved spec and plan(s) written with superpowers,
   and all code is written test-first
   ([milestone-specs-and-plans.md](../../.claude/rules/milestone-specs-and-plans.md),
@@ -331,7 +332,7 @@ provider. Both positional and seek-based writes ran on macOS.
 streaming and custody, and acceptance evidence. The follow-up rejects inconsistent
 provider byte counts and verifies the serialized record size before output.
 The stream fix landed in [PR #29](https://github.com/Voynan/aegis/pull/29).
-The root README now distinguishes the two Python methods from the planned CLI.
+The root README covers the two Python methods alongside the M6 CLI.
 
 **[Six review questions](../contributing.md#7-reviewing) · M5 self-review**
 
@@ -355,18 +356,85 @@ The root README now distinguishes the two Python methods from the planned CLI.
 
 ### M6 — CLI
 
-- [ ] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
-  approved before any other task.
-- [ ] `keygen` (TTY unless `--force`), `seal`, `unseal`, `inspect`, `rotate` per
+**Started on 2026-12-20.** The maintainer authorized developing and assessing
+M6 on its [own criteria](../roadmap.md#m6--cli) while M2–M4 remain open.
+[ADR-0058](../decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria)
+leaves the M8 dependency and release gates unchanged.
+
+- [x] The author approved the M6 specification on 2026-12-20, including
+  [key methods](../decisions.md#adr-0063-define-the-three-key-methods),
+  [arguments](../decisions.md#adr-0064-interpret-cli-paths-and-context),
+  [output failures](../decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
+  and [tree traversal](../decisions.md#adr-0066-traverse-rotation-trees-in-a-defined-order).
+- [x] The author approved all five local plans on 2026-12-20 (ADR-0039).
+  - [x] M6-1 — Public key operations
+  - [x] M6-2 — Entry points, `keygen` and `inspect`
+  - [x] M6-3 — Binary streams, local keys and typed context
+  - [x] M6-4 — Named outputs and caller custody
+  - [x] M6-5 — Single-file and recursive rotation
+- [x] `keygen` (TTY unless `--force`), `seal`, `unseal`, `inspect`, `rotate` per
   [architecture.md § 12](../architecture.md#12-the-cli).
-- [ ] Keys: `--key-env` (default `AEGIS_MASTER_KEY`), `--key-file`, repeatable `--previous-env` /
-  `--previous-file`; caller-held `--caller-held --key-out PATH` (exclusive, `0600`) and
-  `--key-in PATH`.
-- [ ] Context: `--context`, `--context-int`, `--context-hex`, `--context-bool`, `--context-null`.
-- [ ] `rotate --recursive [--fail-fast]`: skip caller-held, non-Aegis and external-custody files
-  with a report line; continue past errors; summary; first failure's exit code.
-- [ ] Tests: one subprocess test per exit code; `inspect` with an unconfigured key; binary
-  piping, Windows included; the dogfood AST test over `aegis/cli`.
+- [x] Add `Vault.generate_kek()`, `BytesKey.from_sources(...)` and `CallerHeld.read_key(path)`
+  under [ADR-0059](../decisions.md#adr-0059-keep-cli-key-operations-on-public-classes).
+- [x] Support `--key-env` (default `AEGIS_MASTER_KEY`), `--key-file` and mixed, repeatable
+  `--previous-env` / `--previous-file`. Exchange exactly 32 raw bytes through
+  `--caller-held --key-out PATH` (exclusive, `0600` on POSIX) and `--key-in PATH`.
+- [x] Context flags include `--context`, `--context-int`, `--context-hex`, `--context-bool`, `--context-null`.
+- [x] [Create named seal output exclusively](../decisions.md#adr-0061-create-sealed-output-exclusively)
+  and unseal to named paths through `Vault.unseal_to_path`.
+- [x] Verify [P9](../decisions.md#adr-0062-measure-seekable-inputs-through-the-public-inspection-api)
+  through public inspection, including exact header reads and zero decryptions.
+- [x] `rotate --recursive [--fail-fast]` reports skips for caller-held, non-Aegis
+  and external-custody files. It continues by default, summarizes the processed
+  entries and returns the first failure's code.
+- [x] Run subprocess tests for each exit code from 0 through 6
+  ([ADR-0060](../decisions.md#adr-0060-report-operational-io-failures-with-exit-code-6)),
+  `inspect` with an unconfigured key and binary piping on macOS and Linux.
+- [x] Verify public imports with the AST test over `aegis/cli`. Confirm that
+  importing the core loads neither Click nor the CLI (P12).
+- [ ] Verify the [hosted matrix](../../.github/workflows/ci.yml) for this revision,
+  including Windows binary piping on CPython 3.11–3.14.
+
+**Local verification on 2026-12-21.** Before independent review, 1,162
+tests passed on macOS and in Linux arm64 containers using CPython 3.11–3.14.
+The containers used the installed wheel and test dependencies from `uv.lock`.
+After review, all 1,231 tests and strict mypy passed in each environment below.
+
+| Environment | CPython | Click / cryptography |
+| --- | --- | --- |
+| macOS arm64 | 3.11.17, 3.12.13, 3.13.12, 3.14.7 | 8.5.0 / 50.0.2 |
+| macOS arm64, direct dependency floors | 3.11.17 | 8.1.0 / 44.0.0 |
+
+The [test map](../testing/trace-check.md#m6-command-line-interface) covers
+all 102 criteria across the project. The 149 links from markers to criteria
+in the 12 changed test files matched their exact source lines. Ruff,
+formatting, the lock check and per-file coverage gates passed. The frozen JSON matches
+the [M4 digest](m4-vector-review.md). A core-only wheel installation kept
+all 23 exports without Click. The installed CLI passed 422 isolated tests,
+a terminal keygen check, a 16,777,220-byte binary pipeline, all seven process
+exits and five invocations with closed descriptors.
+Windows and the hosted matrix remain unverified for these changes.
+
+**Independent review.** One agent checked the five slices against the M6
+contracts. The fixes cover directory syntax on file arguments, collisions
+with reports or diagnostics, missing standard streams, journal names on
+case-insensitive volumes, repeated primary or caller-key options and invalid
+write counts. The reviewer reran 45 cases with each of Click 8.1.0 and 8.5.0.
+
+**Key changes reviewed against [contributing § 7](../contributing.md#7-reviewing).**
+
+1. The added operations leave nonce derivation and per-file draws unchanged.
+2. The vault still generates every DEK. Opening checks commitment before the body.
+3. The new reader and writer agree on exactly 32 raw DEK bytes.
+   KEK files contain strict base64. The v1 format is unchanged.
+4. A short or long key file fails before opening. Body truncation, reordering
+   and transplants still pass through the existing authenticated reader.
+5. Local sources retain redacted representations. Only explicit `keygen`
+   output encodes the KEK for transport.
+6. Tests exercise entropy retry, system errors, duplicate keys, missing files,
+   exact key lengths and snapshots that survive removal of their sources.
+   CLI tests inject short writes, flush and close failures, output collisions,
+   a torn custody record and failed directory traversal.
 
 ### M7 — moved to V2
 
