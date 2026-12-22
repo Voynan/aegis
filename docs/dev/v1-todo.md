@@ -40,7 +40,7 @@ git-ignored.
 | M3 — `keys`, `vault`, `readers`, `info` | verified in CI, formal closure deferred | M2 close |
 | M4 — Freeze 🔒 | reference validated and verified in CI, formal closure deferred | M3 close |
 | M5 — `rotate` | **done** — 2026-12-20 | — |
-| M6 — CLI | implemented and reviewed locally | hosted matrix including Windows ([ADR-0058](../decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria)) |
+| M6 — CLI | **done** — 2026-12-21 | — |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
 | M8 — Docs and public review | not started | M0–M6 |
 | M9 — 1.0 | not started | M8 |
@@ -392,8 +392,17 @@ leaves the M8 dependency and release gates unchanged.
   `inspect` with an unconfigured key and binary piping on macOS and Linux.
 - [x] Verify public imports with the AST test over `aegis/cli`. Confirm that
   importing the core loads neither Click nor the CLI (P12).
-- [ ] Verify the [hosted matrix](../../.github/workflows/ci.yml) for this revision,
+- [x] Verify the [hosted matrix](../../.github/workflows/ci.yml) for this revision,
   including Windows binary piping on CPython 3.11–3.14.
+- [x] Close M6 on its own evidence under [ADR-0058](../decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria).
+
+**Closed on 2026-12-21.** [PR #31](https://github.com/Voynan/aegis/pull/31)
+passed [CI run 50931891519](https://github.com/Voynan/aegis/actions/runs/50931891519)
+at `1635fc6`. All 12 combinations of Linux, macOS and Windows with CPython
+3.11–3.14 passed, including binary pipes, all seven exit codes, keyless
+inspection and the public API import check. Lint, the dependency floor,
+combined coverage, the frozen-vector guard and `ci-ok` also passed.
+M2–M4 remain open. M8 still depends on M0–M6.
 
 **Local verification on 2026-12-21.** Before independent review, 1,162
 tests passed on macOS and in Linux arm64 containers using CPython 3.11–3.14.
@@ -413,7 +422,6 @@ the [M4 digest](m4-vector-review.md). A core-only wheel installation kept
 all 23 exports without Click. The installed CLI passed 422 isolated tests,
 a terminal keygen check, a 16,777,220-byte binary pipeline, all seven process
 exits and five invocations with closed descriptors.
-Windows and the hosted matrix remain unverified for these changes.
 
 **Independent review.** One agent checked the five slices against the M6
 contracts. The fixes cover directory syntax on file arguments, collisions
