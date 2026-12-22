@@ -143,3 +143,27 @@ The [P8 benchmark](../../benchmarks/bench_rotate.py) traces to
 A checker error returns exit code 1. A genuinely manual criterion uses
 `- **US-NNN.AC1** [manual] — observable result`. Record its verification evidence
 in the review. The current M0 criteria all have executable tests.
+
+## M6 command-line interface
+
+[PRD-007](../prds/PRD-007-cli.md) covers the public key operations and CLI.
+[US-017](../stories/US-017-cli-key-methods.md) links [KEK generation](../../tests/unit/test_vault.py),
+[local source composition and caller files](../../tests/unit/test_keys.py).
+The [consumer probe](../../tests/unit/test_package.py) checks all three signatures.
+
+[US-018](../stories/US-018-cli-entry.md) covers [entry points and KEK generation](../../tests/integration/test_cli_entry.py),
+[inspection and exit codes](../../tests/integration/test_cli_inspect.py),
+[exact inspection I/O including buffered redirection](../../tests/invariants/test_inspect_io.py) and
+[public adapter imports](../../tests/invariants/test_purity.py).
+
+[US-019](../stories/US-019-cli-streams.md) exercises [binary pipes, mixed key sources,
+typed context and output failures](../../tests/integration/test_cli_streams.py).
+
+[US-020](../stories/US-020-cli-files.md) covers [exclusive ciphertext, authenticated
+replacement, path aliases and raw caller keys](../../tests/integration/test_cli_files.py).
+[Output invariants](../../tests/invariants/test_cli_output.py) exercise reservation,
+write, flush and close failures, including replacement of a pending file.
+
+[US-021](../stories/US-021-cli-rotation.md) links [rotation from the shell](../../tests/integration/test_cli_rotation.py)
+to M5 record preservation, recovery before classification, ordered tree visits,
+skip reports, traversal errors, early stop and the first failure's exit code.

@@ -8,8 +8,10 @@
 | Which coverage thresholds does the project enforce? | [Per-file coverage](../tests.md#8-coverage) |
 | Which performance targets block a release? | [Performance objectives](../performance.md) |
 
-Traceability covers [the package, tooling, pure core, custody, streams, public API, frozen vectors and rotation](../stories/README.md).
+Traceability covers [the package, tooling, pure core, custody, streams, public API, frozen vectors, rotation and CLI](../stories/README.md).
 Include `benchmarks` in the [trace check](trace-check.md#run-it-on-a-checkout) to locate the
 P5 and P8 measurements. See [M5 rotation](trace-check.md#m5-rotation) for the
 interruption tests and exact I/O counts.
+The [M6 CLI map](trace-check.md#m6-command-line-interface) links process
+exit tests, typed context, inspection budgets, output failure tests and tree rotation.
 The [v1 checklist](../dev/v1-todo.md) tracks the implementation of later test layers.
