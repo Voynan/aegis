@@ -34,8 +34,8 @@ Documentation = "https://github.com/Voynan/aegis/tree/main/docs"
 Issues = "https://github.com/Voynan/aegis/issues"
 Security = "https://github.com/Voynan/aegis/security/policy"
 
-# [project.scripts] arrives at M6 with aegis/cli/: shipped earlier, it would install a broken
-# `aegis` command.
+[project.scripts]
+aegis = "aegis.cli.__main__:main"
 
 [dependency-groups]                  # not published: exact versions live in uv.lock
 test = ["pytest>=9.1.1", "hypothesis>=6.168.0", "mypy>=2.3.1"]   # what the suite runs (ADR-0040)

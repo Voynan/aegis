@@ -175,3 +175,96 @@ def imported_paths(source):
         ):
             paths.add(f"os.{node.attr}")
     return paths
+
+
+@pytest.mark.req("US-018.AC2", "US-013.AC4")
+def test_cli_imports():
+    def sources(directory):
+        for entry in directory.iterdir():
+            if entry.is_dir():
+                yield from sources(entry)
+            elif entry.name.endswith(".py"):
+                yield entry
+
+    modules = list(sources(files("aegis").joinpath("cli")))
+    assert "__main__.py" in {module.name for module in modules}
+    for module in modules:
+        check_cli_imports(module.read_text(encoding="utf-8"))
+    check_cli_imports("from aegis import Vault, inspect\nfrom . import _files")
+
+
+@pytest.mark.req("US-018.AC2", "US-013.AC4")
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from aegis import *",
+        "from aegis import keys",
+        "from aegis.vault import Vault",
+        "from ..keys import _LocalKeys",
+        "import aegis.vault as hidden",
+        "import aegis as a\na.vault.Vault",
+        "import aegis as a\na.Vault._recover",
+        "from aegis import BytesKey as Keys\nKeys(b'')._by_id",
+        "from aegis import Vault as V\nV._recover",
+        "from cryptography import hazmat",
+        "import random",
+        "import secrets",
+        "import os as system\nsystem.getenv('NAME')",
+        "from os import environ as env",
+        "from os import environb as env",
+        "import os as system\nsystem.getenvb(b'NAME')",
+        "from os import urandom as draw",
+    ],
+)
+def test_cli_import_violations(source):
+    with pytest.raises(AssertionError):
+        check_cli_imports(source)
+
+
+def cli_bindings(tree, public):
+    packages = set()
+    exports = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith("aegis.")
+                if alias.name == "aegis":
+                    packages.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level <= 1
+            assert all(alias.name != "*" for alias in node.names)
+            if not node.level and node.module == "aegis":
+                for alias in node.names:
+                    assert alias.name in public
+                    exports.add(alias.asname or alias.name)
+    return packages, exports
+
+
+def root_name(node):
+    while isinstance(node, (ast.Call, ast.Attribute)):
+        node = node.func if isinstance(node, ast.Call) else node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def check_cli_imports(source: str) -> None:
+    import aegis
+
+    tree = ast.parse(source)
+    packages, exports = cli_bindings(tree, aegis.__all__)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            if isinstance(node.value, ast.Name) and node.value.id in packages:
+                assert node.attr in aegis.__all__
+            if root_name(node.value) in packages | exports:
+                assert not node.attr.startswith("_")
+        if isinstance(node, ast.ImportFrom) and not node.level:
+            assert not (node.module or "").startswith("aegis.")
+    for path in imported_paths(source):
+        assert path.partition(".")[0] not in {"random", "secrets", "cryptography"}
+        assert path not in {
+            "os.urandom",
+            "os.getenv",
+            "os.getenvb",
+            "os.environ",
+            "os.environb",
+        }

@@ -1,0 +1,187 @@
+"""Contract for both installed ways of invoking the adapter."""
+
+import base64
+import sys
+from importlib import metadata
+from io import BytesIO, TextIOWrapper
+
+import pytest
+
+from aegis import BytesKey, FileKey, Vault
+from aegis.cli.__main__ import main
+
+
+@pytest.mark.req("US-018.AC1")
+def test_cli_entry_points(run_cli):
+    scripts = {
+        ep.name: ep.value
+        for ep in metadata.distribution("aegis-voynan").entry_points
+        if ep.group == "console_scripts"
+    }
+    assert scripts.get("aegis") == "aegis.cli.__main__:main"
+    for installed in (False, True):
+        help_run = run_cli("--help", installed=installed)
+        assert help_run.returncode == 0
+        assert help_run.stdout
+        assert not help_run.stderr
+        bad = run_cli("--bogus-private-value", installed=installed)
+        assert bad.returncode == 2
+        assert bad.stderr
+        assert not bad.stdout
+        assert b"private-value" not in bad.stderr
+
+    assert main(["--help"]) == 0
+    assert main(["--bogus"]) == 2
+
+
+@pytest.mark.req("US-018.AC3")
+def test_keygen_output(run_cli, tmp_path):
+    refused = run_cli("keygen")
+    assert refused.returncode == 2
+    assert not refused.stdout
+    assert refused.stderr
+    forced = run_cli("keygen", "--force", installed=True)
+    status, diagnostic = forced.returncode, forced.stderr
+    assert status == 0
+    assert not diagnostic
+    line_count = len(forced.stdout.splitlines())
+    assert line_count == 1
+    size = len(base64.b64decode(forced.stdout.splitlines()[0], validate=True))
+    assert size == 32
+    key = tmp_path / "generated"
+    key.write_bytes(forced.stdout)
+    FileKey(key)
+
+
+@pytest.mark.req("US-018.AC3")
+def test_keygen_tty(monkeypatch, tmp_path):
+    class Output(BytesIO):
+        terminal = False
+
+        def isatty(self):
+            return self.terminal
+
+    sink = Output()
+    draws = []
+
+    def generate():
+        draws.append(True)
+        return bytes(range(32))
+
+    monkeypatch.setattr(sys, "stdout", TextIOWrapper(sink))
+    monkeypatch.setattr(Vault, "generate_kek", staticmethod(generate))
+    assert main(["keygen"]) == 2
+    assert not draws
+    assert not sink.getvalue()
+    sink.terminal = True
+    assert main(["keygen"]) == 0
+    assert len(draws) == 1
+    assert sink.getvalue() == base64.b64encode(bytes(range(32))) + b"\n"
+    key = tmp_path / "generated"
+    key.write_bytes(sink.getvalue())
+    FileKey(key)
+
+
+@pytest.mark.req("US-018.AC3", "US-018.AC5")
+@pytest.mark.parametrize("limit", [0, 5])
+def test_keygen_short_write(monkeypatch, limit):
+    class ShortOutput(BytesIO):
+        def write(self, data):
+            return super().write(data[:limit])
+
+    sink = ShortOutput()
+    monkeypatch.setattr(sys, "stdout", TextIOWrapper(sink))
+    monkeypatch.setattr(Vault, "generate_kek", staticmethod(lambda: bytes(range(32))))
+    result = main(["keygen", "--force"])
+    if limit:
+        assert result == 0
+        assert sink.getvalue() == base64.b64encode(bytes(range(32))) + b"\n"
+    else:
+        assert result == 6
+
+
+@pytest.mark.req("US-018.AC3", "US-018.AC5")
+@pytest.mark.parametrize("reported", [True, 1.5, None, -1, 46])
+def test_keygen_rejects_invalid_write_counts(monkeypatch, reported):
+    import click
+
+    class InvalidCount(BytesIO):
+        calls = 0
+
+        def write(self, data):
+            self.calls += 1
+            return reported
+
+    output = InvalidCount()
+    monkeypatch.setattr(click, "open_file", lambda *args: output)
+    monkeypatch.setattr(Vault, "generate_kek", staticmethod(lambda: bytes(range(32))))
+    assert main(["keygen", "--force"]) == 6
+    assert output.calls == 1
+    assert not output.closed
+
+
+@pytest.mark.req("US-018.AC1")
+@pytest.mark.parametrize(
+    ("args", "terms"),
+    [
+        (
+            [],
+            [
+                "keygen",
+                "inspect",
+                "0",
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+            ],
+        ),
+        (["keygen"], ["32", "base64", "--force", "terminal"]),
+        (["inspect"], ["stdin", "unauthenticated", "EOF"]),
+    ],
+)
+def test_help_contract(run_cli, args, terms):
+    module = run_cli(*args, "--help")
+    installed = run_cli(*args, "--help", installed=True)
+    assert module.returncode == installed.returncode == 0
+    assert module.stderr == installed.stderr == b""
+    assert module.stdout == installed.stdout
+    help_text = module.stdout.decode("ascii")
+    for term in terms:
+        assert term in help_text
+
+
+@pytest.mark.req("US-018.AC5")
+@pytest.mark.parametrize(
+    ("missing", "args"),
+    [
+        ("stdin", ["inspect"]),
+        ("stdout", ["--help"]),
+        ("stdout", ["keygen", "--force"]),
+        ("stdout", ["inspect", "sealed"]),
+    ],
+)
+def test_missing_standard_stream(tmp_path, monkeypatch, missing, args):
+    monkeypatch.chdir(tmp_path)
+    old = bytes(range(32))
+    monkeypatch.setenv("OLD", base64.b64encode(old).decode())
+    monkeypatch.setenv(
+        "AEGIS_MASTER_KEY", base64.b64encode(bytes(range(128, 160))).decode()
+    )
+    (tmp_path / "input").write_bytes(b"sample")
+    sealed = tmp_path / "sealed"
+    original = Vault(key=BytesKey(old)).seal_bytes(b"sample", context={})
+    sealed.write_bytes(original)
+    monkeypatch.setattr(sys, missing, None)
+    assert main(args) == 6
+    assert not (tmp_path / "new").exists()
+    assert sealed.read_bytes() == original
+
+
+@pytest.mark.req("US-018.AC5")
+def test_missing_stderr_preserves_original_status(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "stderr", None)
+    assert main(["--invalid"]) == 2
+    assert main(["inspect", str(tmp_path / "missing")]) == 6
