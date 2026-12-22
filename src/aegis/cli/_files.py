@@ -12,6 +12,8 @@ import click
 
 from aegis import UsageError
 
+from ._options import require_file_name
+
 
 class RedirectError(UsageError):
     """Writing even a diagnostic could modify a protected file."""
@@ -45,6 +47,7 @@ def reject_aliases(src: str, dst: str | None, key_paths: Sequence[Path]) -> None
             data | target | keys
         ):
             raise RedirectError(field="stderr", reason="alias")
+        require_file_name(dst)
         if data & target:
             raise UsageError(field="dst", reason="alias")
         data.update(target)
