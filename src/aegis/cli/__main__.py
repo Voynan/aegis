@@ -4,11 +4,12 @@ import base64
 import os
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TextIO
 
 import click
 
-from aegis import AegisError, Vault, inspect
+from aegis import AegisError, CallerHeld, UsageError, Vault, inspect
 
 from . import _exit_code
 from ._files import (
@@ -18,14 +19,17 @@ from ._files import (
     diagnostic,
     reject_aliases,
     require_stdout,
+    seal_output,
     write_key,
 )
 from ._options import (
     context_options,
+    key_paths,
     local_vault,
     parse_context,
     previous_options,
     primary_options,
+    single_key,
 )
 
 
@@ -61,32 +65,58 @@ def keygen(force: bool) -> int:
 
 
 @click.command(cls=_Command)
-@click.argument("src", type=click.Choice(["-"]), default="-")
-@click.argument("dst", type=click.Choice(["-"]), default="-")
+@click.argument("src", default="-")
+@click.argument("dst", default="-")
 @primary_options
+@click.option("--caller-held", is_flag=True, help="Keep the data key separately.")
+@click.option(
+    "--key-out",
+    metavar="PATH",
+    multiple=True,
+    callback=single_key,
+    help="New raw key file for --caller-held.",
+)
 @context_options
 def seal(
     src: str,
     dst: str,
     key_env: str | None,
     key_file: str | None,
+    caller_held: bool,
+    key_out: str | None,
     **values: tuple[str, ...],
 ) -> int:
-    """Seal binary input using the primary wrapping key."""
+    """Seal binary input to a new file or stdout.
+
+    Omit SRC or use - for stdin. Omit DST or use - for stdout. A named DST
+    must be new. For caller custody, use --caller-held with --key-out to
+    save the 32 raw key bytes in a separate new file (0600 on POSIX).
+
+    Keep the context names, types and values for unseal.
+    """
+    reject_aliases(src, dst, key_paths(key_out, key_env, key_file))
+    if caller_held != (key_out is not None):
+        raise UsageError(field="key", reason="pair")
     context = parse_context(**values)
-    vault = local_vault(key_env, key_file)
+    vault = Vault(key=CallerHeld()) if caller_held else local_vault(key_env, key_file)
     with data_input(src) as source:
-        output = binary_stdout()
-        vault.seal(source, output, context=context)
-        output.flush()
+        key_path = Path(key_out) if key_out is not None else None
+        seal_output(vault, source, dst, context, key_path)
     return 0
 
 
 @click.command(cls=_Command)
-@click.argument("src", type=click.Choice(["-"]), default="-")
-@click.argument("dst", type=click.Choice(["-"]), default="-")
+@click.argument("src", default="-")
+@click.argument("dst", default="-")
 @primary_options
 @previous_options
+@click.option(
+    "--key-in",
+    metavar="PATH",
+    multiple=True,
+    callback=single_key,
+    help="Raw 32-byte caller-held key file.",
+)
 @context_options
 def unseal(
     src: str,
@@ -95,15 +125,32 @@ def unseal(
     key_file: str | None,
     previous_env: tuple[str, ...],
     previous_file: tuple[str, ...],
+    key_in: str | None,
     **values: tuple[str, ...],
 ) -> int:
-    """Open binary input. Standard output may contain an authenticated prefix."""
+    """Open binary input using the original typed context.
+
+    Omit SRC or use - for stdin. Omit DST or use - for stdout, which may
+    receive an authenticated prefix before a later failure. Use a named DST
+    to replace it only after authentication. For caller custody use --key-in
+    with the raw key saved by seal.
+    """
+    paths = key_paths(key_in, key_env, key_file, previous_env, previous_file)
+    reject_aliases(src, dst, paths)
     context = parse_context(**values)
-    vault = local_vault(key_env, key_file, previous_env, previous_file)
+    if key_in is not None:
+        vault = Vault(key=CallerHeld())
+        key = CallerHeld.read_key(key_in)
+    else:
+        vault = local_vault(key_env, key_file, previous_env, previous_file)
+        key = None
     with data_input(src) as source:
-        output = binary_stdout()
-        vault.unseal(source, output, context=context)
-        output.flush()
+        if dst == "-":
+            output = binary_stdout()
+            vault.unseal(source, output, context=context, key=key)
+            output.flush()
+        else:
+            vault.unseal_to_path(source, dst, context=context, key=key)
     return 0
 
 
