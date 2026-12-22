@@ -26,6 +26,7 @@ wording to the pytest functions that exercise it.
 | [US-018 — Invoke Aegis, generate keys and inspect files](US-018-cli-entry.md) | CLI users and maintainers |
 | [US-019 — Seal and open binary streams](US-019-cli-streams.md) | Shell and Python callers |
 | [US-020 — Protect named data and caller key files](US-020-cli-files.md) | CLI callers using paths |
+| [US-021 — Rotate local files and trees from the CLI](US-021-cli-rotation.md) | Operators changing the active local KEK |
 
 Use the [story template](../_templates/story.md) for a new contract and the
 [trace-check guide](../testing/trace-check.md) to link it to a test.

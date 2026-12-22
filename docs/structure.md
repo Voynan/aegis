@@ -48,8 +48,11 @@ else exists before it is needed.
 │       ├── vault.py               # M3
 │       ├── rotate.py              # M5
 │       └── cli/                   # extra [cli] (M6)
-│           ├── __init__.py
-│           └── __main__.py        # the `aegis` entry point and `python -m aegis.cli`
+│           ├── __init__.py        # exit code mapping
+│           ├── _files.py          # binary streams, file identity and output cleanup
+│           ├── _options.py        # custody options, local key sources and typed context
+│           ├── _rotation.py       # rotation targets and reports
+│           └── __main__.py        # `aegis` and `python -m aegis.cli`
 ├── tests/
 │   ├── conftest.py                # shared fixtures; Hypothesis profiles `ci` and `nightly`
 │   ├── vectors/

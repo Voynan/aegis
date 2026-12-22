@@ -3,7 +3,10 @@
 Start with the contract you need to review. Aegis is pre-1.0. The published
 `0.0.0` package reserves the distribution name. Run the [sealing examples](../usage.md#2-sixty-seconds)
 from the checkout. [Rotate a wrapping key](../usage.md#8-rotating-your-master-key)
-in place with `Vault.rotate` or stream a copy with `Vault.rewrap`. The CLI is planned for M6.
+in place with `Vault.rotate` or stream a copy with `Vault.rewrap`.
+The [CLI](../usage.md#9-cli) provides `keygen`, `seal`, `unseal`, `inspect`
+and `rotate`. It accepts local and caller-held keys. Use the Python API
+for external providers.
 
 | If you need to… | Read |
 | --- | --- |

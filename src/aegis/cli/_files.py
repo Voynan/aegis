@@ -3,7 +3,7 @@
 import os
 import stat
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext, suppress
 from pathlib import Path
 from typing import BinaryIO, TextIO, cast
@@ -53,6 +53,23 @@ def reject_aliases(src: str, dst: str | None, key_paths: Sequence[Path]) -> None
         data.update(target)
     if data & keys:
         raise UsageError(field="key", reason="alias")
+
+
+def protect_reports(paths: Iterable[Path]) -> None:
+    """Check a rotation's files only for reports redirected to regular files."""
+    outputs = _identities("-", sys.stdout)
+    if sys.stderr is not None:
+        outputs.update(_identities("-", sys.stderr))
+    if not outputs:
+        return
+    for path in paths:
+        try:
+            info = path.stat()
+        except OSError:
+            # Leave missing journals and file errors to normal traversal.
+            continue
+        if (info.st_dev, info.st_ino) in outputs:
+            raise RedirectError(field="report", reason="alias")
 
 
 def diagnostic(message: str) -> None:
