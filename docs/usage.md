@@ -1,7 +1,7 @@
 # Usage
 
 The checkout implements sealing, opening, readers, inspection and key
-rotation. The CLI in section 9 is planned for M6.
+rotation. See [the CLI](#9-cli) for the available shell commands.
 
 ---
 
@@ -28,8 +28,8 @@ core from Django, FastAPI and S3 today.
 ## 2. Sixty seconds
 
 ```bash
-# 1. Make a master key and put it in the environment (never in the repository)
-export AEGIS_MASTER_KEY="$(python -c 'import os,base64;print(base64.b64encode(os.urandom(32)).decode())')"
+# Run once for a new example. Keep the existing key to open earlier files.
+AEGIS_MASTER_KEY="$(uv run aegis keygen --force)" && export AEGIS_MASTER_KEY
 ```
 
 ```python
@@ -251,6 +251,21 @@ never in the middle of an upload. Each raw key must be exactly 32 bytes long,
 contain at least 16 distinct byte values and include a byte outside printable
 ASCII. Each key may appear only once across `primary` and `previous`.
 
+Use `Vault.generate_kek()` for a fresh 32-byte key accepted by `BytesKey`.
+To combine already configured sources, pass the primary ring first.
+
+```python
+ring = BytesKey.from_sources(
+    FileKey("/run/secrets/current"),
+    previous=[EnvKey("PREVIOUS_KEY"), FileKey("/run/secrets/oldest")],
+)
+vault = Vault(key=ring)
+```
+
+The first ring supplies the primary key. All previous keys remain available
+without reopening files or reading the environment again. Duplicate keys
+across sources raise `ConfigurationError`.
+
 `FileKey` accepts one optional trailing LF or CRLF. In production, prefer
 `FileKey` or `BytesKey` to `EnvKey`: environment variables are inherited by child processes and
 readable through `/proc` ([security.md § 5.1](security.md#51-choosing-a-key-source)).
@@ -299,8 +314,11 @@ receipt.key      # 32 bytes — give these to the user; Aegis stores nothing
 vault.unseal(src, dst, context={...}, key=user_key)   # required in this mode
 ```
 
-Nothing about the key is persisted. **If the user loses it, the file is gone** — there is no
-recovery, by design. A wrong key raises `KeyMismatch`, before any byte of the body is read.
+The vault stores no key. **If the user loses it, the file is gone.**
+Use `CallerHeld.read_key(path)` to read a saved data key. This method
+requires exactly 32 raw bytes and preserves final newlines. A bad length
+raises `UsageError` and file access errors propagate. Opening with a
+wrong 32-byte key raises `KeyMismatch` before any byte of the body is read.
 
 `seal_bytes` raises `UsageError` in this mode: it returns only the blob, so the key would be
 lost. Use `seal` or `sealed`, whose `Receipt` carries the key.
@@ -404,13 +422,14 @@ For an object store, use the old object's binary stream as `src` and an
 independent upload stream as `dst`. Finalize the upload only after
 `vault.rewrap(src, dst)` succeeds.
 
-The recursive CLI example below is planned for M6.
+For a directory of local files, rotate with the CLI. Check the summary
+and exit code before retiring the old key.
 
 ```bash
 # 1. add AEGIS_KEY_V2 to the environment and deploy with previous=[...]
 # 2. re-wrap every file
 aegis rotate ./bucket --recursive --key-env AEGIS_KEY_V2 --previous-env AEGIS_KEY_V1
-# 3. remove AEGIS_KEY_V1 from the environment and from `previous`
+# 3. resolve errors and verify all relevant files before retiring AEGIS_KEY_V1
 ```
 
 Rotation unwraps each data key with the old KEK and re-wraps it with the new one. Where it
@@ -464,24 +483,83 @@ which is the realistic one; re-sealing contains the other.
 
 ## 9. CLI
 
-These commands are planned for M6.
+After `uv sync --locked --all-extras`, run `uv run aegis --help` or
+`uv run python -m aegis.cli --help`. The examples use the installed
+`aegis` command. Use `aegis COMMAND --help` for the options of each command.
+
+In this Bash example, `$HOME/.aegis` is an existing private directory
+[separate from storage](security.md#5-key-management). Generate the KEK
+once, using [Bash redirection with `noclobber`](https://www.gnu.org/software/bash/manual/bash.pdf#page=49)
+to avoid overwriting an existing regular file. Continue only on success.
 
 ```bash
-aegis keygen --force > /run/secrets/aegis_master_key    # a fresh base64 KEK (TTY only without --force)
-aegis seal    in.pdf out.aegis --context user_id=42
-aegis unseal  out.aegis out.pdf --context user_id=42
-aegis inspect out.aegis                                  # header only — never decrypts
-aegis rotate  ./bucket --recursive
+master="$HOME/.aegis/master.key"
+(umask 077 && set -o noclobber && aegis keygen --force > "$master")
 ```
+
+Use that same file for both operations. Inspection needs no key.
+In a pipeline, check the status of each command before using its output.
+
+```bash
+aegis seal --key-file "$master" --context-int file_id=7 < in.pdf |
+    aegis unseal --key-file "$master" --context-int file_id=7 > copy.pdf
+```
+
+Standard output may contain an [authenticated prefix](security.md#6-the-streaming-trust-boundary)
+when a later chunk fails. Use a named destination for authenticated replacement.
+
+```bash
+aegis seal in.pdf out.aegis --key-file "$master" --context user_id=42
+aegis unseal out.aegis out.pdf --key-file "$master" --context user_id=42
+aegis inspect out.aegis
+```
+
+Omit the input or use `-` to read stdin for `seal`, `unseal` and `inspect`.
+Omit the output or use `-` to write stdout for `seal` and `unseal`.
+Key paths cannot be `-`. Use a file name for each output, key file
+and single-file rotation target. A trailing separator or final `/.`
+exits 2. Choose a new output path for `seal`. An existing
+destination causes exit `2` before any input is read. Shell redirection such as `> out.aegis`
+can truncate a file before the CLI starts. For `unseal`, a named output
+gets the [authenticated replacement guarantee](#32-and-one-safety-helper).
+[ADR-0061](decisions.md#adr-0061-create-sealed-output-exclusively)
 
 **Keys.** The primary KEK comes from `--key-env NAME` (default `AEGIS_MASTER_KEY`) or
-`--key-file PATH`. Older KEKs come from `--previous-env NAME` and `--previous-file PATH`, which
-may repeat. Key bytes never appear on the command line or on a standard stream:
+`--key-file PATH`. For `unseal` and `rotate`, mix and repeat `--previous-env NAME`
+and `--previous-file PATH` as needed. Use `--key-env`, `--key-file`,
+`--key-in` or `--key-out` at most once each. Repeating one exits 2.
+The CLI combines these sources with
+`BytesKey.from_sources(primary, previous=())`. Each source is a configured
+`EnvKey`, `FileKey` or `BytesKey`. All its keys are retained in order.
+The first source supplies the primary and duplicates fail configuration.
+`keygen` uses `Vault.generate_kek()`, which retries an entropy rejection,
+and prints the result in standard base64.
+It is the only command that prints a key and requires a TTY unless you pass
+`--force`. Pass key inputs by name or path.
 
 ```bash
-aegis seal   in.pdf out.aegis --caller-held --key-out user.key --context user_id=42   # user.key is created 0600
-aegis unseal out.aegis out.pdf --key-in user.key --context user_id=42
+dek="$HOME/.aegis/user.key"
+aegis seal in.pdf personal.aegis --caller-held --key-out "$dek" --context user_id=42
+aegis unseal personal.aegis personal.pdf --key-in "$dek" --context user_id=42
 ```
+
+Caller custody ignores `AEGIS_MASTER_KEY`. Omit all local key options,
+including previous keys. The CLI creates `user.key` exclusively, with mode
+`0600` on POSIX. It holds
+the exact 32 bytes of [`Receipt.key`](#53-the-caller-holds-the-key). Keep it
+separate from the sealed file. `CallerHeld.read_key(path)` reads those bytes
+verbatim, without base64 decoding or trimming a final newline. An incorrect
+length raises `UsageError`. File access failures propagate.
+[ADR-0063](decisions.md#adr-0063-define-the-three-key-methods)
+
+Keep data and key paths distinct. The CLI checks for aliases, including
+hard links and standard streams redirected to regular files. Use a
+directory whose contents you control. Both named outputs are reserved before
+sealing reads input. An existing key output exits 2. If writing the key
+fails, the CLI removes its unfinished named ciphertext. A complete key is
+retained when ciphertext might already have been delivered. Check the exit
+code before using either output, especially when piping data.
+[ADR-0065](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
 
 **Context.** `--context key=value` is always a `str`. The typed forms reproduce every other
 accepted type:
@@ -492,6 +570,15 @@ accepted type:
 | `--context-hex tenant=0a1b` | `bytes` |
 | `--context-bool archived=false` | `bool` |
 | `--context-null parent` | `None` |
+
+Without context options, the CLI passes `context={}`. Supply record
+identifiers when you need [record binding](#42-name-the-file-not-only-its-owner).
+Use a nonempty name without `=` and supply it only once across all types.
+Use decimal integers, pairs of hex digits, literal `true` or `false`, or
+a bare name for `--context-null`. Only the first `=` separates
+the name from the value. For example, `--context token=a=b` gives the
+string `a=b`. Invalid values or conflicting custody options exit 2.
+[ADR-0064](decisions.md#adr-0064-interpret-cli-paths-and-context)
 
 Mixing up `--context` and `--context-int` is the most likely cause of an `UnsealFailed` from
 the command line.
@@ -504,25 +591,64 @@ file              contract.aegis
 version           1
 suite             1  (AES-256-GCM / HKDF-SHA256 / STREAM / 64 KiB)
 custody           local KEK
-key_id            a3f1c0de9b7742e1…
+key_id            a3f1c0de9b7742e1cf06372430b74d6b
 header            139 bytes
 size consistent   yes
-chunks            1 632               (from the file size — not authenticated)
-plaintext         106 954 752 bytes   (from the file size — not authenticated)
+chunks            1632  (from the file size, not authenticated)
+plaintext         106954752 bytes  (from the file size, not authenticated)
 ```
 
 `inspect` never decrypts and needs no key. It reports sizes derived from the file's length and
-says when that length is impossible for a valid container. On standard input it counts the bytes
-to the end.
+says when that length is impossible for a valid container. It reads only the
+header and seeks to the end on a seekable input. On a pipe it counts bytes
+to EOF. [ADR-0062](decisions.md#adr-0062-measure-seekable-inputs-through-the-public-inspection-api)
 
-**`rotate --recursive`.** Caller-held files, non-Aegis files and files wrapped by a KMS each get
-one report line and do not fail the run; the CLI holds no `KeySource`, so rotate those from
-Python. Per-file errors are reported, the run continues, and a summary ends the output.
-`--fail-fast` stops at the first error.
+**Rotation.** Once a new master key is available, pass the old key as a
+previous source. Follow the [rollout procedure](#8-rotating-your-master-key).
+Supply a nonempty path. To select the current directory explicitly, use
+`aegis rotate . --recursive`. An empty shell variable as the path exits 2.
 
-Exit codes: `0` ok, `1` unseal failed (including `KeyMismatch` and `TruncatedFile`), `2` usage,
-`3` format, `4` unknown KEK, `5` configuration. A recursive run exits with the code of its first
-failure.
+```bash
+aegis rotate report.aegis --key-file "$HOME/.aegis/new.key" --previous-file "$master"
+aegis rotate ./bucket --recursive --key-file "$HOME/.aegis/new.key" --previous-file "$master"
+```
+
+Caller-held files, non-Aegis files and files wrapped by a KMS each get
+one report line and do not fail a recursive run. Use the Python API and
+your `KeySource` to rotate KMS files. The CLI visits entries in name order,
+depth first. It reports and skips symbolic links, directory junctions and
+special files. The vault owns `*.aegis-rotate` journals, including equivalent
+spellings on a case-insensitive volume. Keep key files
+outside the tree and away from journal names. File and traversal errors
+count as failures. The run continues
+unless you pass `--fail-fast`, which requires `--recursive`. Even an early
+stop prints a summary of the entries processed.
+[ADR-0066](decisions.md#adr-0066-traverse-rotation-trees-in-a-defined-order)
+
+Results go to stdout. For example, a file recovered from a valid journal
+and moved to the current key yields `rotated recovered=yes path='report.aegis'`.
+Paths use quoted ASCII with escapes so a filename cannot add a report line.
+Recursive errors go to stderr with the code, exception class and path.
+The final `summary` counts each processed entry once, including skips and
+`failures`. The separate `recovered` count overlaps successful outcomes.
+Running `rotate` on one non-Aegis file returns 3.
+
+Keep reports and diagnostics outside the rotation tree and separate
+from data, key files and journals. With stdout or stderr redirected to
+a regular file, recursive rotation checks file identities across the
+tree before making changes. A known collision exits 2 and can suppress
+diagnostics to avoid writing to the conflicting file. The shell may
+already have truncated a file opened with `>` or `2>`.
+
+Scripts receive `0` on success, `1` for unseal failures (including `KeyMismatch` and
+`TruncatedFile`), `2` for usage, `3` for format, `4` for an unknown KEK, `5` for
+configuration and `6` for operational I/O failures. A missing configured KEK
+file is a configuration error. A failed target sync, an unavailable
+required stream or a write reporting invalid progress is an I/O failure.
+A recursive run exits with the code of its first failure. If a report
+pipe breaks, an earlier failure keeps its code. Check the exit status
+even if a diagnostic or the summary could not be written.
+[ADR-0060](decisions.md#adr-0060-report-operational-io-failures-with-exit-code-6)
 
 ## 10. Django and other web frameworks
 

@@ -162,8 +162,9 @@ for development and simple deployments, knowing the list above.
 **Do**
 
 - Keep the master key in a different trust domain from the blob storage and from the database.
-- Generate it with a CSPRNG: `aegis keygen`, or `os.urandom(32)`. Aegis rejects keys that look
-  like text or have too little variety
+- Generate it with [`Vault.generate_kek()`](decisions.md#adr-0063-define-the-three-key-methods),
+  which uses the operating system's cryptographic random source.
+  Aegis rejects keys that look like text or have too little variety
   ([ADR-0029](decisions.md#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor)).
 - Deploy with `previous=[...]` populated *before* you need to rotate, so rotation is a
   configuration change rather than an emergency.
@@ -178,6 +179,22 @@ for development and simple deployments, knowing the list above.
   ([usage.md § 5.4](usage.md#54-password-derived-keys)).
 - Reuse one KEK across environments — a staging leak should not open production files.
 - Log it. `repr()` is redacted throughout, but a `print(os.environ)` is still yours to avoid.
+
+For [caller custody](usage.md#53-the-caller-holds-the-key), protect the
+`--key-out` file separately from the sealed data. It contains
+the raw 32-byte DEK. Losing it makes that file unrecoverable. The CLI
+creates it exclusively with mode `0600` on POSIX. Choose private directories
+and coordinate writers. On failure the CLI checks the file identity before
+removing an unfinished output. This check and removal are separate operations.
+Check the process exit before publishing a result. The CLI cannot retract
+bytes sent to a pipe. It retains a complete key if the sealed data may
+have reached the recipient. [Output failures](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
+
+Send reports and error messages to separate destinations. The CLI checks
+for known file aliases, including hard links and redirected regular files.
+It cannot undo truncation by the shell or prevent concurrent changes to
+the directory. For [recursive rotation](usage.md#9-cli), place logs and keys
+outside the tree.
 
 ### 5.2 What rotation does and does not do
 

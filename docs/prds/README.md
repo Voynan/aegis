@@ -11,6 +11,7 @@ lets the checker connect the tests to the milestone that called for the work.
 | [PRD-004 — M3 public API](PRD-004-public-api.md) | Key custody, vault, readers and inspection |
 | [PRD-005 — M4 format compatibility](PRD-005-format-freeze.md) | Byte-for-byte reference vectors and reader diagnostics |
 | [PRD-006 — M5 rotation](PRD-006-rotation.md) | In-place changes and streaming copies |
+| [PRD-007 — M6 command-line interface](PRD-007-cli.md) | Key operations, binary streams, inspection and recursive rotation |
 
 The [roadmap](../roadmap.md) defines each milestone. Record durable changes to the design
 in the [decision log](../decisions.md).
