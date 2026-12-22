@@ -4,15 +4,15 @@ import os
 import stat
 import sys
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from pathlib import Path
 from typing import BinaryIO, TextIO, cast
 
 import click
 
-from aegis import UsageError
+from aegis import UsageError, Vault
 
-from ._options import require_file_name
+from ._options import Context, require_file_name
 
 
 class RedirectError(UsageError):
@@ -105,3 +105,54 @@ def data_input(path: str, *, header_only: bool = False) -> Iterator[BinaryIO]:
         # A buffered reader could fetch body bytes during header inspection.
         with open(path, "rb", buffering=0) as source:
             yield source
+
+
+def _discard_unfinished(path: Path, owned: os.stat_result) -> None:
+    try:
+        if os.path.samestat(owned, path.lstat()):
+            path.unlink()
+    except FileNotFoundError:
+        pass
+
+
+@contextmanager
+def _exclusive(path: Path) -> Iterator[BinaryIO]:
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
+    try:
+        fd = os.open(path, flags, 0o600)
+    except FileExistsError:
+        raise UsageError(field="dst", reason="exists") from None
+    owned = None
+    complete = False
+    try:
+        try:
+            owned = os.fstat(fd)
+            with os.fdopen(fd, "wb", closefd=False) as output:
+                yield cast(BinaryIO, output)
+        finally:
+            os.close(fd)
+        complete = True
+    finally:
+        if not complete and owned is not None:
+            _discard_unfinished(path, owned)
+
+
+def seal_output(
+    vault: Vault,
+    src: BinaryIO,
+    dst: str,
+    context: Context,
+    key_out: Path | None = None,
+) -> None:
+    """Reserve both named outputs before streaming any plaintext."""
+    target = nullcontext(binary_stdout()) if dst == "-" else _exclusive(Path(dst))
+    with target as output:
+        if key_out is None:
+            vault.seal(src, output, context=context)
+        else:
+            # Close the key first. A late ciphertext error must not remove it.
+            with _exclusive(key_out) as key_file:
+                receipt = vault.seal(src, output, context=context)
+                # Caller custody always returns the raw DEK in the receipt.
+                write_key(key_file, cast(bytes, receipt.key))
+        output.flush()

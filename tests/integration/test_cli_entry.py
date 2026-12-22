@@ -141,6 +141,8 @@ def test_keygen_rejects_invalid_write_counts(monkeypatch, reported):
             ],
         ),
         (["keygen"], ["32", "base64", "--force", "terminal"]),
+        (["seal"], ["stdin", "stdout", "--caller-held", "--key-out", "32", "0600"]),
+        (["unseal"], ["stdin", "stdout", "--key-in", "prefix", "replace"]),
         (["inspect"], ["stdin", "unauthenticated", "EOF"]),
     ],
 )
@@ -160,9 +162,12 @@ def test_help_contract(run_cli, args, terms):
     ("missing", "args"),
     [
         ("stdin", ["inspect"]),
+        ("stdin", ["seal", "-", "new"]),
         ("stdout", ["--help"]),
         ("stdout", ["seal", "--help"]),
         ("stdout", ["keygen", "--force"]),
+        ("stdout", ["seal", "input"]),
+        ("stdout", ["unseal", "sealed", "--previous-env", "OLD"]),
         ("stdout", ["inspect", "sealed"]),
     ],
 )

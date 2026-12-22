@@ -1,0 +1,14 @@
+---
+id: US-020
+title: Protect named data and caller key files
+prd: PRD-007
+---
+
+# US-020 — Protect named data and caller key files
+
+[ADR-0061](../decisions.md#adr-0061-create-sealed-output-exclusively) and [ADR-0065](../decisions.md#adr-0065-protect-sealed-output-and-caller-keys) cover exclusive output and cleanup.
+
+- **US-020.AC1** — Mix named data files and binary standard streams. `seal` creates its destination exclusively, returning 2 before any plaintext read on collision. Named `unseal` authenticates before replacement and preserves the result after a failed directory sync.
+- **US-020.AC2** — Reject known input/output and data/key aliases with exit 2 before reading. Compare normalized names, existing file identities (including links) and redirected regular streams. Include previous and caller key paths, reports and diagnostics. Refuse directory syntax for output or key files before path normalization.
+- **US-020.AC3** — Use `--caller-held --key-out PATH` and `--key-in PATH` without ambient local keys. Reserve a new key file (POSIX `0600`) and write the exact 32 receipt bytes. Refuse invalid options, existing key destinations and wrong lengths (2), distinguish a wrong DEK (1) from a read error (6), and never print the key.
+- **US-020.AC4** — Reserve both named outputs before reading plaintext. On failure, close descriptors and remove only unfinished outputs still owned by the invocation, preserving existing and replaced files. A complete caller key survives delayed ciphertext failures. Return 6 on operational failures.
