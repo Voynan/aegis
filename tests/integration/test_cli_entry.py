@@ -131,6 +131,7 @@ def test_keygen_rejects_invalid_write_counts(monkeypatch, reported):
                 "seal",
                 "unseal",
                 "inspect",
+                "rotate",
                 "0",
                 "1",
                 "2",
@@ -144,6 +145,7 @@ def test_keygen_rejects_invalid_write_counts(monkeypatch, reported):
         (["seal"], ["stdin", "stdout", "--caller-held", "--key-out", "32", "0600"]),
         (["unseal"], ["stdin", "stdout", "--key-in", "prefix", "replace"]),
         (["inspect"], ["stdin", "unauthenticated", "EOF"]),
+        (["rotate"], ["--recursive", "--fail-fast", "links", "journal", "summary"]),
     ],
 )
 def test_help_contract(run_cli, args, terms):
@@ -169,6 +171,8 @@ def test_help_contract(run_cli, args, terms):
         ("stdout", ["seal", "input"]),
         ("stdout", ["unseal", "sealed", "--previous-env", "OLD"]),
         ("stdout", ["inspect", "sealed"]),
+        ("stdout", ["rotate", "sealed", "--previous-env", "OLD"]),
+        ("stdout", ["rotate", ".", "--recursive", "--previous-env", "OLD"]),
     ],
 )
 def test_missing_standard_stream(tmp_path, monkeypatch, missing, args):

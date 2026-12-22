@@ -406,6 +406,7 @@ def test_inspect_cannot_append_to_its_input(tmp_path, monkeypatch, redirect_inpu
         ["seal", "--key-file", "-", "--key-file", "master"],
         ["seal", "--caller-held", "--key-out", "-", "--key-out", "new"],
         ["unseal", "--key-in", "ignored", "--key-in", "secret"],
+        ["rotate", "missing", "--key-file", "ignored", "--key-file", "master"],
     ],
 )
 def test_one_source_or_destination_per_key_role(tmp_path, run_cli, args):

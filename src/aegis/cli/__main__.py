@@ -11,12 +11,13 @@ import click
 
 from aegis import AegisError, CallerHeld, UsageError, Vault, inspect
 
-from . import _exit_code
+from . import _exit_code, _rotation
 from ._files import (
     RedirectError,
     binary_stdout,
     data_input,
     diagnostic,
+    protect_reports,
     reject_aliases,
     require_stdout,
     seal_output,
@@ -29,6 +30,7 @@ from ._options import (
     parse_context,
     previous_options,
     primary_options,
+    require_file_name,
     single_key,
 )
 
@@ -186,14 +188,60 @@ def inspect_command(src: str) -> int:
     return 0
 
 
+@click.command(cls=_Command)
+@click.argument("path")
+@click.option("--recursive", is_flag=True, help="Visit regular files in a tree.")
+@click.option(
+    "--fail-fast", is_flag=True, help="Stop a recursive run at the first failure."
+)
+@primary_options
+@previous_options
+def rotate(
+    path: str,
+    recursive: bool,
+    fail_fast: bool,
+    key_env: str | None,
+    key_file: str | None,
+    previous_env: tuple[str, ...],
+    previous_file: tuple[str, ...],
+) -> int:
+    """Rotate a local wrapping key in place without opening the body.
+
+    Keep any sibling .aegis-rotate journal for recovery. Use --recursive
+    to visit a tree in name order, depth first, skipping links and special
+    files. A summary follows the processed entries. The first failure sets
+    the exit code. Use --fail-fast to stop there.
+    """
+    # Path("") would silently select the current working directory.
+    if not path:
+        raise UsageError(field="path", reason="missing")
+    if fail_fast and not recursive:
+        raise UsageError(field="fail_fast", reason="recursive")
+    require_stdout()
+    target = Path(path)
+    paths = key_paths(None, key_env, key_file, previous_env, previous_file)
+    protect_reports(_rotation.report_paths(target, paths, recursive=recursive))
+    if not recursive:
+        require_file_name(path)
+        _rotation.check_target(target, paths)
+    vault = local_vault(key_env, key_file, previous_env, previous_file)
+    if recursive:
+        return _rotation.rotate_tree(
+            vault, target, key_paths=paths, fail_fast=fail_fast
+        )
+    outcome, recovered = _rotation.rotate_one(vault, target, recursive=False)
+    _rotation.report(target, outcome, recovered)
+    return 0
+
+
 @click.group(
     name="aegis",
     cls=_Group,
-    commands=[keygen, seal, unseal, inspect_command],
+    commands=[keygen, seal, unseal, inspect_command, rotate],
     no_args_is_help=False,
 )
 def group() -> None:
-    """Seal, open and inspect Aegis files.
+    """Seal, open, inspect and rotate Aegis files.
 
     Exit codes are 0 success, 1 authentication failure, 2 usage error,
     3 invalid or unsupported format, 4 unknown wrapping key, 5 key

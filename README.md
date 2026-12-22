@@ -29,10 +29,9 @@ Run `uv sync --locked --all-extras` in the repository, then `uv run python`.
 This example uses a temporary key that disappears when the process exits.
 
 ```python
-import os
 from aegis import BytesKey, Vault
 
-vault = Vault(key=BytesKey(os.urandom(32)))
+vault = Vault(key=BytesKey(Vault.generate_kek()))
 context = {"file_id": 7}
 blob = vault.seal_bytes(b"hello", context=context)
 assert vault.unseal_bytes(blob, context=context) == b"hello"
@@ -42,7 +41,14 @@ The [usage guide](https://github.com/Voynan/aegis/blob/main/docs/usage.md)
 covers persistent keys, streaming and authenticated output. To change a wrapping key,
 use `vault.rotate(path)` for a file or `vault.rewrap(src, dst)` for independent
 binary streams. Both preserve the encrypted body. Open the file through EOF to
-verify its contents. The CLI is planned for M6.
+verify its contents. Use `BytesKey.from_sources(...)` to combine configured
+local sources and `CallerHeld.read_key(path)` for a raw caller-held key.
+
+Run `uv run aegis --help` to see the five [CLI commands](https://github.com/Voynan/aegis/blob/main/docs/usage.md#9-cli).
+Generate a key with `keygen`, stream binary data with `seal` and `unseal`,
+read a header without a key with `inspect`, or run `rotate` on one file
+or a directory tree. For authenticated replacement, pass a destination
+path to `unseal`. A pipe can receive an authenticated prefix before a later error.
 
 ## Documentation
 
