@@ -128,6 +128,8 @@ def test_keygen_rejects_invalid_write_counts(monkeypatch, reported):
             [],
             [
                 "keygen",
+                "seal",
+                "unseal",
                 "inspect",
                 "0",
                 "1",
@@ -159,6 +161,7 @@ def test_help_contract(run_cli, args, terms):
     [
         ("stdin", ["inspect"]),
         ("stdout", ["--help"]),
+        ("stdout", ["seal", "--help"]),
         ("stdout", ["keygen", "--force"]),
         ("stdout", ["inspect", "sealed"]),
     ],

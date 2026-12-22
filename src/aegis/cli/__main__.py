@@ -20,6 +20,13 @@ from ._files import (
     require_stdout,
     write_key,
 )
+from ._options import (
+    context_options,
+    local_vault,
+    parse_context,
+    previous_options,
+    primary_options,
+)
 
 
 class _Context(click.Context):
@@ -50,6 +57,53 @@ def keygen(force: bool) -> int:
         diagnostic("Use --force to write a key to a non-terminal.")
         return 2
     write_key(output, base64.b64encode(Vault.generate_kek()) + b"\n")
+    return 0
+
+
+@click.command(cls=_Command)
+@click.argument("src", type=click.Choice(["-"]), default="-")
+@click.argument("dst", type=click.Choice(["-"]), default="-")
+@primary_options
+@context_options
+def seal(
+    src: str,
+    dst: str,
+    key_env: str | None,
+    key_file: str | None,
+    **values: tuple[str, ...],
+) -> int:
+    """Seal binary input using the primary wrapping key."""
+    context = parse_context(**values)
+    vault = local_vault(key_env, key_file)
+    with data_input(src) as source:
+        output = binary_stdout()
+        vault.seal(source, output, context=context)
+        output.flush()
+    return 0
+
+
+@click.command(cls=_Command)
+@click.argument("src", type=click.Choice(["-"]), default="-")
+@click.argument("dst", type=click.Choice(["-"]), default="-")
+@primary_options
+@previous_options
+@context_options
+def unseal(
+    src: str,
+    dst: str,
+    key_env: str | None,
+    key_file: str | None,
+    previous_env: tuple[str, ...],
+    previous_file: tuple[str, ...],
+    **values: tuple[str, ...],
+) -> int:
+    """Open binary input. Standard output may contain an authenticated prefix."""
+    context = parse_context(**values)
+    vault = local_vault(key_env, key_file, previous_env, previous_file)
+    with data_input(src) as source:
+        output = binary_stdout()
+        vault.unseal(source, output, context=context)
+        output.flush()
     return 0
 
 
@@ -88,11 +142,11 @@ def inspect_command(src: str) -> int:
 @click.group(
     name="aegis",
     cls=_Group,
-    commands=[keygen, inspect_command],
+    commands=[keygen, seal, unseal, inspect_command],
     no_args_is_help=False,
 )
 def group() -> None:
-    """Generate keys and inspect Aegis files.
+    """Seal, open and inspect Aegis files.
 
     Exit codes are 0 success, 1 authentication failure, 2 usage error,
     3 invalid or unsupported format, 4 unknown wrapping key, 5 key

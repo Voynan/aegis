@@ -24,6 +24,7 @@ wording to the pytest functions that exercise it.
 | [US-016 — Rotate a file in place](US-016-in-place-rotation.md) | Filesystem callers |
 | [US-017 — Prepare keys through the public API](US-017-cli-key-methods.md) | Python and CLI callers |
 | [US-018 — Invoke Aegis, generate keys and inspect files](US-018-cli-entry.md) | CLI users and maintainers |
+| [US-019 — Seal and open binary streams](US-019-cli-streams.md) | Shell and Python callers |
 
 Use the [story template](../_templates/story.md) for a new contract and the
 [trace-check guide](../testing/trace-check.md) to link it to a test.

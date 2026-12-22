@@ -1,0 +1,163 @@
+"""Translate command options into public Aegis objects."""
+
+import binascii
+import os
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import TypeVar
+
+import click
+
+from aegis import BytesKey, EnvKey, FileKey, UsageError, Vault
+
+_Command = TypeVar("_Command", bound=Callable[..., int])
+Context = dict[str, str | bytes | int | bool | None]
+
+
+def single_key(
+    ctx: click.Context, param: click.Parameter, values: tuple[str, ...]
+) -> str | None:
+    """Reject conflicting choices instead of letting the last one win."""
+    if len(values) > 1:
+        raise UsageError(field="key", reason="conflict")
+    return values[0] if values else None
+
+
+def primary_options(command: _Command) -> _Command:
+    """Select one primary local key source."""
+    command = click.option(
+        "--key-file",
+        metavar="PATH",
+        multiple=True,
+        callback=single_key,
+        help="File holding the base64 master key.",
+    )(command)
+    return click.option(
+        "--key-env",
+        metavar="NAME",
+        multiple=True,
+        callback=single_key,
+        help="Master key variable (default AEGIS_MASTER_KEY).",
+    )(command)
+
+
+def previous_options(command: _Command) -> _Command:
+    """Allow multiple local keys for opening and rotation."""
+    command = click.option(
+        "--previous-file",
+        multiple=True,
+        metavar="PATH",
+        help="Older key file. Repeatable.",
+    )(command)
+    return click.option(
+        "--previous-env",
+        multiple=True,
+        metavar="NAME",
+        help="Older key variable. Repeatable.",
+    )(command)
+
+
+def require_file_name(path: str) -> None:
+    """Reject directory syntax before Path can discard a final slash or dot."""
+    if os.path.basename(path) in ("", ".", ".."):
+        raise UsageError(field="path", reason="file_required")
+
+
+def key_paths(
+    caller_path: str | None,
+    key_env: str | None,
+    key_file: str | None,
+    previous_env: tuple[str, ...] = (),
+    previous_file: tuple[str, ...] = (),
+) -> list[Path]:
+    """Check custody options without loading any key material."""
+    for path in (caller_path, key_file, *previous_file):
+        if path is not None:
+            require_file_name(path)
+    if caller_path is not None:
+        if caller_path == "-":
+            raise UsageError(field="key", reason="path")
+        if key_env is not None or key_file is not None or previous_env or previous_file:
+            raise UsageError(field="key", reason="conflict")
+        return [Path(caller_path)]
+    return [Path(path) for path in (key_file, *previous_file) if path is not None]
+
+
+def local_vault(
+    key_env: str | None,
+    key_file: str | None,
+    previous_env: tuple[str, ...] = (),
+    previous_file: tuple[str, ...] = (),
+) -> Vault:
+    """Load every configured source once, after validating the options."""
+    if key_env is not None and key_file is not None:
+        raise UsageError(field="key", reason="conflict")
+    if key_file == "-" or "-" in previous_file:
+        raise UsageError(field="key", reason="path")
+    primary = (
+        FileKey(key_file)
+        if key_file is not None
+        else EnvKey(key_env if key_env is not None else "AEGIS_MASTER_KEY")
+    )
+    previous: list[EnvKey | FileKey] = [EnvKey(name) for name in previous_env]
+    previous.extend(FileKey(path) for path in previous_file)
+    return Vault(key=BytesKey.from_sources(primary, previous) if previous else primary)
+
+
+def context_options(command: _Command) -> _Command:
+    """Expose the five context types on both streaming commands."""
+    for flag, name, metavar in (
+        ("--context-null", "nulls", "NAME"),
+        ("--context-bool", "booleans", "NAME=true|false"),
+        ("--context-hex", "hex_values", "NAME=HEX"),
+        ("--context-int", "integers", "NAME=INTEGER"),
+        ("--context", "text", "NAME=TEXT"),
+    ):
+        command = click.option(flag, name, multiple=True, metavar=metavar)(command)
+    return command
+
+
+def _value(kind: str, raw: str) -> str | bytes | int | bool | None:
+    if kind == "text":
+        return raw
+    if kind == "null":
+        return None
+    if kind == "hex":
+        return binascii.unhexlify(raw)
+    if kind == "bool" and raw in ("true", "false"):
+        return raw == "true"
+    if kind == "int" and re.fullmatch(r"[+-]?[0-9]+", raw):
+        number = int(raw)
+        if -(2**63) <= number < 2**63:
+            return number
+    raise ValueError
+
+
+def parse_context(
+    text: tuple[str, ...],
+    integers: tuple[str, ...],
+    hex_values: tuple[str, ...],
+    booleans: tuple[str, ...],
+    nulls: tuple[str, ...],
+) -> Context:
+    """Build typed values without replacing any earlier assignment."""
+    context: Context = {}
+    for kind, items in (
+        ("text", text),
+        ("int", integers),
+        ("hex", hex_values),
+        ("bool", booleans),
+        ("null", nulls),
+    ):
+        for item in items:
+            name, separator, value = item.partition("=")
+            if not name or bool(separator) != (kind != "null"):
+                raise UsageError(field="context", reason="assignment")
+            if name in context:
+                raise UsageError(field="context", reason="duplicate")
+            try:
+                context[name] = _value(kind, value)
+            except ValueError:
+                raise UsageError(field="context", reason="value") from None
+    return context
