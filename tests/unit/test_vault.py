@@ -318,3 +318,26 @@ def test_context_required_before_io(method, tmp_path):
     assert src.tell() == 0
     assert not dst.getvalue()
     assert not path.exists()
+
+
+@pytest.mark.req("US-017.AC1")
+def test_generate_kek(monkeypatch):
+    from aegis import vault
+
+    sizes = []
+    draws = iter([bytes(32), bytes(range(32)), bytes(range(100, 132))])
+
+    def draw(size):
+        sizes.append(size)
+        value = next(draws, None)
+        if value is None:
+            raise BlockingIOError
+        return value
+
+    monkeypatch.setattr(vault, "urandom", draw)
+    first, second = aegis.Vault.generate_kek(), aegis.Vault.generate_kek()
+    assert sizes == [32, 32, 32]
+    assert (first, second) == (bytes(range(32)), bytes(range(100, 132)))
+    assert isinstance(aegis.BytesKey(first), aegis.BytesKey)
+    with pytest.raises(BlockingIOError):
+        aegis.Vault.generate_kek()
