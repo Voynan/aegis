@@ -173,7 +173,7 @@ cell; there is no code path anywhere in the repository that rewrites it.
 
 ## M5 — `rotate.py`
 
-The maintainer deferred formal closure of M2–M4. Assess M5 using the
+The maintainer assessed M5 while M2–M4 were still open, using the
 criteria below under [ADR-0057](decisions.md#adr-0057-assess-m5-on-its-own-acceptance-criteria).
 
 [ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)
@@ -201,7 +201,7 @@ and [module dependencies](decisions.md#adr-0055-place-rotation-below-the-vault).
 ## M6 — CLI
 
 The maintainer authorized development and assessment of M6 while M2–M4
-remain open. Use the criteria below under
+were still open. Use the criteria below under
 [ADR-0058](decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria).
 The dependency on M0–M6 for M8 still holds.
 

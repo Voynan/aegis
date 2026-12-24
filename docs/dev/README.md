@@ -12,3 +12,5 @@ reviewers and the source at closure. The
 [M3 test map](../testing/trace-check.md#m3-public-api) links the public contracts
 to their tests and benchmark. The [M4 review record](m4-vector-review.md)
 identifies the accepted reference, its commit and digest, the reviewers and the checked offsets.
+The [milestone validation](milestone-validation.md) records the 2026-12-24 closure
+of M2–M4 and the earlier M0–M4 checks.
