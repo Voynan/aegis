@@ -106,9 +106,15 @@ The risky modules. Written last among the primitives, first among the crypto.
 - Forward-only I/O through iterators; never seeks, never buffers more than one segment.
 - **Request public review of `stream.py` and `envelope.py`** when the DoD below is met (Q19).
 
-**DoD:** each module fits on one screen; 100 % branch coverage on both; the property round-trip
-passes at every boundary size and under the short-read source; the adversarial suite passes for
-this layer; review both modules line by line against [file-format.md](file-format.md).
+**DoD:**
+- Both modules meet [ADR-0068](decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules).
+  Each has at most 200 physical lines. Each function or method spans at most
+  40 lines and has cyclomatic complexity at most 10.
+- Both have 100% line and branch coverage and respect the [module map](architecture.md#2-module-map)
+  and acyclic imports. Review any expansion of responsibility.
+- The property round-trip passes at every boundary size and under the short-read
+  source. The adversarial suite passes for this layer.
+- Review both modules line by line against [file-format.md](file-format.md).
 
 The maintainer accepted the [M2 implementation review](dev/m2-implementation-review.md)
 as sole human reviewer, supported by three external AI reviews

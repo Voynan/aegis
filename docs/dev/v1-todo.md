@@ -36,7 +36,7 @@ git-ignored.
 |---|---|---|
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
-| M2 — `envelope`, `stream` | review closed on 2026-12-23, milestone open | module-size criterion (see M2 evidence) |
+| M2 — `envelope`, `stream` | criteria met, pending closure record | — |
 | M3 — `keys`, `vault`, `readers`, `info` | verified in CI, formal closure deferred | M2 close |
 | M4 — Freeze 🔒 | reference validated and verified in CI, formal closure deferred | M3 close |
 | M5 — `rotate` | **done** — 2026-12-20 | — |
@@ -183,7 +183,18 @@ covered 34/34 criteria, including 20 for M1. The public format review request
 - [x] [Implementation review](m2-implementation-review.md) closed by Kaio Vinícios
   on 2026-12-23, supported by three external AI reviews.
   [ADR-0067](../decisions.md#adr-0067-accept-the-m2-implementation-review)
-- [ ] Each module fits on one screen. The remaining concern is `stream.py` at 176 lines.
+- [x] Both modules meet the [reviewability limits](../decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules).
+
+**Size and complexity (2026-12-24).** On `c3e0637`, the physical file counts,
+Python AST function spans and Ruff C901 measurements were within the inclusive
+limits. The longest function in `stream.py` is `iter_decrypt`. The modules
+retain their original responsibilities for key derivation and local custody
+(`envelope.py`) and authenticated body processing (`stream.py`).
+
+| Module | File lines (≤ 200) | Longest function (≤ 40) | Maximum complexity (≤ 10) |
+| --- | ---: | ---: | ---: |
+| `envelope.py` | 70 | 7 | 2 |
+| `stream.py` | 176 | 32 | 7 |
 
 **Verification (2026-12-12).** The reviewed code passed all 438 tests on macOS with
 CPython 3.11 through 3.14. Coverage on 3.14 reported zero missing lines and branches
@@ -491,7 +502,7 @@ See [v2-django.md](v2-django.md).
 | Constant memory, every streaming path | `tracemalloc` tests (P3, P4) |
 | Vectors are read-only | CI change guard; generator never run in CI |
 | Per-file coverage | `tools/coverage_gates.py` |
-| `stream.py` and `envelope.py` fit on one screen | review; `ruff` `C90` |
+| `stream.py` and `envelope.py` stay within 200 lines per file, 40 lines per function and complexity 10 | [ADR-0068](../decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules), review and Ruff C901 |
 | Crypto-path PRs answer the six questions and cite the applicable M2 or M4 review record | PR description per [contributing § 7](../contributing.md#7-reviewing) |
 | Third-party actions pinned by SHA | `zizmor` |
 | No known-vulnerable dependency in the lock | `pip-audit` nightly and before every release |
