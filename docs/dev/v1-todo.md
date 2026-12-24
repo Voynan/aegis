@@ -36,7 +36,7 @@ git-ignored.
 |---|---|---|
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
-| M2 — `envelope`, `stream` | implemented, formal closure deferred | human read and module-size criterion (see M2 evidence) |
+| M2 — `envelope`, `stream` | review closed on 2026-12-23, milestone open | module-size criterion (see M2 evidence) |
 | M3 — `keys`, `vault`, `readers`, `info` | verified in CI, formal closure deferred | M2 close |
 | M4 — Freeze 🔒 | reference validated and verified in CI, formal closure deferred | M3 close |
 | M5 — `rotate` | **done** — 2026-12-20 | — |
@@ -67,8 +67,8 @@ The ones that shape the code, in one place:
   ([milestone-specs-and-plans.md](../../.claude/rules/milestone-specs-and-plans.md),
   [tdd-and-testing.md](../../.claude/rules/tdd-and-testing.md)).
 - **Review:** one maintainer, so no required approvals. Crypto PRs answer the six questions of
-  contributing.md § 7 in writing. M2 requires an independent human reader (ADR-0038).
-  For the v1 vectors the maintainer accepted three AI reviews alongside his own (ADR-0052).
+  contributing.md § 7 in writing. The maintainer was the sole human reviewer for the
+  M2 implementation (ADR-0067) and M4 vectors (ADR-0052), with three AI reviews for each.
 - **Project:** Python 3.11–3.14 (ADR-0023), `click` (ADR-0021), Hatchling (ADR-0022),
   `.hypothesis/` ignored with failures pinned as `@example` (Q17). Milestone specs and
   plans live in `docs/dev/superpowers/`, git-ignored (ADR-0039); `diagrams.md` is kept in step with the documents (contributing.md § 6).
@@ -179,8 +179,11 @@ covered 34/34 criteria, including 20 for M1. The public format review request
   adversarial property for this layer; P6, P10.
 - [x] `mutmut` over `stream.py` and `envelope.py` wired into `nightly.yml`.
 - [x] Request review of `stream.py` and `envelope.py` (Q19). Both implementation PRs invite feedback on the code against the format.
-- [ ] DoD: each fits on one screen; 100 % branch coverage; a second person read both against
-  `file-format.md`.
+- [x] Both modules have 100% branch coverage.
+- [x] [Implementation review](m2-implementation-review.md) closed by Kaio Vinícios
+  on 2026-12-23, supported by three external AI reviews.
+  [ADR-0067](../decisions.md#adr-0067-accept-the-m2-implementation-review)
+- [ ] Each module fits on one screen. The remaining concern is `stream.py` at 176 lines.
 
 **Verification (2026-12-12).** The reviewed code passed all 438 tests on macOS with
 CPython 3.11 through 3.14. Coverage on 3.14 reported zero missing lines and branches
@@ -189,17 +192,17 @@ were verified. The stream tests exercise P6, P10 and segment lifetime on short r
 Mutation testing found 350 mutants across the two modules. The tests killed 310,
 37 survived and three timed out. M8 owns the remaining mutation review.
 
-**Independent code review.** Codex agent `format_reviewer` read both modules line by
+**Earlier code review.** Codex agent `format_reviewer` read both modules line by
 line against v1 and independently reproduced the two local wrap vectors. It approved
 envelope blob `43b0f84` and stream blob `4422e73` after checking the fixes for text
 destinations and retention of an input segment during the next read. Its focused suite
 passed 112 tests. The envelope is 70 physical lines and the stream is 176. The reviewer
 found the stream auditable and flagged its size against the one-screen criterion.
-The earlier October review covered the format. Independent human review remains open.
+The earlier October review covered the format.
 
 On 2026-12-20 [PR #29](https://github.com/Voynan/aegis/pull/29) corrected
-boolean write counts. The earlier agent review predates this change. Use
-the current `stream.py` for the pending human read.
+boolean write counts. The [review record](m2-implementation-review.md) identifies
+the source at closure, including this correction.
 
 ### M3 — `keys.py`, `vault.py`, `readers.py`, `info.py`
 
@@ -489,7 +492,7 @@ See [v2-django.md](v2-django.md).
 | Vectors are read-only | CI change guard; generator never run in CI |
 | Per-file coverage | `tools/coverage_gates.py` |
 | `stream.py` and `envelope.py` fit on one screen | review; `ruff` `C90` |
-| Crypto-path PRs answer the six questions and identify the applicable M2 reader or M4 validation record | PR description per [ADR-0038](../decisions.md#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) and [ADR-0052](../decisions.md#adr-0052-accept-the-m4-vector-review) |
+| Crypto-path PRs answer the six questions and cite the applicable M2 or M4 review record | PR description per [contributing § 7](../contributing.md#7-reviewing) |
 | Third-party actions pinned by SHA | `zizmor` |
 | No known-vulnerable dependency in the lock | `pip-audit` nightly and before every release |
 | The diagrams never contradict the documents | review — [contributing.md § 6](../contributing.md#6-documentation-is-part-of-the-change) |

@@ -127,7 +127,8 @@ Mitigations, all of them mandatory before 1.0:
 4. `stream.py` and `envelope.py` kept small enough to audit in one sitting.
 5. **Format and implementation review.** M2 proceeds with the independent agent’s format
    review. Further public format requests are deferred indefinitely ([ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)).
-   The module review is due at M2 close, feedback triage at M4 and the final pass at M8
+   The maintainer closed the [M2 module review](dev/m2-implementation-review.md).
+   Feedback triage belongs to M4 and the final public review to M8
    ([ADR-0037](decisions.md#adr-0037-smaller-resolutions), Q19). The release is not cut until
    independent eyes have looked at all three.
 
@@ -287,17 +288,17 @@ those upstream) and findings that require an already-compromised host.
 ## 10. Audit status
 
 **Not audited.** An independent agent reviewed the draft format at `fcf4f57`, before the
-crypto modules existed. A separate Codex agent read the M2 implementation line by line
-and approved the corrected modules. [M2 review record](dev/v1-todo.md#m2--envelopepy-and-streampy)
-Independent human review of the implementation is pending. The
-public review in § 4.1 remains a requirement for 1.0. If you need an audited library
+crypto modules existed. The maintainer was the sole human reviewer of the
+[M2 implementation](dev/m2-implementation-review.md) and the
+[M4 vectors](dev/m4-vector-review.md). He reported three AI reviews for each.
+The [public review in § 4.1](#41-the-accepted-risk) remains a requirement for 1.0.
+If you need an audited library
 today, see `age` or Tink.
 
 **One maintainer.** Aegis has a single maintainer, so changes to the cryptographic code are
 merged without a second person's approval. They carry the author's written answers to the review
-questions of [contributing.md § 7](contributing.md#7-reviewing). At M4 the maintainer
-accepted the v1 vectors as sole human reviewer, supported by three AI reviews. The
-[vector validation record](dev/m4-vector-review.md) identifies the reviewers and
-reference digest. The implementation and public review requirements are recorded in
+questions of [contributing.md § 7](contributing.md#7-reviewing).
 [ADR-0038](decisions.md#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge)
-and the M4 amendment in [ADR-0052](decisions.md#adr-0052-accept-the-m4-vector-review).
+sets the review policy, amended for M2 by
+[ADR-0067](decisions.md#adr-0067-accept-the-m2-implementation-review)
+and for M4 by [ADR-0052](decisions.md#adr-0052-accept-the-m4-vector-review).
