@@ -60,14 +60,21 @@ The checkout includes the M0 tooling, [M1 pure core](prds/PRD-002-pure-core.md),
 [M2 envelope and stream primitives](prds/PRD-003-crypto-primitives.md),
 [M3 public API](prds/PRD-004-public-api.md) and the committed M4 v1 reference.
 The [M4 review record](dev/m4-vector-review.md) identifies the reviewers, the accepted
-artifact and its byte comparison results. The checkout also implements
+artifact and its byte comparison results. The maintainer closed the
+[M2 implementation review](dev/m2-implementation-review.md) on 2026-12-23.
+[M2, M3 and M4 closed on 2026-12-24](dev/milestone-validation.md#closure-on-2026-12-24)
+after both cryptographic modules met the [reviewability limits](decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules).
+
+The checkout also implements
 [M5 rotation](architecture.md#55-rotation-m5) for [files and streams](usage.md#8-rotating-your-master-key).
 [M5 closed on 2026-12-20](dev/v1-todo.md#m5--rotatepy) after the three-platform
-checks passed. Formal closure of M2–M4 remains deferred under
+checks passed under
 [ADR-0057](decisions.md#adr-0057-assess-m5-on-its-own-acceptance-criteria).
 The checkout includes the [five M6 commands](usage.md#9-cli).
-The [M6 checklist](dev/v1-todo.md#m6--cli) tracks verification independently under
+The [M6 CLI milestone](dev/v1-todo.md#m6--cli) closed on 2026-12-21 under
 [ADR-0058](decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria).
+[M8 documentation and public review](dev/v1-todo.md#m8--documentation-and-public-review)
+is ready to start.
 The published version `0.0.0` reserves the package name. See the [v1 checklist](dev/v1-todo.md)
 for status and the [traceability guide](testing/trace-check.md) for test evidence.
 
@@ -80,8 +87,7 @@ to [ADR-0033](decisions.md#adr-0033-context-values-must-have-an-exactly-accepted
 - provable truncation errors.
 
 It also added pull-style and seekable readers, and moved the Django adapter to V2. The file
-format is frozen once [ADR-0013](decisions.md#adr-0013-freeze-the-format-at-milestone-m4) closes
-at milestone M4 (see [roadmap.md](roadmap.md)).
+format is frozen under [ADR-0013](decisions.md#adr-0013-freeze-the-format-at-milestone-m4).
 
 ## Open questions
 

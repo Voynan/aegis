@@ -93,4 +93,5 @@ These answers cover the M4 diff and the six questions in the
 | Key material in strings | The reader change adds no rendering or logging. The public secret-hygiene test checks logs, object representations and errors. The keys written as hex in the vectors are public test inputs. |
 | Failure and success paths | Both public reader paths opened the 18 valid cases and returned the exact documented exception for each of the 26 rejection cases. The deterministic writer reproduced the 18 containers. |
 
-The [milestone checklist](v1-todo.md#2-status) tracks the remaining M2/M3 closure.
+The [closure record](milestone-validation.md#closure-on-2026-12-24) documents
+the formal close of M4 after M2 and M3.

@@ -16,6 +16,11 @@ git-ignored.
 
 ## 1. Next actions
 
+- [ ] Start [M8](#m8--documentation-and-public-review) with its specification.
+  M0–M6 are complete. M7 belongs to V2.
+
+### Completed prerequisites
+
 - [x] Commit the pending documentation work — `f3e682a`, 2026-09-14.
 - [x] Commit the documentation work of 2026-09-21 and 22 — `be7ba4d`, `fdb2b9b`, `c582ee9`.
 - [x] Commit the work of 2026-10-18, one concern per commit: the project's Claude setup
@@ -36,13 +41,13 @@ git-ignored.
 |---|---|---|
 | M0 — Scaffolding | **done** — 2026-10-28 | — |
 | M1 — `errors`, `format`, `context` | **done** — 2026-12-11 | — |
-| M2 — `envelope`, `stream` | criteria met, pending closure record | — |
-| M3 — `keys`, `vault`, `readers`, `info` | verified in CI, formal closure deferred | M2 close |
-| M4 — Freeze 🔒 | reference validated and verified in CI, formal closure deferred | M3 close |
+| M2 — `envelope`, `stream` | **done** — 2026-12-24 | — |
+| M3 — `keys`, `vault`, `readers`, `info` | **done** — 2026-12-24 | — |
+| M4 — Freeze 🔒 | **done** — 2026-12-24 | — |
 | M5 — `rotate` | **done** — 2026-12-20 | — |
 | M6 — CLI | **done** — 2026-12-21 | — |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
-| M8 — Docs and public review | not started | M0–M6 |
+| M8 — Docs and public review | ready to start | — |
 | M9 — 1.0 | not started | M8 |
 
 ## 3. Decisions
@@ -196,6 +201,10 @@ retain their original responsibilities for key derivation and local custody
 | `envelope.py` | 70 | 7 | 2 |
 | `stream.py` | 176 | 32 | 7 |
 
+**Closed on 2026-12-24.** The [closing checks](milestone-validation.md#closure-on-2026-12-24)
+confirmed full line and branch coverage for both modules, the import rules,
+boundary and short-read properties and the adversarial tests.
+
 **Verification (2026-12-12).** The reviewed code passed all 438 tests on macOS with
 CPython 3.11 through 3.14. Coverage on 3.14 reported zero missing lines and branches
 in both modules. The trace checker covered 46/46 criteria. All 38 M2 marker locations
@@ -262,7 +271,10 @@ passed [all twelve test jobs and `ci-ok`](https://github.com/Voynan/aegis/action
 on Ubuntu, macOS and Windows with CPython 3.11–3.14. The
 [Windows 3.11 job](https://github.com/Voynan/aegis/actions/runs/49164378509/job/151240381954)
 passed 724 tests, including all ten applicable path-output cases. Only the
-two POSIX directory sync cases were skipped. M2 close remains outstanding.
+two POSIX directory sync cases were skipped.
+
+**Closed on 2026-12-24** after M2. The [closing checks](milestone-validation.md#closure-on-2026-12-24)
+confirmed the public API, readers, path output, secret hygiene and memory invariants.
 
 ### M4 — Freeze the format 🔒
 
@@ -298,6 +310,11 @@ checks the raw JSON digest on every CI platform.
 - [x] Hosted M4 CI passed on Linux, macOS and Windows with CPython 3.11–3.14.
   All 17 jobs passed, including `ci-ok`. [PR #28 run](https://github.com/Voynan/aegis/actions/runs/50544984827)
 
+**Closed on 2026-12-24** after M3. The [closing checks](milestone-validation.md#closure-on-2026-12-24)
+confirmed the accepted reference digest, the vector tests and the absence of
+open issues affecting the format. The v1 format is frozen under
+[ADR-0013](../decisions.md#adr-0013-freeze-the-format-at-milestone-m4).
+
 ### M5 — `rotate.py`
 
 **Design approved on 2026-12-19.** A successful `rewrap` emits a complete copy,
@@ -331,7 +348,7 @@ passed [CI run 50661525877](https://github.com/Voynan/aegis/actions/runs/5066152
 at `255b481`. All 12 combinations of Linux, macOS and Windows with CPython
 3.11–3.14 passed the suite, including the byte-for-byte comparisons for
 both operations. The coverage, dependency floor, lint and frozen-vector
-checks passed, as did `ci-ok`. Formal closure of M2–M4 remains deferred.
+checks passed, as did `ci-ok`. M2–M4 were still open at the time.
 
 **Local verification (2026-12-20).** On macOS arm64, all 928 tests passed on
 CPython 3.11–3.14. Trace-check covered 82/82 criteria. The 41 marker lines in
@@ -371,7 +388,7 @@ The root README covers the two Python methods alongside the M6 CLI.
 ### M6 — CLI
 
 **Started on 2026-12-20.** The maintainer authorized developing and assessing
-M6 on its [own criteria](../roadmap.md#m6--cli) while M2–M4 remain open.
+M6 on its [own criteria](../roadmap.md#m6--cli) while M2–M4 were still open.
 [ADR-0058](../decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria)
 leaves the M8 dependency and release gates unchanged.
 
@@ -416,7 +433,7 @@ at `1635fc6`. All 12 combinations of Linux, macOS and Windows with CPython
 3.11–3.14 passed, including binary pipes, all seven exit codes, keyless
 inspection and the public API import check. Lint, the dependency floor,
 combined coverage, the frozen-vector guard and `ci-ok` also passed.
-M2–M4 remain open. M8 still depends on M0–M6.
+M2–M4 were still open when M6 closed.
 
 **Local verification on 2026-12-21.** Before independent review, 1,162
 tests passed on macOS and in Linux arm64 containers using CPython 3.11–3.14.
