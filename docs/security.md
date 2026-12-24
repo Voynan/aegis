@@ -124,7 +124,9 @@ Mitigations, all of them mandatory before 1.0:
 2. A property-based adversarial suite over arbitrary mutations
    ([tests.md § 4.2](tests.md#42-the-adversarial-suite)).
 3. 100 % branch coverage on `stream.py`, `envelope.py` and `format.py`, non-negotiable.
-4. `stream.py` and `envelope.py` kept small enough to audit in one sitting.
+4. `stream.py` and `envelope.py` kept small enough to audit in one sitting,
+   with [limits on size and complexity](decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules)
+   and review of any new responsibility.
 5. **Format and implementation review.** M2 proceeds with the independent agent’s format
    review. Further public format requests are deferred indefinitely ([ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)).
    The maintainer closed the [M2 module review](dev/m2-implementation-review.md).

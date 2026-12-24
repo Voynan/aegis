@@ -81,6 +81,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0065](#adr-0065-protect-sealed-output-and-caller-keys) | Protect sealed output and caller keys | accepted |
 | [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted |
 | [0067](#adr-0067-accept-the-m2-implementation-review) | Accept the M2 implementation review | accepted |
+| [0068](#adr-0068-set-reviewability-limits-for-cryptographic-modules) | Set reviewability limits for cryptographic modules | accepted |
 
 ---
 
@@ -1937,6 +1938,46 @@ the reviewers' roles makes the scope of that decision explicit.
 **Consequences.** The M2 review is closed. The [module-size criterion](roadmap.md#m2--envelopepy-and-streampy)
 remains open. The six written review questions for crypto changes and the
 [M8 public review](roadmap.md#m8--documentation-and-public-review) still apply.
+
+---
+
+## ADR-0068: Set reviewability limits for cryptographic modules
+
+**Status.** Accepted by the maintainer on 2026-12-24. Replaces the M2
+one-screen criterion and resolves the size question left open in
+[ADR-0067](#adr-0067-accept-the-m2-implementation-review).
+
+**Context.** The goal is for a cryptographer to review `envelope.py` and
+`stream.py` together in one sitting, with a target of one hour. Screen size,
+font and editor layout change how much of a file is visible. At `c3e0637`,
+`stream.py` spans 176 lines and its longest function spans 32.
+
+**Decision.** Apply these inclusive limits to both modules after formatting.
+
+| Measure | Limit | Counting rule |
+| --- | ---: | --- |
+| Physical lines per module | 200 | Count all lines, including imports, comments and blank lines. |
+| Physical lines per function or method | 40 | Count from the `def` or `async def` line through the last statement, inclusive, including the signature and docstring. |
+| Cyclomatic complexity per function or method | 10 | Use the project's Ruff C901 check. |
+
+Keep 100% line and branch coverage for each module, acyclic imports and
+the [module responsibilities](architecture.md#2-module-map). Review every
+expansion of responsibility even when all three measures pass. The one-hour
+target guides human review. It is not a timed acceptance test.
+
+**Why.** Separate limits reveal both file growth and concentration of logic
+in one function. The chosen bounds leave room for explicit types and error
+handling. They are project maintenance limits. Security still depends on the
+tests and the [review policy](contributing.md#7-reviewing).
+
+**Alternatives considered.** Moving the blocking I/O helpers solely to shorten
+`stream.py` would split the reading path across more files. Granting a one-time
+exception would leave future contributors without a reproducible rule.
+
+**Consequences.** Check line counts during [change review](contributing.md#3-the-rules-that-are-not-negotiable).
+CI checks complexity, import boundaries and coverage. Reassess the design if
+a change exceeds a limit. The [M8 public review](roadmap.md#m8--documentation-and-public-review)
+remains a release requirement.
 
 ---
 

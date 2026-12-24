@@ -58,9 +58,12 @@ mode.
 3. **No blanket `except Exception`.** Catch what you can name.
 4. **No secret in any string.** Not in a `repr`, a log record, an exception message, or a
    test failure message. There is a test for this; do not weaken it.
-5. **`stream.py` and `envelope.py` stay small.** If your change makes either grow noticeably,
-   something else must move out. They are the modules a reviewer must be able to audit in one
-   sitting.
+5. **Keep `stream.py` and `envelope.py` reviewable.** After formatting, check the
+   [ADR-0068 limits](decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules).
+   Count all physical lines per file (≤ 200). For every function and method,
+   including nested definitions, use Python's AST span `end_lineno - lineno + 1`
+   (≤ 40). Ruff C901 checks complexity (≤ 10). Explain any new responsibility
+   against the [module map](architecture.md#2-module-map) in the PR.
 6. **Randomness stays in `vault.py`.** `format.py`, `context.py`, `envelope.py` and
    `stream.py` never call `os.urandom` and never touch the environment, and no key source ever
    generates a data key

@@ -18,8 +18,11 @@ mistake is a vulnerability rather than a bug. Each must therefore be small enoug
 one sitting, pure enough to test exhaustively, and boring enough that a reviewer who is a
 cryptographer can audit both in an hour.
 
-If either grows past roughly one screen, it has become a junk drawer and something must move
-out.
+Each module may contain at most 200 physical lines. Each function or method
+may span at most 40 physical lines and have cyclomatic complexity at most 10.
+Review every change that adds a responsibility against the module map below,
+even within those limits. [ADR-0068](decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules)
+defines the measurements.
 
 ## 2. Module map
 
