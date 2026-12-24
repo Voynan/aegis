@@ -51,7 +51,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs) | Rotation: write path, torn-write journal, public calls, recursive runs | accepted |
 | [0036](#adr-0036-inspect-and-the-cli-contract) | `inspect` and the CLI contract | accepted |
 | [0037](#adr-0037-smaller-resolutions) | Smaller resolutions | accepted |
-| [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted — M4 vector review amended by [0052](#adr-0052-accept-the-m4-vector-review) |
+| [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted — M2 review amended by [0067](#adr-0067-accept-the-m2-implementation-review), M4 by [0052](#adr-0052-accept-the-m4-vector-review) |
 | [0039](#adr-0039-milestone-specs-and-plans-are-local-working-files) | Milestone specs and plans are local working files | accepted |
 | [0040](#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock) | The floor job installs the published floors, not the lock | accepted |
 | [0041](#adr-0041-keep-public-document-paths-and-trace-tested-contracts) | Keep public document paths and trace tested contracts | accepted |
@@ -80,6 +80,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0064](#adr-0064-interpret-cli-paths-and-context) | Interpret CLI paths and context | accepted |
 | [0065](#adr-0065-protect-sealed-output-and-caller-keys) | Protect sealed output and caller keys | accepted |
 | [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted |
+| [0067](#adr-0067-accept-the-m2-implementation-review) | Accept the M2 implementation review | accepted |
 
 ---
 
@@ -1910,6 +1911,32 @@ recovery or report a file that the vault has already removed.
 **Consequences.** The processed prefix is reproducible for an unchanged
 tree. Let `Vault.rotate` reconcile interrupted writes before classifying
 the record. Callers still [coordinate writers](architecture.md#8-concurrency).
+
+---
+
+## ADR-0067: Accept the M2 implementation review
+
+**Status.** Accepted by the maintainer on 2026-12-23. Supersedes only the M2
+second-person review clause of [ADR-0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge).
+
+**Context.** ADR-0038 required another person to read `envelope.py` and
+`stream.py` against [file-format.md](file-format.md). The exception for the
+[M4 vectors](#adr-0052-accept-the-m4-vector-review) covered only those vectors.
+Kaio Vinícios reviewed the M2 implementation himself and reported reviews
+by three external AI agents.
+
+**Decision.** Accept the maintainer's sign-off supported by those three
+reviews for M2. The [review record](dev/m2-implementation-review.md)
+identifies the sole human reviewer, the agents and the source snapshot
+at closure.
+
+**Why.** The maintainer took responsibility for this implementation review
+and chose to close it without waiting for a second human reader. Recording
+the reviewers' roles makes the scope of that decision explicit.
+
+**Consequences.** The M2 review is closed. The [module-size criterion](roadmap.md#m2--envelopepy-and-streampy)
+remains open. The six written review questions for crypto changes and the
+[M8 public review](roadmap.md#m8--documentation-and-public-review) still apply.
 
 ---
 

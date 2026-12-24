@@ -133,10 +133,12 @@ While Aegis has one maintainer
 ([ADR-0038](decisions.md#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge)),
 no approval is required to merge. Instead, a pull request that touches `stream.py`,
 `envelope.py`, `format.py`, `keys.py`, `readers.py`, `rotate.py` or the format answers these
-six questions in its description. For M2, name the independent human reader in the pull
-request. For M4, cite the [vector validation record](dev/m4-vector-review.md) identifying
-the sole human reviewer, the three AI reviews and the accepted digest, as specified by
-[ADR-0052](decisions.md#adr-0052-accept-the-m4-vector-review). Once a second person has write access, those
+six questions in its description. For M2, cite the [implementation review](dev/m2-implementation-review.md)
+accepted under [ADR-0067](decisions.md#adr-0067-accept-the-m2-implementation-review).
+For M4, cite the [vector validation record](dev/m4-vector-review.md) accepted under
+[ADR-0052](decisions.md#adr-0052-accept-the-m4-vector-review). Each record identifies
+the sole human reviewer and the three AI reviews for that milestone.
+Once a second person has write access, those
 paths will need two approvals, one of them from a maintainer, enforced through `CODEOWNERS` and
 the `main` ruleset.
 
@@ -175,7 +177,8 @@ out of the commit.
   Run [trace-check](testing/trace-check.md) and verify each new test's file and
   marker line under the correct ID in the generated matrix.
 - For the paths in [§ 7](#7-reviewing), answer all six questions in the PR
-  description. Name the independent reader for M2 and cite the validation record for M4.
+  description. Cite the M2 implementation review or the M4 vector validation
+  record as applicable.
 - For a Python dependency update, include the updated `uv.lock`. We recommend
   running the [Nightly audit](../.github/workflows/nightly.yml) on the full lock
   before merging. The [release workflow](../.github/workflows/release.yml)

@@ -108,7 +108,11 @@ The risky modules. Written last among the primitives, first among the crypto.
 
 **DoD:** each module fits on one screen; 100 % branch coverage on both; the property round-trip
 passes at every boundary size and under the short-read source; the adversarial suite passes for
-this layer; a second person has read both line by line against [file-format.md](file-format.md).
+this layer; review both modules line by line against [file-format.md](file-format.md).
+
+The maintainer accepted the [M2 implementation review](dev/m2-implementation-review.md)
+as sole human reviewer, supported by three external AI reviews
+([ADR-0067](decisions.md#adr-0067-accept-the-m2-implementation-review)).
 
 ## M3 — `keys.py`, `vault.py`, `readers.py`, `info.py`
 
