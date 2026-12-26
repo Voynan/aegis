@@ -14,8 +14,21 @@ PREFIX = bytes(range(7))
 AAD = bytes(range(64))
 
 
+class _SingleEOF(BytesIO):
+    """Fail immediately if a reader tries again after reaching EOF."""
+
+    ended = False
+
+    def read(self, size=-1):
+        assert not self.ended, "read past EOF"
+        part = super().read(size)
+        self.ended = size != 0 and not part
+        return part
+
+
 @pytest.mark.req("US-008.AC1")
 def test_stream_read_exactly(fragmented_reader):
+    assert stream.read_exactly(_SingleEOF(), 1) == b""
     src = fragmented_reader(b"abcdef", [1, 2])
     assert stream.read_exactly(src, 0) == b""
     assert src.calls == 0
@@ -33,22 +46,25 @@ def test_stream_write_all(partial_sink):
 @pytest.mark.req("US-008.AC1")
 @pytest.mark.parametrize("value", [None, "a", bytearray(b"a"), b"excess"])
 def test_stream_rejects_invalid_read(value):
-    with pytest.raises(UsageError):
+    with pytest.raises(UsageError) as caught:
         stream.read_exactly(Mock(read=Mock(return_value=value)), 1)
+    assert (caught.value.field, caught.value.reason) == ("src", "invalid_read")
 
 
 @pytest.mark.req("US-008.AC1")
 @pytest.mark.parametrize("count", [None, 0, -1, 2])
 def test_stream_rejects_invalid_write(count):
     dst = Mock(write=Mock(side_effect=[count, AssertionError("retried invalid write")]))
-    with pytest.raises(UsageError):
+    with pytest.raises(UsageError) as caught:
         stream.write_all(dst, b"a")
+    assert (caught.value.field, caught.value.reason) == ("dst", "invalid_write")
 
 
 @pytest.mark.req("US-008.AC1")
 def test_stream_rejects_text_sink():
-    with pytest.raises(UsageError):
+    with pytest.raises(UsageError) as caught:
         stream.write_all(StringIO(), b"a")
+    assert (caught.value.field, caught.value.reason) == ("dst", "invalid_write")
 
 
 @pytest.mark.req("US-008.AC1")
@@ -129,10 +145,11 @@ def test_chunk_counter_boundary(index):
 @pytest.mark.req("US-008.AC2")
 @pytest.mark.parametrize(("index", "limit"), [(-1, 2), (2, 2), (2**32, 2**32 + 1)])
 def test_chunk_counter_rejection(index, limit):
-    with pytest.raises(UsageError):
+    with pytest.raises(UsageError) as rejected:
         stream.encrypt_chunk(
             KEY, PREFIX, AAD, b"x", index=index, last=True, max_chunks=limit
         )
+    assert (rejected.value.field, rejected.value.reason) == ("size", "chunk_limit")
     with pytest.raises(UnsealFailed) as caught:
         stream.decrypt_chunk(
             KEY, PREFIX, AAD, b"x", index=index, last=True, max_chunks=limit
@@ -144,14 +161,16 @@ def test_chunk_counter_rejection(index, limit):
 @pytest.mark.parametrize("size", [0, 1, 65535, 65536, 65537, 131072])
 def test_encrypt_framing(size):
     data = b"x" * size
-    chunks = list(stream.iter_encrypt(KEY, PREFIX, AAD, BytesIO(data)))
+    chunks = stream.iter_encrypt(KEY, PREFIX, AAD, _SingleEOF(data))
     total = max(1, (size + 65535) // 65536)
-    assert len(chunks) == total
-    for index, block in enumerate(chunks):
+    for index in range(total):
+        block = next(chunks)
         nonce = PREFIX + index.to_bytes(4, "big") + bytes([index == total - 1])
         expected = data[index * 65536 : (index + 1) * 65536]
         assert len(block) == len(expected) + 16
         assert AESGCM(KEY).decrypt(nonce, block, AAD) == expected
+    with pytest.raises(StopIteration):
+        next(chunks)
 
 
 @pytest.mark.req("US-008.AC3")
@@ -166,8 +185,9 @@ def test_encrypt_framing_limit():
         )
         == 1
     )
-    with pytest.raises(UsageError):
+    with pytest.raises(UsageError) as caught:
         list(stream.iter_encrypt(KEY, PREFIX, AAD, BytesIO(bytes(65537)), max_chunks=1))
+    assert (caught.value.field, caught.value.reason) == ("size", "chunk_limit")
 
 
 def reference_chunk(data, index, *, last):
@@ -221,7 +241,7 @@ SHORT = reference_chunk(b"partial", 1, last=True)
 )
 def test_decrypt_ending(body, expected, failure, limit):
     out = bytearray()
-    chunks = stream.iter_decrypt(KEY, PREFIX, AAD, BytesIO(body), max_chunks=limit)
+    chunks = stream.iter_decrypt(KEY, PREFIX, AAD, _SingleEOF(body), max_chunks=limit)
     if failure is None:
         first = next(chunks, None)
         assert first is not None

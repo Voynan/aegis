@@ -1,0 +1,116 @@
+# M8 mutation review
+
+On 2026-12-26 we measured the four [configured modules](../../pyproject.toml)
+in disposable checkouts of the working files. The library and the frozen vectors
+match commit `ac8e65d8be8f82c17e6fd2fde2092880794664d5`. The following Git blob
+IDs identify the local inputs that differ from that commit.
+
+| Input | Git blob |
+| --- | --- |
+| `pyproject.toml` | `2aeb9e145db9e08b4d61308a13eb10a7c0cf5ef8` |
+| [Context tests](../../tests/unit/test_context.py) | `185bb05bf0463891cd568d909576e3a6dd4a309e` |
+| [Stream tests](../../tests/unit/test_stream.py) | `64a75c4638e7df2dac880c06b25dc2471d9e1054` |
+
+The first four-module run killed 754 of 803 mutations, with 47 survivors and
+two timeouts. Each row below identifies an initially outstanding change by
+function and suffix. For example, `x__length` 17 in `context.py` stands for
+`aegis.context.x__length__mutmut_17`. We replayed each changed behaviour in
+isolation and checked the failing test against the unchanged source.
+All 468 selected cases passed with the final assertions. The intermediate
+run still had one EOF timeout, resolved by the bounded source below.
+“Explained” means the mutation survived and preserves the documented behaviour.
+
+## context.py
+
+[US-006](../stories/US-006-canonical-context.md) covers encoded byte lengths,
+types and key order. The [unit tests](../../tests/unit/test_context.py) and
+[independent decoder](../../tests/property/test_context.py) check literal bytes
+and recovery of the original mapping.
+
+| Function | Suffixes | Disposition |
+| --- | --- | --- |
+| `x_canonicalize` | 33, 36, 37 | Killed. `test_canonical_length_overflow[key-a]` simulates the first out-of-range encoded key length. A missing or altered `key` field fails the structured error assertion. |
+| `x_canonicalize` | 42, 45, 46 | Killed. The `[value-bc]` case checks the corresponding `value` field and `length` reason without allocating 4 GiB. |
+| `x__length` | 17 | Explained. `int.to_bytes` defaults to big-endian on Python 3.11 and later. `test_length` checks the four bytes. |
+| `x__encode_value` | 45 | Explained. The signed eight-byte conversion retains the same byte order. See `test_literal_encoding`. |
+| `x__utf8` | 3 | Explained. `UTF-8` and `utf-8` name the same codec. Literal encodings include multibyte strings. |
+| `x_canonicalize` | 27 | Explained. Valid mappings have unique string keys. Their UTF-8 bytes are distinct, so tuple sorting never compares the tag or value. See `test_utf8_key_order`. |
+
+## format.py
+
+The [header tests](../../tests/unit/test_format.py) check exact lengths and
+serialization under [US-005](../stories/US-005-exact-headers.md).
+
+| Function | Suffixes | Disposition |
+| --- | --- | --- |
+| `x__check_size` | 7 | Explained. The outer inequality excludes equality before short versus excess is selected. See `test_core_length` and `test_header_boundary`. |
+| `xǁCoreǁto_bytes` / `xǁCoreǁfrom_bytes` | 9 / 22 | Explained. Omitting the byte order still writes and reads the two-byte custody length as big-endian on every supported interpreter. See `test_core_bytes`. |
+| `xǁHeaderǁto_bytes` / `xǁHeaderǁfrom_bytes` | 31 / 21 | Explained. The same defaults preserve the payload length in both directions. See `test_exact_header` and the [frozen vectors](../../tests/unit/test_frozen_vectors.py). |
+
+## envelope.py
+
+`xǁFileKeysǁ__repr__` 1, 2 and 3 are explained. They wrap the redaction
+label in extra letters or change its case. All three return a constant
+without the key material. [US-007.AC1](../stories/US-007-local-envelope.md)
+requires redaction. [`test_schedule_rendering`](../../tests/unit/test_envelope.py)
+checks both renderings for the secret values in hex and bytes form.
+The precise spelling of a private label is outside that contract.
+
+## stream.py
+
+[US-008](../stories/US-008-authenticated-stream.md) covers blocking I/O,
+counter limits and canonical framing. The [unit cases](../../tests/unit/test_stream.py)
+check the following differences. [Boundary round trips](../../tests/property/test_stream.py)
+and [overhead checks](../../tests/invariants/test_stream_io.py) cover empty,
+partial, exact and multi-segment inputs.
+
+| Function | Suffixes | Disposition |
+| --- | --- | --- |
+| `x_read_exactly` | 10, 11, 14–17 | Killed. `test_stream_rejects_invalid_read[None]` requires `src` and `invalid_read`. |
+| `x_read_exactly` | 18 | Killed. Inverting the EOF check caused a timeout even on serial retry. A bounded source now fails on the second EOF read in `test_stream_read_exactly`, `test_encrypt_framing[0]` and `test_decrypt_ending[bare]`. |
+| `x_write_all` | 7, 12, 13 | Killed. `test_stream_rejects_text_sink` checks `invalid_write` after a text sink raises `TypeError`. |
+| `x_write_all` | 29, 30, 33–36 | Killed. `test_stream_rejects_invalid_write[0]` checks `dst` and `invalid_write` when a nonempty write makes no progress. |
+| `x_write_all` | 28 | Explained. A count equal to the buffer length has already returned before this comparison. `test_stream_write_all` exercises partial and final writes. |
+| `x__nonce` | 6 | Explained. The four-byte index keeps the big-endian default. See `test_indexed_chunk_literal` and `test_encrypt_framing`. |
+| `x_encrypt_chunk` | 9, 10, 13–16 | Killed. `test_chunk_counter_rejection[-1-2]` requires `size` and `chunk_limit`. |
+| `x_iter_encrypt` | 28 | Killed after an initial timeout. `test_encrypt_framing[0]` requests one more item after the expected final chunk and requires `StopIteration`. |
+| `x_iter_encrypt` | 29, 30, 33–36 | Killed. `test_encrypt_framing_limit` requires `size` and `chunk_limit` when one byte exceeds the reduced limit. |
+
+### Earlier results
+
+[M2](v1-todo.md#m2--envelopepy-and-streampy) measured two modules and reported
+310 killed, 37 survivors and three timeouts out of 350. The three rendering
+changes and the index byte order still survive for the reasons above.
+The six read diagnostics, three text sink diagnostics and twelve counter
+diagnostics now fail assertions. After [the boolean count correction](m2-implementation-review.md),
+the two write checks changed. The old `x_write_all` 20, 21, 24–27 and 31,
+32, 35–38 correspond to the type and progress diagnostics now covered by
+`test_stream_rejects_invalid_write`. The former `x__read_block` 17 timeout
+was killed in the first M8 run. The other two timeouts are identified above.
+Totals below come from a fresh run with all four modules.
+
+## Final accounting
+
+On macOS arm64, CPython 3.11.17 and mutmut 3.8.1, copy `src/`, `tests/`,
+`pyproject.toml`, `uv.lock`, `README.md`, `LICENSE` and `SECURITY.md` into a
+new empty directory. In that directory run the following commands.
+
+```sh
+uv sync --python 3.11 --locked --all-extras
+uv run mutmut run
+uv run mutmut results --all true > results.txt
+awk -F ': ' '{print $2}' results.txt | sort | uniq -c
+```
+
+The clean suite and forced failure check both completed. The 803 distinct IDs
+match the run summary. There were no skipped, uncovered, timed-out or
+unclassified results. The 14 explanations above apply to the supported Python
+versions and the current contracts.
+
+| Module | Killed | Explained survivors | Total |
+| --- | ---: | ---: | ---: |
+| `context.py` | 185 | 4 | 189 |
+| `format.py` | 261 | 5 | 266 |
+| `envelope.py` | 99 | 3 | 102 |
+| `stream.py` | 244 | 2 | 246 |
+| **All** | **789** | **14** | **803** |

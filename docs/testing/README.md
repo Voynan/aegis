@@ -6,6 +6,7 @@
 | What regression cases run today? | `uv run pytest --collect-only -q` |
 | Which tests verify a documented criterion? | [Run trace-check and read the matrix](trace-check.md) |
 | Which coverage thresholds does the project enforce? | [Per-file coverage](../tests.md#8-coverage) |
+| What survived the four-module mutation run? | [M8 results and explanations](../dev/m8-mutation-review.md) |
 | Which performance targets block a release? | [Performance objectives](../performance.md) |
 
 Traceability covers [the package, tooling, pure core, custody, streams, public API, frozen vectors, rotation and CLI](../stories/README.md).

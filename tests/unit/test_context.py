@@ -34,6 +34,19 @@ def test_length_overflow(field):
     assert (caught.value.field, caught.value.reason) == (field, "length")
 
 
+@pytest.mark.req("US-006.AC1")
+@pytest.mark.parametrize(("field", "oversized"), [("key", b"a"), ("value", b"bc")])
+def test_canonical_length_overflow(monkeypatch, field, oversized):
+    # Exercise the caller's field selection without a 4 GiB allocation.
+    def encoded_length(data):
+        return 2**32 if data == oversized else len(data)
+
+    monkeypatch.setattr(ctx, "len", encoded_length, raising=False)
+    with pytest.raises(UsageError) as caught:
+        ctx.canonicalize({"a": b"bc"})
+    assert (caught.value.field, caught.value.reason) == (field, "length")
+
+
 @pytest.mark.req("US-006.AC2")
 @pytest.mark.parametrize(
     ("mapping", "expected_hex"),
