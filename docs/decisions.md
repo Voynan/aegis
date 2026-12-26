@@ -45,7 +45,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0029](#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor) | Local key sources: `EnvKey`, `FileKey` and `BytesKey`, with an entropy floor | accepted |
 | [0030](#adr-0030-how-a-reader-classifies-truncation-and-when-a-final-chunk-may-be-empty) | How a reader classifies truncation, and when a final chunk may be empty | accepted |
 | [0031](#adr-0031-the-stream-io-contract-full-segments-full-writes-blocking-streams) | The stream I/O contract: full segments, full writes, blocking streams | accepted |
-| [0032](#adr-0032-pull-style-readers-vaultsealed-and-vaultunsealed-seekable-when-the-source-is) | Pull-style readers: `Vault.sealed` and `Vault.unsealed`, seekable when the source is | accepted |
+| [0032](#adr-0032-pull-style-readers-vaultsealed-and-vaultunsealed-seekable-when-the-source-is) | Pull-style readers: `Vault.sealed` and `Vault.unsealed`, seekable when the source is | accepted — amended by 0070 |
 | [0033](#adr-0033-context-values-must-have-an-exactly-accepted-type) | Context values must have an exactly accepted type | accepted |
 | [0034](#adr-0034-the-django-adapter-moves-to-v2) | The Django adapter moves to V2 | accepted |
 | [0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs) | Rotation: write path, torn-write journal, public calls, recursive runs | accepted |
@@ -83,6 +83,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0067](#adr-0067-accept-the-m2-implementation-review) | Accept the M2 implementation review | accepted |
 | [0068](#adr-0068-set-reviewability-limits-for-cryptographic-modules) | Set reviewability limits for cryptographic modules | accepted |
 | [0069](#adr-0069-raise-the-cryptography-floor-to-500) | Raise the `cryptography` floor to 50.0 | accepted |
+| [0070](#adr-0070-read-one-block-ahead) | Read one block ahead | accepted |
 
 ---
 
@@ -905,7 +906,8 @@ producing unreadable files is ruled out by construction.
 ## ADR-0032: Pull-style readers: `Vault.sealed` and `Vault.unsealed`, seekable when the source is
 
 **Status:** accepted (2026-10-18) — resolves [Q38](architecture.md#16-open-questions) and
-[Q40](architecture.md#16-open-questions); amends [ADR-0003](#adr-0003-streaming-first-and-synchronous)
+[Q40](architecture.md#16-open-questions); amends [ADR-0003](#adr-0003-streaming-first-and-synchronous);
+amended by [ADR-0070](#adr-0070-read-one-block-ahead)
 
 **Context.**
 - *Push-only API, pull-based consumers.* `seal(src, dst)` writes into a stream the caller owns,
@@ -2025,6 +2027,56 @@ install Aegis. `cryptography` 49.0.0 removed support for Intel Macs and 32-bit
 Windows, wheels included. On those platforms `pip` falls back to a source
 build that needs Rust and OpenSSL and that upstream no longer supports. The
 [README](../README.md#try-the-checkout) says so beside the install command.
+
+---
+
+## ADR-0070: Read one block ahead
+
+**Status.** Accepted by the maintainer on 2026-12-26. Amends the one-segment
+limit of [ADR-0032](#adr-0032-pull-style-readers-vaultsealed-and-vaultunsealed-seekable-when-the-source-is)
+for forward-only bodies and changes [P10](performance.md#3-objectives).
+
+**Context.** The writer must know whether a segment is the last before it
+encrypts it, and the reader needs the same fact to choose the nonce. Both
+probed one byte after each full block and carried it into the next one. That
+cost an extra read and two copies per chunk, and each chunk also built a new
+`AESGCM`. On an Apple M1 sealing reached 55 % and opening 60 % of raw AES-GCM
+throughput, against the 75 % of P1.
+
+**Decision.** Hold the current block and read the next full one before
+processing it. An empty next block makes the current one final. A short block
+already proves the end of the input, so nothing more is read. Build one cipher
+per body, and use a read that returns exactly the bytes asked for without
+copying it.
+
+**Why.** Sealing rises to 81 % and opening to 82 %. Four whole seals in threads
+go from 0.98× to 1.48× the speed of one in the same session
+([measurements](performance.md#m8-measurements)).
+The v1 bytes and the public API do not change, and memory stays within the
+limits of P3 and P4. P11 still misses 2× and stays open.
+
+**Alternatives considered.**
+- *Look ahead only when sealing.* Opening stayed near 66 % in the design trials.
+- *Fill a reused buffer with `readinto`.* It bypasses sources that override only
+  `read`, and a reused buffer can change under a destination that keeps a
+  reference to it.
+
+**Consequences.**
+- Opening consumes up to two blocks before it emits the first plaintext. A slow
+  interactive source waits for one more block. The header is still written
+  before any plaintext is read.
+- Up to two input blocks are held at once. The processed one is released before
+  its output is handed over. A paused `unsealed` reader on a forward-only source
+  therefore holds about 129 KiB, where it held 65 KiB before. A paused `sealed`
+  reader stays at 130 KiB and a seekable `unsealed` reader at 65 KiB.
+- If the source fails during the look-ahead, the current block is withheld. A
+  connection lost in the third block now delivers one block instead of two.
+- If a block is damaged and the source also fails inside the next one, the
+  caller now gets the error of the source instead of `UnsealFailed`, because the
+  read comes first. Nothing unauthenticated is delivered in either case.
+- The final flag, which alone reveals a cut file, now follows from the
+  look-ahead. An independent suite checks it for every length and read pattern
+  it covers ([US-008.AC8](stories/US-008-authenticated-stream.md)).
 
 ---
 

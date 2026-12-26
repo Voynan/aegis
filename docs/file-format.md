@@ -416,8 +416,9 @@ Additional rules a writer **MUST** enforce, all raising `UsageError`:
 ```
 
 - *Read ahead.* Step 8 requires knowing whether a segment is the last **before** encrypting it,
-  so the writer probes one byte after a full segment and carries it forward. Implementations **MUST NOT** rewind and rewrite: the
-  output stream may be a pipe or a network socket.
+  so the writer reads the next segment first: if it is empty, the current one is the last.
+  Implementations **MUST NOT** rewind and rewrite: the output stream may be a pipe or a network
+  socket.
 - *Full segments.* A segment is filled by as many reads as it takes; a short read is not the end
   of the input.
 - *Full writes.* `write_all` loops until every byte is accepted. Each count on nonempty input
@@ -565,7 +566,7 @@ does not have; see [security.md § 5.2](security.md#52-what-rotation-does-and-do
 - **Bring-your-own KMS** — external custody holds any wrap up to 4 KiB.
 - **~0.024 % overhead** — 16 bytes per 64 KiB, plus a header of 139 bytes for a local KEK or 73
   for caller-held custody. 100 MB → 100.025 MB, against ~133 MB for base64.
-- **Constant memory** — one 64 KiB segment in flight, regardless of file size.
+- **Constant memory** — at most two 64 KiB segments in flight, regardless of file size.
 - **Random access** — any chunk can be located and authenticated on its own (§ 6.3).
 - **Header integrity** — each chunk authenticates the immutable core. The reader validates
   the record according to its custody mode (§ 4.4).

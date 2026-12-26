@@ -91,7 +91,7 @@ The JSON records latency percentiles in each benchmark's `extra_info`.
 | **P7** | Rotation I/O on the target file: read exactly `73 + custody_len` bytes and write exactly `custody_len` bytes at offset 73; the body is never read. The journal is one extra file of `50 + custody_len` bytes | **exact** | — | blocking test |
 | **P8** | Rotation CPU per file, excluding I/O | **≤ 1 ms** | — | benchmark |
 | **P9** | `aegis inspect` on a seekable input reads exactly `73 + custody_len` bytes for a valid header, measures length by seeking to the end and never decrypts ([ADR-0062](decisions.md#adr-0062-measure-seekable-inputs-through-the-public-inspection-api)) | **exact** | — | blocking test |
-| **P10** | Time to first byte: `unseal` emits the first plaintext after consuming at most the header `+ 65552 + 1` bytes; `seal` writes the header before reading any plaintext | **exact** | — | blocking test |
+| **P10** | Time to first byte: `unseal` emits the first plaintext after consuming at most the header `+ 2 × 65552` bytes ([ADR-0070](decisions.md#adr-0070-read-one-block-ahead)); `seal` writes the header before reading any plaintext | **exact** | — | blocking test |
 | **P11** | Parallel scaling: 4 whole `seal` calls in `ThreadPoolExecutor(4)` on ≥ 4 physical cores, versus 1 | **≥ 2×** | 2.6× | benchmark |
 | **P12** | Import isolation: `import aegis` loads neither `click` nor `aegis.cli` | **exact** | — | blocking test |
 | **P13** | Import time: `import aegis`, including `cryptography` | **≤ 50 ms** on the reference runners | ≈ 9 ms for `cryptography` | benchmark |
@@ -221,8 +221,63 @@ exists for the regression rule.
 
 P1 misses its target in both directions. P11 misses it while raw AES-GCM scales
 on the same host. Four whole seals kept only 1.2 cores busy (CPU / wall), so
-most of their time goes to Python work that holds the GIL. Both
+most of their time goes to Python work that holds the GIL.
+
+**After the read-ahead change, 2026-12-26.** [ADR-0070](decisions.md#adr-0070-read-one-block-ahead)
+changed the stream loop. To cancel the load of the host, the old and new `src/`
+trees (`8299e09f` and `cd7413f6`) ran alternately in one session, twice each, on
+the same machine and in the same two environments as above. Each value is the
+median of 14 pairs for P1 and P2 and of 10 rounds for P11, with the range in
+parentheses. The load average was between 4.3 and 7.5, which widens the ranges.
+
+| Objective | Locked, before | Locked, after | Floor, before | Floor, after | Target |
+| --- | --- | --- | --- | --- | --- |
+| P1 seal | 55.4 % (45.0–69.1) | **81.4 %** (76.5–91.5) | 52.2 % (49.5–56.1) | **80.0 %** (73.0–85.9) | ≥ 75 % |
+| P1 unseal | 60.4 % (52.4–79.6) | **82.1 %** (65.4–120.1) | 52.8 % (47.0–80.3) | **84.8 %** (57.3–120.9) | ≥ 75 % |
+| P2 seal, GiB/s | 2.83 (1.90–3.00) | 4.45 (4.07–4.61) | 2.57 (2.44–2.80) | 4.32 (3.96–4.51) | ≥ 1 |
+| P2 unseal, GiB/s | 2.57 (1.25–3.01) | 3.90 (1.79–4.55) | 2.69 (1.37–2.86) | 4.08 (1.40–4.47) | ≥ 1 |
+| P11 whole seals | 0.98× (0.91–1.34) | **1.48×** (1.22–2.22), below target | 1.05× (0.93–1.22) | **1.43×** (1.30–2.05), below target | ≥ 2× |
+| Raw AES-GCM in the P11 rounds | 2.41× (1.56–3.01) | 2.47× (1.44–3.33) | 2.54× (2.00–2.92) | 2.49× (1.92–3.07) | reference |
+
+An earlier session the same day, at a load average of 3.5 to 6.1, measured the
+loop before its last review fix. It gave 80.4 % and 84.0 % for P1 and 1.59× for
+P11 in the locked environment.
+
+The objectives that the change does not target stayed within their limits. Two
+runs of each tree, alternated in the locked environment, gave these results.
+The percentiles are p50 / p99.
+
+| Objective | Before | After | Target |
+| --- | --- | --- | --- |
+| P5 seal, µs | 27.54 / 45.92 and 23.71 / 28.42 | 23.96 / 31.50 and 24.88 / 28.42 | ≤ 50 / ≤ 200 |
+| P5 unseal, µs | 29.12 / 48.16 and 23.83 / 31.00 | 23.92 / 32.92 and 27.08 / 30.08 | ≤ 50 / ≤ 200 |
+| P8 rotation, µs | 26.21 / 32.42 and 23.08 / 28.33 | 22.96 / 32.58 and 24.79 / 28.67 | ≤ 1,000 |
+| P13 import, ms | 41.96 and 39.22 | 40.69 and 45.46 | ≤ 50 |
+
+P1 is met locally in both directions, and P11 is not. Both
 [reference runners](#4-reference-hardware) still need to measure every objective.
+
+**What limits P11.** The raw reference above only calls the cipher. To compare
+equal work, a minimal loop with `cryptography` alone read, encrypted and wrote
+the same 512 MiB per worker, without a header, AAD or final flag. Medians of
+nine alternated rounds in the locked environment:
+
+| Four threads against one | 1 thread, GiB/s | 2 threads | 4 threads | Speedup of four | Cores busy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cipher only, one reused segment | 5.85 | 11.19 | 16.17 | 2.79× (1.78–3.35) | 3.3 |
+| `cryptography`, same job | 4.65 | 8.68 | 7.71 | 1.67× (1.54–1.85) | 2.2 |
+| Aegis `Vault.seal` | 4.59 | 6.21 | 6.85 | 1.60× (1.40–2.05) | 2.0 |
+
+`cryptography` alone also stays below 2× on this job. Each chunk returns to
+Python to read and write, and four threads then wait for the GIL. Processes do
+not share it, and they scaled better than threads in every session for Aegis.
+
+The speedups depend on the other load of the host. Over every session of the day
+after the change, the medians of Aegis went from 0.80× to 1.60× with four threads
+and from 1.42× to 3.24× with four processes. Those of `cryptography` on the same
+job went from 0.39× to 1.67× and from 1.28× to 3.33×. In the three sessions that
+alternated both in every round, Aegis kept 87 % to 93 % of the four-thread
+throughput of `cryptography`. Sessions that timed them apart varied much more.
 
 **Single-pair run, earlier on 2026-12-26.** The first version of these
 benchmarks timed one pair per direction, with CPython 3.14.7, `cryptography`
@@ -275,7 +330,7 @@ Three earlier sets of runs at 50.0.0, while the host carried more load, gave
 median speedups between 1.51× and 2.12× and median CPU to wall ratios above 2.
 44.0.0 stayed at 0.99 under the same load.
 
-Whole seals do not benefit yet. At 50.0.0 four of them in threads ran at
+Whole seals did not benefit before the read-ahead change. At 50.0.0 four of them in threads ran at
 **0.92×** (0.84–1.01) the speed of one, against 2.50× (2.20–2.61) for four
 processes timed from a common start. The GIL check at the floor is settled. P11 is not.
 
