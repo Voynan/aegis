@@ -396,9 +396,13 @@ this table ([stack.md § 6.3](stack.md#63-tool-configuration)). Coverage is a fl
 evidence: 100 % on `stream.py` means every branch ran, not that every attack was tried. That
 is what layer 3 is for.
 
-**Mutation testing** (`mutmut`) is run against `stream.py`, `envelope.py`, `format.py` and
-`context.py` before 1.0 and then periodically — not on every PR. A surviving mutant is a missing
-test.
+**Mutation testing.** The [nightly job](../.github/workflows/nightly.yml)
+runs `mutmut` on `stream.py`, `envelope.py`, `format.py` and `context.py`.
+The [selection](../pyproject.toml) includes the relevant unit, property,
+adversarial, I/O and frozen-vector tests. Investigate each survivor for a
+missing assertion. Add a test for an observable difference or document why
+the change has no effect under the contract. Retry incomplete runs and
+report timeouts separately.
 
 ## 9. CI
 
