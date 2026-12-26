@@ -273,10 +273,10 @@ Python to read and write, and four threads then wait for the GIL. Processes do
 not share it, and they scaled better than threads in every session for Aegis.
 
 The speedups depend on the other load of the host. Over every session of the day
-after the change, the medians of Aegis went from 0.80× to 1.60× with four threads
+after the change, the medians of Aegis went from 0.80× to 1.72× with four threads
 and from 1.42× to 3.24× with four processes. Those of `cryptography` on the same
-job went from 0.39× to 1.67× and from 1.28× to 3.33×. In the three sessions that
-alternated both in every round, Aegis kept 87 % to 93 % of the four-thread
+job went from 0.39× to 1.79× and from 1.28× to 3.33×. In the five sessions that
+alternated both in every round, Aegis kept 83 % to 93 % of the four-thread
 throughput of `cryptography`. Sessions that timed them apart varied much more.
 
 **Single-pair run, earlier on 2026-12-26.** The first version of these
