@@ -22,6 +22,9 @@ The PyPI name is `aegis-voynan`; everything else is `aegis` — `import aegis`, 
 command. Do not install it next to the unrelated `aegis` distribution (an aiohttp auth
 library): both ship a top-level `aegis` package and would overwrite each other.
 
+Aegis needs `cryptography` 50.0 or later, which no longer supports Intel Macs or 32-bit Windows
+([stack.md § 3.2](stack.md#32-cryptography)).
+
 A Django adapter is planned for V2 ([dev/v2-django.md](dev/v2-django.md)). § 10 shows how to use the
 core from Django, FastAPI and S3 today.
 

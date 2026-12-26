@@ -38,6 +38,8 @@ The published `0.0.0` only reserves the name. The planned release will use
 `pip install aegis-voynan` for the library and `pip install "aegis-voynan[cli]"`
 for the optional command. Both import as `aegis`. Keep the unrelated `aegis`
 distribution in a separate environment to avoid a package name collision.
+Intel Macs and 32-bit Windows need a [source build](https://github.com/Voynan/aegis/blob/main/docs/stack.md#32-cryptography)
+of `cryptography`, which no longer supports them.
 
 ### Sixty seconds
 

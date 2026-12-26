@@ -150,6 +150,8 @@ benchmarks/
 - **Same-run baseline.** Every throughput benchmark measures raw AES-GCM over the same
   64 KiB segments in the same process immediately before Aegis. P1 is the ratio of the two,
   which cancels most runner noise.
+- **One interpreter.** Both reference runners use CPython 3.14, pinned in
+  [bench.yml](../.github/workflows/bench.yml).
 - **Sizes:** a 16 MiB warm-up, then 512 MiB. Sources are pre-allocated or generator-backed,
   and the sink discards, so disk speed never enters the result.
 - **Latency:** at least 20 000 iterations after warm-up with `perf_counter_ns`, reporting
@@ -210,7 +212,7 @@ sealing and 212,851,875 and 269,186,250 for opening. One whole seal took
 missed P1 on opening (60.51%). These single-pair results vary with the host.
 The [reference runners](#4-reference-hardware) still need to measure this revision.
 
-**Floor check.** In an isolated [lowest-direct environment](decisions.md#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock)
+**Floor check at 44.0.0, the floor until 2026-12-26.** In an isolated [lowest-direct environment](decisions.md#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock)
 with CPython 3.11.17, `cryptography` 44.0.0 and Click 8.1.0, we repeated
 the [raw and public probes](../benchmarks/bench_parallel.py) three times.
 Each worker processed 16 MiB for warm-up and 512 MiB for measurement.
@@ -226,12 +228,38 @@ was 2,147,483,648 bytes. All times below are milliseconds.
 | Seal 2 | 187.83 / 187.04 | 748.12 / 746.74 | 1.004× |
 | Seal 3 | 177.57 / 177.43 | 717.56 / 718.92 | 0.990× |
 
-With the same Python 3.11.17 and hardware, the locked `cryptography` 50.0.2
-gave 2.84–3.08× raw speedup and 3.34–3.54 times as much process CPU time
-as elapsed time with four workers. Whole seals reached only 0.86–1.22×.
-At the floor the raw CPU and wall times stayed nearly equal. This experiment
-does not establish GIL release at the floor. Timings alone cannot identify
-the internal locking mechanism. The M8 concurrency check remains open.
+With the same Python 3.11.17 and hardware, `cryptography` 50.0.2 from the
+lock of that day gave 2.84–3.08× raw speedup and 3.34–3.54 times as much
+process CPU time as elapsed time with four workers. Whole seals reached only
+0.86–1.22×.
+At 44.0.0 the raw CPU and wall times stayed nearly equal, so its four threads
+ran one at a time.
+
+**Version check, 44.0.0 to 51.0.1.** [ADR-0069](decisions.md#adr-0069-raise-the-cryptography-floor-to-500)
+raised the floor to 50.0 the same day. On the same Apple M1 with CPython
+3.11.17, each version ran the raw probe in a fresh process, one after another.
+Each value is the median of five rounds with 512 MiB per worker, with the range
+in parentheses. A CPU to wall ratio above 1 means threads were encrypting at
+the same time.
+
+| Raw AES-GCM, four workers | Aggregate speedup | CPU / wall |
+| --- | ---: | ---: |
+| 44.0.0 | 1.00× (0.97–1.09) | 1.00 (0.99–1.00) |
+| 46.0.7 | 1.01× (0.99–1.05) | 1.00 (1.00–1.00) |
+| 47.0.0 | 1.00× (0.99–1.06) | 1.00 (1.00–1.00) |
+| 48.0.0 | 1.01× (0.99–1.04) | 1.00 (1.00–1.00) |
+| 49.0.0 | 1.00× (1.00–1.08) | 1.00 (1.00–1.00) |
+| **50.0.0, the floor** | 3.02× (2.84–3.32) | 3.48 (3.35–3.51) |
+| 50.0.2 | 3.08× (2.74–3.14) | 3.52 (3.28–3.61) |
+| 51.0.1 | 2.90× (2.72–3.17) | 3.30 (3.24–3.45) |
+
+Three earlier sets of runs at 50.0.0, while the host carried more load, gave
+median speedups between 1.51× and 2.12× and median CPU to wall ratios above 2.
+44.0.0 stayed at 0.99 under the same load.
+
+Whole seals do not benefit yet. At 50.0.0 four of them in threads ran at
+**0.92×** (0.84–1.01) the speed of one, against 2.50× (2.20–2.61) for four
+processes timed from a common start. The GIL check at the floor is settled. P11 is not.
 
 **Hosted evidence.** The latest [Bench run checked on 2026-12-26](https://github.com/Voynan/aegis/actions/runs/50808618564)
 failed on `f30b0daea482e970f227fb14308bfdbf05fbb19f`, before this suite.

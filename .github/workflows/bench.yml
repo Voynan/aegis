@@ -29,6 +29,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      UV_PYTHON: "3.14" # both runners measure the same version
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +39,7 @@ jobs:
         with:
           version: "0.13.2"
           enable-cache: false # runs on release tags
+      - run: uv python install "$UV_PYTHON"
       - run: uv sync --locked --all-extras
       - name: Record revision, runtime and CPU topology
         run: |

@@ -44,7 +44,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "click", marker = "extra == 'cli'", specifier = ">=8.1" },
-    { name = "cryptography", specifier = ">=44.0" },
+    { name = "cryptography", specifier = ">=50.0" },
 ]
 provides-extras = ["cli"]
 
