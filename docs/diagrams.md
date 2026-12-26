@@ -41,7 +41,7 @@ flowchart LR
 
     app -- "plaintext + context" --> vault
     localkek -- "loaded once, at startup" --> vault
-    vault -- "sends each DEK to wrap and unwrap" --> kms
+    vault -- "wrap a DEK or unwrap a record" --> kms
     vault -. "hands back the DEK in the Receipt" .-> enduser
     vault -- "writes header + encrypted chunks" --> store
     app -- "keeps document_id, revision" --> db
@@ -163,8 +163,9 @@ flowchart TB
 
 - **The custody modes change only the left branch.** It is drawn for a local KEK. A KMS performs
   its own wrap there instead; with `CallerHeld` there is no wrap, and the user keeps the DEK.
-- **Rotation changes only the wrapped DEK.** The DEK, the salt, and everything derived from them
-  stay as they are, which is why file bodies are never touched.
+- **Rotation changes the custody record.** The key ID and wrapped payload can
+  change. The DEK, salt and body stay the same. In-place rotation skips the
+  body. Streaming `rewrap` copies it byte for byte.
 - **What the commitment buys.** A header opens under exactly one DEK, and a wrong key fails
   before the body: `KeyMismatch`, not a vague error
   ([file-format.md § 3](file-format.md#3-key-hierarchy)).
@@ -220,7 +221,7 @@ sequenceDiagram
     participant S as stream.py
     participant D as Destination
 
-    App->>V: seal(src, dst, context)
+    App->>V: seal(src, dst, context=context)
     Note over V: reject src is dst before any I/O
     V->>C: canonicalize(context)
     C-->>V: canonical bytes, or UsageError before any I/O
@@ -236,8 +237,9 @@ sequenceDiagram
     end
     V->>D: header core + custody record
     loop each 64 KiB segment, probe one byte at a full boundary
-        V->>S: encrypt(segment, counter, last?)
-        S->>D: ciphertext + 16-byte tag
+        V->>S: request the next block from iter_encrypt
+        S-->>V: ciphertext + 16-byte tag
+        V->>D: write_all for this block
     end
     V-->>App: Receipt(size, key_id, key if caller-held)
 ```
@@ -273,8 +275,8 @@ flowchart TD
         suite{"suite known?"}
         wellformed{"header<br/>well formed?"}
         mode{"custody mode<br/>fits the vault?"}
-        kid{"key_id<br/>configured?"}
-        keyok{"unwrap and<br/>commitment OK?"}
+        kid{"key_id<br/>available?"}
+        keyok{"key recovery and<br/>commitment OK?"}
     end
 
     subgraph inbody["The body, chunk by chunk"]
@@ -309,7 +311,8 @@ flowchart TD
     wellformed -- yes --> mode
     mode -- "caller-held vs server custody" --> UE
     mode -- "local KEK vs KMS" --> UK
-    mode -- yes --> kid
+    mode -- "caller-held with caller key" --> keyok
+    mode -- "matching local or external custody" --> kid
     kid -- no --> UK
     kid -- yes --> keyok
     keyok -- no --> KM
@@ -347,7 +350,7 @@ sequenceDiagram
     participant R as UnsealedReader
     participant Src as Seekable source
 
-    App->>R: vault.unsealed(src, context)
+    App->>R: vault.unsealed(src, context=context)
     R->>Src: read the header
     Note over R: recover the DEK, check the commitment
     R->>Src: seek to the final chunk and read it

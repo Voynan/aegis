@@ -82,6 +82,12 @@ else exists before it is needed.
 │   ├── testing/                   # test navigation and trace-check guide
 │   ├── _templates/                # milestone brief and story templates
 │   └── dev/                       # plans and working notes; not normative
+│       ├── README.md              # index of development records
+│       ├── m2-implementation-review.md
+│       ├── m4-vector-review.md
+│       ├── m8-mutation-review.md
+│       ├── m8-public-review.md
+│       ├── milestone-validation.md
 │       ├── v1-todo.md             # the working checklist for 1.0
 │       ├── v2-django.md           # the plan for the Django adapter, after 1.0
 │       ├── superpowers/           # milestone specs and plans (from M0); git-ignored
