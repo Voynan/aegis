@@ -15,7 +15,7 @@ class Synthetic:
         self.remaining = size
 
     def read(self, size):
-        assert 0 < size <= 65553
+        assert 0 < size <= 65536
         count = min(self.remaining, size)
         self.remaining -= count
         return bytes(count)
@@ -96,6 +96,6 @@ def test_memory_bounds(operation, mode, custody_source, tmp_path, record_propert
     peak_512 = peak_bytes(vault, operation, 512 * MIB, tmp_path)
     record_property("peak_16", peak_16)
     record_property("peak_512", peak_512)
-    # Architecture §7 allows one segment plus transient crypto and Python buffers.
+    # Architecture §7 allows two input blocks plus transient crypto and Python buffers.
     assert peak_512 <= MIB
     assert peak_512 - peak_16 <= 65536

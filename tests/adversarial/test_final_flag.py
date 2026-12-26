@@ -159,6 +159,7 @@ def test_interrupted_seal_never_looks_complete(stop, step):
     with pytest.raises(OSError, match="connection lost"):
         stream.encrypt(KEY, PREFIX, AAD, _Failing(data, stop, step), sink)
     body = sink.getvalue()
+    assert len(body) == max(0, stop // SEGMENT - 1) * BLOCK
     assert True not in flags_of(body)
     out, error = open_body(BytesIO(body))
     assert error is TruncatedFile
@@ -176,6 +177,16 @@ def test_interrupted_open_propagates_the_source_error(stop, step):
         stream.decrypt(KEY, PREFIX, AAD, _Failing(body, stop, step), sink)
     assert data.startswith(sink.getvalue())
     assert len(sink.getvalue()) < len(data)
+
+
+@pytest.mark.req("US-008.AC6")
+def test_failed_look_ahead_withholds_the_current_block():
+    data = bytes(3 * SEGMENT)
+    body = seal_body(BytesIO(data))
+    sink = BytesIO()
+    with pytest.raises(OSError, match="connection lost"):
+        stream.decrypt(KEY, PREFIX, AAD, _Failing(body, 2 * BLOCK + 100, 10**6), sink)
+    assert sink.getvalue() == data[:SEGMENT]
 
 
 class _Pipe(RawIOBase):

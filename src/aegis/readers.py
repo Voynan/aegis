@@ -158,9 +158,10 @@ class UnsealedReader(_Reader):
 
     def __init__(self, src: BinaryIO, inputs: tuple[bytes, bytes, bytes]):
         super().__init__(src)
-        self._inputs = inputs
         self._size: int | None = None
         if getattr(src, "seekable", lambda: False)():
+            body_key, nonce_prefix, aad = inputs
+            self._inputs = stream.body_cipher(body_key), nonce_prefix, aad
             self._body_start = src.tell()
             self._size = self._authenticate_end()
         else:

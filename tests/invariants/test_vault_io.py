@@ -21,7 +21,7 @@ def test_vault_first_byte(fragmented_reader):
             self.positions.append(self.src.position)
             return super().write(data)
 
-    data = bytes(65537)
+    data = bytes(3 * 65536)
     src = fragmented_reader(data, [1, 257])
     sealed = Observer(src)
     vault.seal(src, sealed, context={})
@@ -32,8 +32,8 @@ def test_vault_first_byte(fragmented_reader):
     with pytest.raises(UnsealFailed) as exc:
         vault.unseal(src, dst, context={})
     assert type(exc.value) is UnsealFailed
-    assert dst.getvalue() == data[:65536]
-    assert dst.positions[0] <= 139 + 65553
+    assert dst.getvalue() == data[: 2 * 65536]
+    assert dst.positions[0] == 139 + 2 * 65552
 
 
 @pytest.mark.req("US-011.AC5")

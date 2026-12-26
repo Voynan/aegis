@@ -1,6 +1,7 @@
 """Pull reader trust boundaries and final-block validation."""
 
 from io import BytesIO, UnsupportedOperation
+from unittest.mock import Mock
 
 import pytest
 
@@ -124,8 +125,8 @@ def test_seekable_open_limit_and_empty_final():
         with pytest.raises(UnsealFailed) as exc:
             VAULT.unsealed(source, context={})
         assert type(exc.value) is UnsealFailed
-    args = VAULT._open_body(BytesIO(blob), context={}, key=None)
-    tag = stream.encrypt_chunk(*args, b"", index=1, last=True)
+    key, *rest = VAULT._open_body(BytesIO(blob), context={}, key=None)
+    tag = stream.encrypt_chunk(stream.body_cipher(key), *rest, b"", index=1, last=True)
     with pytest.raises(UnsealFailed) as exc:
         VAULT.unsealed(BytesIO(blob[:-17] + tag), context={})
     assert type(exc.value) is UnsealFailed
@@ -261,3 +262,16 @@ def test_readinto_releases_buffer_even_on_failure(stream_type):
         assert buf[:65536] == b"d" * 65536
         assert not any(buf[65536:])
         buf.clear()  # The exception traceback is still alive here.
+
+
+@pytest.mark.req("NFR-007")
+@pytest.mark.parametrize("seekable", [False, True])
+def test_reader_uses_one_cipher(seekable, monkeypatch):
+    from aegis import stream
+
+    source = BytesIO(VAULT.seal_bytes(bytes(3 * 65536), context={}))
+    source.seekable = lambda: seekable
+    cipher = Mock(wraps=stream.AESGCM)
+    monkeypatch.setattr(stream, "AESGCM", cipher)
+    assert len(VAULT.unsealed(source, context={}).read()) == 3 * 65536
+    assert cipher.call_count == 1

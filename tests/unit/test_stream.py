@@ -106,10 +106,16 @@ def test_indexed_chunk_literal():
     index = 0x01020304
     payload = bytes.fromhex("efc294388af4dca1cee1cf28f0d9113ea04b")
     assert (
-        stream.encrypt_chunk(KEY, PREFIX, AAD, b"M2", index=index, last=True) == payload
+        stream.encrypt_chunk(
+            stream.body_cipher(KEY), PREFIX, AAD, b"M2", index=index, last=True
+        )
+        == payload
     )
     assert (
-        stream.decrypt_chunk(KEY, PREFIX, AAD, payload, index=index, last=True) == b"M2"
+        stream.decrypt_chunk(
+            stream.body_cipher(KEY), PREFIX, AAD, payload, index=index, last=True
+        )
+        == b"M2"
     )
 
 
@@ -123,7 +129,7 @@ def test_indexed_chunk_binds_inputs(change):
     index = 0x01020304 + (change == "index")
     with pytest.raises(UnsealFailed) as caught:
         stream.decrypt_chunk(
-            KEY,
+            stream.body_cipher(KEY),
             prefix,
             bytes(aad),
             bytes.fromhex("efc294388af4dca1cee1cf28f0d9113ea04b"),
@@ -136,9 +142,14 @@ def test_indexed_chunk_binds_inputs(change):
 @pytest.mark.req("US-008.AC2")
 @pytest.mark.parametrize("index", [0, 2**32 - 1])
 def test_chunk_counter_boundary(index):
-    payload = stream.encrypt_chunk(KEY, PREFIX, AAD, b"x", index=index, last=True)
+    payload = stream.encrypt_chunk(
+        stream.body_cipher(KEY), PREFIX, AAD, b"x", index=index, last=True
+    )
     assert (
-        stream.decrypt_chunk(KEY, PREFIX, AAD, payload, index=index, last=True) == b"x"
+        stream.decrypt_chunk(
+            stream.body_cipher(KEY), PREFIX, AAD, payload, index=index, last=True
+        )
+        == b"x"
     )
 
 
@@ -147,12 +158,24 @@ def test_chunk_counter_boundary(index):
 def test_chunk_counter_rejection(index, limit):
     with pytest.raises(UsageError) as rejected:
         stream.encrypt_chunk(
-            KEY, PREFIX, AAD, b"x", index=index, last=True, max_chunks=limit
+            stream.body_cipher(KEY),
+            PREFIX,
+            AAD,
+            b"x",
+            index=index,
+            last=True,
+            max_chunks=limit,
         )
     assert (rejected.value.field, rejected.value.reason) == ("size", "chunk_limit")
     with pytest.raises(UnsealFailed) as caught:
         stream.decrypt_chunk(
-            KEY, PREFIX, AAD, b"x", index=index, last=True, max_chunks=limit
+            stream.body_cipher(KEY),
+            PREFIX,
+            AAD,
+            b"x",
+            index=index,
+            last=True,
+            max_chunks=limit,
         )
     assert type(caught.value) is UnsealFailed
 
@@ -262,14 +285,14 @@ def test_decrypt_ending(body, expected, failure, limit):
 
 @pytest.mark.req("US-008.AC4")
 def test_decrypt_limit_stops_before_next_read(fragmented_reader):
-    src = fragmented_reader(NONFINAL + SHORT, [65552])
+    src = fragmented_reader(NONFINAL * 3, [65552])
     chunks = stream.iter_decrypt(KEY, PREFIX, AAD, src, max_chunks=1)
     assert next(chunks) == FULL
-    assert src.position == 65553
+    assert src.position == 2 * 65552
     with pytest.raises(UnsealFailed) as caught:
         next(chunks)
     assert type(caught.value) is UnsealFailed
-    assert src.position == 65553
+    assert src.position == 2 * 65552
 
 
 @pytest.mark.req("US-008.AC4")
@@ -306,3 +329,30 @@ def test_short_segment_needs_no_second_eof_probe():
     assert list(stream.iter_encrypt(KEY, PREFIX, AAD, src)) == [
         reference_chunk(b"x", 0, last=True)
     ]
+
+
+@pytest.mark.req("NFR-007")
+def test_full_read_is_not_copied():
+    part = bytes(8)
+    assert stream.read_exactly(Mock(read=Mock(return_value=part)), 8) is part
+
+
+@pytest.mark.req("NFR-007")
+def test_bytes_subclass_is_normalised():
+    class Custom(bytes):
+        pass
+
+    part = stream.read_exactly(Mock(read=Mock(return_value=Custom(b"ab"))), 2)
+    assert type(part) is bytes
+    assert part == b"ab"
+
+
+@pytest.mark.req("NFR-007")
+@pytest.mark.parametrize("opening", [False, True])
+def test_one_cipher_per_body(opening, monkeypatch):
+    data = NONFINAL + SHORT if opening else FULL + b"partial"
+    cipher = Mock(wraps=AESGCM)
+    monkeypatch.setattr(stream, "AESGCM", cipher)
+    operation = stream.iter_decrypt if opening else stream.iter_encrypt
+    assert len(list(operation(KEY, PREFIX, AAD, BytesIO(data)))) == 2
+    cipher.assert_called_once_with(KEY)

@@ -40,19 +40,21 @@ def test_overhead(n):
 @pytest.mark.req("US-008.AC6")
 @pytest.mark.parametrize("reads", [[1000000], [1, 71, 2048]])
 def test_first_byte(fragmented_reader, reads):
-    plaintext = bytes(range(256)) * 512
+    plaintext = bytes(range(256)) * 768
     src = fragmented_reader(plaintext, reads)
     chunks = stream.iter_encrypt(*ARGS, src)
     dst = BytesIO()
     header = HEADERS[0].to_bytes()
     stream.write_all(dst, header)
     assert src.calls == 0
+    stream.write_all(dst, next(chunks))
+    assert src.position == 2 * 65536
     for chunk in chunks:
         stream.write_all(dst, chunk)
     body = fragmented_reader(dst.getvalue()[len(header) :], reads)
     opened = stream.iter_decrypt(*ARGS, body)
     assert next(opened) == plaintext[:65536]
-    assert body.position == 65553
+    assert body.position == 2 * 65552
 
 
 @pytest.mark.req("US-008.AC6")
@@ -67,7 +69,7 @@ def test_previous_input_released_before_next_fill(opening):
     class Source(BytesIO):
         def read(self, n):
             # Compare the same point halfway through consecutive segment fills.
-            if self.tell() in (width // 2, width + 1 + width // 2):
+            if self.tell() in (width + width // 2, 2 * width + width // 2):
                 samples.append(tracemalloc.get_traced_memory()[0])
             return super().read(min(n, width // 2))
 
@@ -83,6 +85,31 @@ def test_previous_input_released_before_next_fill(opening):
     finally:
         if not tracing:
             tracemalloc.stop()
+    assert len(samples) == 2
     first, second = samples
     # Allow bookkeeping variation, but never a retained previous input segment.
     assert second - first < width // 2
+
+
+@pytest.mark.req("US-008.AC6")
+@pytest.mark.parametrize("opening", [False, True])
+def test_paused_body_releases_the_processed_block(opening):
+    data = bytes(3 * 65536)
+    if opening:
+        data = b"".join(stream.iter_encrypt(*ARGS, BytesIO(data)))
+    blocks = (stream.iter_decrypt if opening else stream.iter_encrypt)(
+        *ARGS, BytesIO(data)
+    )
+    tracing = tracemalloc.is_tracing()
+    if not tracing:
+        tracemalloc.start()
+    try:
+        before = tracemalloc.get_traced_memory()[0]
+        output = next(blocks)
+        held = tracemalloc.get_traced_memory()[0] - before
+    finally:
+        if not tracing:
+            tracemalloc.stop()
+    assert len(output) == (65536 if opening else 65552)
+    # The output and the block read ahead, but not the block already processed.
+    assert held < 2 * 65552 + 32768
