@@ -35,8 +35,8 @@ the tests are written to be read.
 | 7 | Integration | "Does the CLI work end to end?" | subprocess | blocking |
 | 8 | Benchmarks | "Did throughput regress?" | `pytest-benchmark` | **not** a PR gate |
 
-Layers 1–5 are the interesting ones and get their own sections. Write layer 1 first — before
-`vault.py` exists.
+Layers 1–5 have their own sections. The [M4 reference](dev/m4-vector-review.md)
+pins the output of the M3 public API and the underlying primitives.
 
 ```
 tests/

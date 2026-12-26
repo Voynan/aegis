@@ -50,10 +50,9 @@ Packaging, tooling and CI, with no library code.
   ([ADR-0024](decisions.md#adr-0024-uv-for-development-and-ci)).
 - Reserve `aegis-voynan` on PyPI: pending trusted publisher, then the `0.0.0` placeholder through
   `release.yml` (Q18, [ADR-0037](decisions.md#adr-0037-smaller-resolutions)).
-- `.gitignore` **replaced** with the list in [structure.md § 5](structure.md#5-never-committed),
-  `.hypothesis/` included (Q17). The committed file is a Ruby template and ignores none of
-  `__pycache__/`, `.venv/`, `*.egg-info/`, `.pytest_cache/`, `.coverage`. Keep the existing
-  `docs/dev/diary/` and `docs/dev/notes.md` entries; the plans in `docs/dev/` stay committed.
+- M0 replaced the Ruby `.gitignore` template with the list in
+  [structure.md § 5](structure.md#5-never-committed), including `.hypothesis/`
+  (Q17), the diary, personal notes and local milestone specs and plans (ADR-0039).
 - The directories of [structure.md § 2](structure.md#2-the-tree) marked M0.
 - `ruff` (lint + format), `mypy --strict`, `pytest`, `pytest-cov`, `hypothesis`, `pip-audit`,
   `zizmor` in the `dev` group, versions locked in `uv.lock`; their configuration in

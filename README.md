@@ -1,58 +1,112 @@
 # Aegis
 
-A simple, secure and streaming-friendly file encryption library built on modern cryptography.
+> Aegis protects against a database dump and a storage bucket leak. It does **not** protect
+> against a server compromised at runtime — in that scenario the KEK is in process memory.
+> For that threat you need client-side end-to-end encryption, which Aegis does not do.
+
+Aegis is a Python library for encrypting files at rest. Stream a file with bounded
+memory, open a range of it, or rotate its wrapping key without re-encrypting the body.
 
 ## Threat model
 
-Aegis protects files at rest against someone who obtains the storage they live in: a bucket, a
-disk, a backup, a database dump. From sealed files they learn sizes, the number of files, and
-each file's custody mode and key id. They learn nothing about the content. With write access,
-they still cannot alter, reorder or truncate a file without opening it raising an error. A file
-bound to one user's context does not open under another's. Aegis draws a fresh data key and a
-fresh 256-bit salt for every file, and every file commits to exactly one key, so a ciphertext
-crafted to open under two keys is rejected. Aegis does not defend against deleted files, a blob
-swapped for another genuine blob sealed under an equal context, or a host already running
-attacker code: see [what it does not defend against](https://github.com/Voynan/aegis/blob/main/docs/security.md#3-what-aegis-does-not-defend-against).
+Keep the master key separate from storage. With an external key service, a
+compromised server can still ask that service to open files. A storage leak
+reveals file sizes, file count, custody modes and key IDs. Aegis detects
+changes to the contents when you open the complete file. It cannot prevent
+deletion or substitution of another genuine file sealed under the same
+context. See the [limits of protection](https://github.com/Voynan/aegis/blob/main/docs/security.md#3-what-aegis-does-not-defend-against).
 
 ## Status
 
-**Pre-1.0.** This checkout includes the Python API for sealing, opening, inspecting
-and rotating files. The published `0.0.0` reserves the name on PyPI. The
-[v1 reference vectors](https://github.com/Voynan/aegis/blob/main/docs/dev/m4-vector-review.md)
-have been validated against the [file format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md).
-Further public requests for format feedback are deferred indefinitely under [ADR-0044](https://github.com/Voynan/aegis/blob/main/docs/decisions.md#adr-0044-defer-further-public-format-review-requests).
-Aegis is [not audited](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
+**Pre-1.0 · reviewed, not audited.** Kaio Vinícios was the sole human reviewer
+of the [stream and envelope implementation](https://github.com/Voynan/aegis/blob/main/docs/dev/m2-implementation-review.md)
+and [frozen v1 reference](https://github.com/Voynan/aegis/blob/main/docs/dev/m4-vector-review.md),
+with three AI reviews reported for each. The [final public review](https://github.com/Voynan/aegis/blob/main/docs/security.md#41-the-accepted-risk)
+of both modules and the [format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md)
+is pending. Aegis has had [no independent audit](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
 
 ## Try the checkout
 
-Run `uv sync --locked --all-extras` in the repository, then `uv run python`.
-This example uses a temporary key that disappears when the process exits.
+From the repository root with Python 3.11–3.14 and uv, run the following.
 
-```python
-from aegis import BytesKey, Vault
-
-vault = Vault(key=BytesKey(Vault.generate_kek()))
-context = {"file_id": 7}
-blob = vault.seal_bytes(b"hello", context=context)
-assert vault.unseal_bytes(blob, context=context) == b"hello"
+```sh
+uv sync --locked --all-extras
+uv run aegis --help
 ```
 
-The [usage guide](https://github.com/Voynan/aegis/blob/main/docs/usage.md)
-covers persistent keys, streaming and authenticated output. To change a wrapping key,
-use `vault.rotate(path)` for a file or `vault.rewrap(src, dst)` for independent
-binary streams. Both preserve the encrypted body. Open the file through EOF to
-verify its contents. Use `BytesKey.from_sources(...)` to combine configured
-local sources and `CallerHeld.read_key(path)` for a raw caller-held key.
+The published `0.0.0` only reserves the name. The planned release will use
+`pip install aegis-voynan` for the library and `pip install "aegis-voynan[cli]"`
+for the optional command. Both import as `aegis`. Keep the unrelated `aegis`
+distribution in a separate environment to avoid a package name collision.
 
-Run `uv run aegis --help` to see the five [CLI commands](https://github.com/Voynan/aegis/blob/main/docs/usage.md#9-cli).
-Generate a key with `keygen`, stream binary data with `seal` and `unseal`,
-read a header without a key with `inspect`, or run `rotate` on one file
-or a directory tree. For authenticated replacement, pass a destination
-path to `unseal`. A pipe can receive an authenticated prefix before a later error.
+### Sixty seconds
+
+Run this example in a POSIX shell. It uses a disposable file and keeps one
+temporary key in the subshell across two Python processes. The key disappears
+when the subshell exits. Use a persistent [key source](https://github.com/Voynan/aegis/blob/main/docs/usage.md#5-key-custody-the-only-knob)
+for files you want to keep.
+
+```sh
+(
+  set -eu
+  AEGIS_DEMO_DIR=$(mktemp -d)
+  AEGIS_DEMO_KEY=$(uv run aegis keygen --force)
+  export AEGIS_DEMO_DIR AEGIS_DEMO_KEY
+
+  uv run python - <<'PY'
+import os
+from pathlib import Path
+from aegis import EnvKey, Vault
+
+folder = Path(os.environ["AEGIS_DEMO_DIR"])
+vault = Vault(key=EnvKey("AEGIS_DEMO_KEY"))
+original = folder / "contract.pdf"
+original.write_bytes(b"Example binary content\x00\xff")
+with original.open("rb") as src, (folder / "contract.aegis").open("xb") as dst:
+    vault.seal(src, dst, context={"file_id": 7, "revision": 1})
+PY
+
+  uv run python - <<'PY'
+import os
+from pathlib import Path
+from aegis import EnvKey, Vault
+
+folder = Path(os.environ["AEGIS_DEMO_DIR"])
+vault = Vault(key=EnvKey("AEGIS_DEMO_KEY"))
+with (folder / "contract.aegis").open("rb") as src:
+    vault.unseal_to_path(src, folder / "out.pdf", context={"file_id": 7, "revision": 1})
+PY
+
+  cd "$AEGIS_DEMO_DIR"
+  cmp contract.pdf out.pdf
+  echo "Recovered the original bytes in $AEGIS_DEMO_DIR"
+)
+```
+
+### Pitfalls
+
+- Keep keys outside the database or bucket holding the ciphertext. Losing
+  the only key makes the file unrecoverable.
+- Reproduce the same [context](https://github.com/Voynan/aegis/blob/main/docs/usage.md#4-context-the-one-thing-to-get-right)
+  and value types. The integer `7` differs from the string `"7"`. Bind both the file
+  and its revision to distinguish uploads by the same owner.
+- Use separate binary streams. A forward-only destination can receive an
+  authenticated prefix before a later error. Wait for successful completion
+  before acting on it. Use `unseal_to_path` for authenticated replacement.
+  See the [streaming guarantees](https://github.com/Voynan/aegis/blob/main/docs/usage.md#7-the-streaming-trust-boundary--read-this-one)
+  and [pitfalls checklist](https://github.com/Voynan/aegis/blob/main/docs/usage.md#11-pitfalls-checklist).
 
 ## Documentation
 
-The design documents start at [docs/README.md](https://github.com/Voynan/aegis/blob/main/docs/README.md).
+The [CLI](https://github.com/Voynan/aegis/blob/main/docs/usage.md#9-cli) provides
+`keygen`, `seal`, `unseal`, `inspect` and `rotate`. Inspection reads the header
+without a key. To [rotate a master key](https://github.com/Voynan/aegis/blob/main/docs/usage.md#8-rotating-your-master-key),
+use `vault.rotate(path)` in place or `vault.rewrap(src, dst)` for a complete
+streaming copy. Both preserve the encrypted body. Unseal through EOF with
+the original context to verify it.
+
+Start with the [documentation index](https://github.com/Voynan/aegis/blob/main/docs/README.md)
+for the Python API, design decisions, test evidence and contributor guides.
 
 ## License
 

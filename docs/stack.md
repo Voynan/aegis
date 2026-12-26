@@ -157,7 +157,7 @@ latest release on the newest ([dev/v2-django.md](dev/v2-django.md)).
 
 ```toml
 [build-system]
-requires = ["hatchling==1.32.4"]
+requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [project]
@@ -414,8 +414,8 @@ floor job is the one exception: it installs the published floors without the loc
   only status check the `main` ruleset requires, so the matrix can change without touching
   the ruleset.
 - The `tests/vectors/` guard fails on any change there except an addition, renames included
-  (`git diff --no-renames --diff-filter=a`). Before M4 the directory is empty; from M4 the
-  frozen files are covered with nothing to switch on.
+  (`git diff --no-renames --diff-filter=a`). The guard covers the frozen v1
+  reference and its generator.
 - No long-lived PyPI token exists. Publishing goes through `pypa/gh-action-pypi-publish` over
   OIDC, which also produces the PEP 740 attestations. It is kept rather than `uv publish`
   for that reason.

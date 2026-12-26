@@ -12,15 +12,20 @@ Everything here applies to maintainers too.
 
 ```bash
 git clone https://github.com/voynan/aegis && cd aegis
-uv sync --all-extras                 # creates .venv: every extra + the dev group, from uv.lock
+uv sync --locked --all-extras        # create .venv with every extra and the dev group
 uv run pre-commit install
 
 uv run pytest                        # the full suite
 uv run pytest -m "not slow"          # skip the 512 MB memory invariants
 uv run ruff check . && uv run ruff format --check .
 uv run mypy                          # strict, on src/aegis (stack.md § 6.3)
-uv run pytest --cov=aegis --cov-branch --cov-report=term-missing
+uv run pytest --cov --cov-branch --cov-report=term-missing --cov-report=json
+uv run python tools/coverage_gates.py
 ```
+
+Run [the benchmark suite](testing/trace-check.md#m8-benchmarks) separately
+when comparing performance. Include both `tests` and `benchmarks` in the
+[traceability matrix](testing/trace-check.md#run-it-on-a-checkout).
 
 Without `uv`: `python -m venv .venv`, then `pip install -e ".[cli]" --group dev`
 (pip 25.1+). That gives you the latest compatible tools rather than the locked ones, so when
@@ -28,9 +33,9 @@ results differ, CI is the reference. Details: [stack.md § 6](stack.md#6-develop
 
 If you add or upgrade a dependency, commit the updated `uv.lock` in the same PR.
 
-CI runs exactly these. If they pass locally on Linux and fail in CI, it is almost always
-Windows: `os.replace`, `fsync` on a directory, the missing `os.pwrite`, or a file opened in text
-mode.
+See the [CI matrix](tests.md#9-ci) for the checks that run on each platform.
+If a test passes locally on Linux and fails on Windows, check `os.replace`,
+directory `fsync`, the availability of `os.pwrite` and binary file modes.
 
 ## 2. Before you open a pull request
 
