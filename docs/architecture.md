@@ -380,7 +380,9 @@ two hashes. Targets, the measured baseline and the release gates are in
   Independent files can rotate concurrently under the same vault if its source
   is thread-safe. [Rotation recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 - Encryption is CPU-bound. To use more cores, run whole `seal` calls in a `ThreadPoolExecutor`
-  or `ProcessPoolExecutor`. There is no async API and no internal threading
+  or `ProcessPoolExecutor`. Thread scaling depends on the installed runtime and
+  workload. See the [M8 measurements](performance.md#m8-measurements).
+  There is no async API and no internal threading
   ([ADR-0007](decisions.md#adr-0007-no-async-api-in-10)). An async server reads one chunk per
   thread hop ([usage.md § 10](usage.md#10-django-and-other-web-frameworks)).
 

@@ -22,7 +22,7 @@ this document turns it into targets.
 
 ## 2. Baseline (2026-09-14)
 
-No Aegis code exists yet. The baseline measures a **model of the planned hot path**, built
+At the time of this baseline no Aegis code existed. It measured a **model of the planned hot path**, built
 from the same primitives: read one segment ahead, build the nonce, `AESGCM.encrypt`, write to
 a discarding sink. The small-payload model runs the full per-file cost of the key schedule as
 it stood on that date (three `os.urandom` calls, HKDF, the DEK wrap, both labelled SHA-256
@@ -56,10 +56,9 @@ What the baseline shows:
 - The Python loop costs about 16 % against raw AES-GCM. That is the budget Aegis works in.
 - The fixed per-file cost is in the tens of microseconds. Small payloads are dominated by
   the call overhead, not by cryptography.
-- **`cryptography` releases the GIL during AES-GCM**, so `ThreadPoolExecutor` really scales,
-  as [architecture.md § 8](architecture.md#8-concurrency) recommends. This was measured on
-  50.0.1 only and must be re-verified against the version floor
-  ([stack.md § 3.2](stack.md#32-cryptography)).
+- The model showed concurrent execution with `cryptography` 50.0.1.
+  The [M8 measurements](#m8-measurements) distinguish raw AES-GCM from
+  whole calls and check the [dependency floor](stack.md#32-cryptography).
 - The per-chunk buffers fit in a few hundred KiB.
 
 ### 2.1 M3 checkout (2026-12-13)
@@ -140,7 +139,7 @@ the AES path.
 
 ```
 benchmarks/
-├── conftest.py              # synthetic sources, null sink, counting stream wrapper
+├── conftest.py              # paired in-memory sources and counting null sink
 ├── bench_throughput.py      # P1, P2 — raw AES-GCM baseline first, then seal/unseal
 ├── bench_small.py           # P5
 ├── bench_rotate.py          # P8
@@ -158,8 +157,21 @@ benchmarks/
 - **Import time:** at least 10 fresh interpreters, taking the median.
 - **Output:** `pytest-benchmark` JSON, uploaded as a workflow artifact on every run, with
   a trend kept across releases.
-- The blocking tests (P3, P4, P6, P7, P9, P10, P12, P14) live in `tests/invariants/` and
-  `tests/property/`, not in `benchmarks/`.
+- The blocking tests run in `tests/`. In particular,
+  [P12](../tests/unit/test_package.py) checks import isolation on every PR.
+  P13 times imports in the separate benchmark suite.
+
+Run `uv run pytest benchmarks --benchmark-only --benchmark-json=bench.json`
+after the locked setup. The [measurement map](testing/trace-check.md#m8-benchmarks)
+identifies the seven rows. Read `benchmarks[].extra_info` for the individual
+intervals. The plugin's outer time can include an entire pair or batch.
+
+| Objective | Calculation |
+| --- | --- |
+| P1, P2 | Check equal plaintext counts. Divide `raw_ns` by `public_ns` for efficiency, and plaintext GiB by public seconds for throughput. Both paths process 64 KiB segments. Inputs for opening are encrypted before timing. |
+| P5, P8 | Read `p50_us` and `p99_us` from 20,000 calls per case after 100 warm-up calls. |
+| P11 | Divide `four_bytes / four_ns` by `one_bytes / one_ns`. Each worker has a separate source and sink. Use elapsed time for the group. CPU time helps interpret concurrency. |
+| P13 | Take the median of `samples_ns` and divide by 1,000,000. Each child times only the import, including `cryptography`. |
 
 ### Local M5 measurement
 
@@ -171,12 +183,69 @@ its record, and encoded the new header and journal. The timed section excludes
 fixture creation, body copying, filesystem operations and provider calls.
 Release checks still require both reference runners.
 
+### M8 measurements
+
+**Local run on 2026-12-26.** Apple M1, eight physical cores, AES and PMULL,
+macOS 27.2.1 arm64, CPython 3.14.7 with the GIL, `cryptography` 50.0.2 and
+`pytest-benchmark` 5.3.1. The new benchmarks ran against the unchanged library
+at `ac8e65d8be8f82c17e6fd2fde2092880794664d5` with `uv.lock` blob
+`1d45433d16e17b52ec85fd7d873865d29b4e0003`. The benchmark changes were local.
+No comparable v1 release exists for the regression rule.
+
+| Objective | Local result | Target | ubuntu-latest | macos-latest |
+| --- | --- | --- | --- | --- |
+| P1 seal | **55.22%**, below target | ≥ 75% | pending | pending |
+| P1 unseal | 79.07% | ≥ 75% | pending | pending |
+| P2 seal | 3.00 GiB/s | ≥ 1 GiB/s | pending | pending |
+| P2 unseal | 1.86 GiB/s | ≥ 1 GiB/s | pending | pending |
+| P5 seal, p50 / p99 | 25.29 / 30.37 µs | ≤ 50 / 200 µs | pending | pending |
+| P5 unseal, p50 / p99 | 25.62 / 32.96 µs | ≤ 50 / 200 µs | pending | pending |
+| P8 rotation, p50 / p99 | 24.75 / 29.21 µs | ≤ 1,000 µs | pending | pending |
+| P11 whole seals | **1.01×**, below target | ≥ 2× on ≥ 4 physical cores | pending | pending |
+| P13 import | 39.91 ms | ≤ 50 ms | pending | pending |
+
+Raw and public times in nanoseconds were 92,004,500 and 166,624,542 for
+sealing and 212,851,875 and 269,186,250 for opening. One whole seal took
+202,057,375 ns and four took 801,542,667 ns. An earlier complete run also
+missed P1 on opening (60.51%). These single-pair results vary with the host.
+The [reference runners](#4-reference-hardware) still need to measure this revision.
+
+**Floor check.** In an isolated [lowest-direct environment](decisions.md#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock)
+with CPython 3.11.17, `cryptography` 44.0.0 and Click 8.1.0, we repeated
+the [raw and public probes](../benchmarks/bench_parallel.py) three times.
+Each worker processed 16 MiB for warm-up and 512 MiB for measurement.
+The single-worker count was 536,870,912 bytes and the four-worker total
+was 2,147,483,648 bytes. All times below are milliseconds.
+
+| Floor workload | One wall / CPU | Four wall / CPU | Aggregate speedup |
+| --- | ---: | ---: | ---: |
+| Raw 1 | 91.20 / 91.21 | 359.21 / 359.83 | 1.016× |
+| Raw 2 | 90.85 / 90.86 | 360.30 / 360.81 | 1.009× |
+| Raw 3 | 90.42 / 90.38 | 367.34 / 367.72 | 0.985× |
+| Seal 1 | 239.61 / 231.87 | 726.53 / 727.83 | 1.319× |
+| Seal 2 | 187.83 / 187.04 | 748.12 / 746.74 | 1.004× |
+| Seal 3 | 177.57 / 177.43 | 717.56 / 718.92 | 0.990× |
+
+With the same Python 3.11.17 and hardware, the locked `cryptography` 50.0.2
+gave 2.84–3.08× raw speedup and 3.34–3.54 times as much process CPU time
+as elapsed time with four workers. Whole seals reached only 0.86–1.22×.
+At the floor the raw CPU and wall times stayed nearly equal. This experiment
+does not establish GIL release at the floor. Timings alone cannot identify
+the internal locking mechanism. The M8 concurrency check remains open.
+
+**Hosted evidence.** The latest [Bench run checked on 2026-12-26](https://github.com/Voynan/aegis/actions/runs/50808618564)
+failed on `f30b0daea482e970f227fb14308bfdbf05fbb19f`, before this suite.
+For the candidate, check `bench-ubuntu-latest` and `bench-macos-latest`.
+Match the commit and lock IDs in each `runner.txt` to the candidate before
+using `bench.json`. Check acceleration, CPU topology, affinity and quota.
+Keep P11 unverified if the physical capacity cannot be established.
+
 ## 6. Gates
 
 | Kind | Objectives | When | A miss… |
 |---|---|---|---|
 | Blocking test | P3, P4, P6, P7, P9, P10, P12, P14 | every PR, every matrix cell | fails the PR |
-| Benchmark | P1, P2, P5, P8, P11, P13 | weekly, on release tags, manually | opens an issue |
+| Benchmark | P1, P2, P5, P8, P11, P13 | weekly, on release tags, manually | the maintainer opens an issue for a miss |
 | Release check | all benchmarks | the release candidate, on both reference runners | **blocks the release** — 1.0 and every minor |
 
 **Regression rule.** A P1 drop of more than 10 percentage points against the previous release

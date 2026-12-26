@@ -23,3 +23,24 @@ Measure header parsing, custody verification and replacement, serialization
 and journal encoding. Exclude file I/O, body copying and fixture creation.
 Report p50 and p99 in microseconds with the runtime and machine details.
 The [P8 target](../performance.md#3-objectives) is at most 1 ms per file.
+
+### NFR-004 — Measure streaming throughput
+
+For each direction, warm up on 16 MiB, then process 512 MiB of plaintext
+with raw AES-GCM on 64 KiB segments and immediately with the matching
+local-key operation in the same process. Verify counts and framing. Report
+plaintext GiB/s and the ratio to raw throughput for [P1 and P2](../performance.md#3-objectives).
+
+### NFR-005 — Measure parallel sealing
+
+Compare aggregate plaintext throughput of four concurrent whole seals with
+one seal using an immutable local vault, separate streams and 512 MiB per
+worker after a 16 MiB warm-up. Report wall time, process CPU time and the
+speedup. [P11](../performance.md#3-objectives) requires at least four physical
+cores. Repeat raw and public calls at the dependency floor to check concurrency.
+
+### NFR-006 — Measure import latency
+
+Measure the elapsed time of `import aegis` including `cryptography` in at
+least ten fresh interpreters. Exclude process startup and report the median
+in milliseconds for [P13](../performance.md#3-objectives).

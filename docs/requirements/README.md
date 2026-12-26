@@ -7,3 +7,6 @@ marker as a specific acceptance criterion.
 
 [Quality requirements](non-functional.md) trace per-file coverage, small-payload
 latency (P5) and the in-memory cost of rotation (P8).
+The benchmark suite also measures [streaming throughput](non-functional.md#nfr-004--measure-streaming-throughput),
+[parallel sealing](non-functional.md#nfr-005--measure-parallel-sealing) and
+[import latency](non-functional.md#nfr-006--measure-import-latency).
