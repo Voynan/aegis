@@ -49,3 +49,9 @@ check concurrency.
 Measure the elapsed time of `import aegis` including `cryptography` in at
 least ten fresh interpreters. Exclude process startup and report the median
 in milliseconds for [P13](../performance.md#3-objectives).
+
+### NFR-007 — Avoid repeated per-chunk work
+
+Build one AEAD cipher per body in each direction and per reader. Use a complete
+`bytes` read without copying it. Convert a `bytes` subclass to `bytes` before it
+reaches the cipher. [P1](../performance.md#3-objectives) measures the effect.

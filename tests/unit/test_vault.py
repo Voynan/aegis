@@ -43,7 +43,7 @@ def test_seal_material(mode, custody_source, monkeypatch, partial_sink):
         )
         assert (
             stream.decrypt_chunk(
-                filekeys.body_key,
+                stream.body_cipher(filekeys.body_key),
                 filekeys.nonce_prefix,
                 aad,
                 raw[header_len:],
