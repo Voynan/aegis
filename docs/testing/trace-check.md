@@ -18,7 +18,7 @@ The first run uses the script's isolated dependencies, PyYAML and jsonschema.
 Open `build/traceability.md` and follow the file and line number in the
 **Verification** column. The matrix is regenerated on each run and `build/` is
 git-ignored. Omit `--matrix build/traceability.md` to run just the check.
-The second command runs marked tests in `tests/`. The third measures latency separately.
+The second command runs marked tests in `tests/`. The third measures performance separately.
 Use `uv run pytest` for the full suite, including any tests without that marker.
 
 ## Worked example from M0
@@ -107,6 +107,24 @@ The [memory checks](../../tests/invariants/test_memory.py) cover all three custo
 and [process interruption](../../tests/invariants/test_rotation_process.py).
 The [P8 benchmark](../../benchmarks/bench_rotate.py) traces to
 [NFR-003](../requirements/non-functional.md#nfr-003--measure-rotation-cpu-cost).
+
+## M8 benchmarks
+
+The [quality requirements](../requirements/non-functional.md) map to seven
+measurements across five files. Read `benchmarks[].extra_info` in the JSON
+using the [measurement guide](../performance.md#5-how-it-is-measured).
+
+| Requirement | Benchmark | Measurements |
+| --- | --- | --- |
+| NFR-002 | [Small payloads](../../benchmarks/bench_small.py) | P5 seal and open |
+| NFR-003 | [Rotation](../../benchmarks/bench_rotate.py) | P8 header change |
+| NFR-004 | [Throughput](../../benchmarks/bench_throughput.py) | P1 and P2 seal and open |
+| NFR-005 | [Parallel sealing](../../benchmarks/bench_parallel.py) | P11 one versus four whole seals |
+| NFR-006 | [Fresh imports](../../benchmarks/bench_import.py) | P13 median import time |
+
+P12 runs on every PR. [`test_public_surface_imports`](../../tests/unit/test_package.py)
+checks whether importing the package loads Click or the CLI. P13 times only
+the import inside each new interpreter.
 
 ## Add a criterion or extend a test
 

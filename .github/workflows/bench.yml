@@ -1,5 +1,4 @@
 # The benchmark suite on the reference runners (docs/performance.md § 5). Never a PR gate.
-# Until benchmarks/ holds a .py file, every run logs that and skips.
 
 name: Bench
 
@@ -34,20 +33,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: hashFiles('benchmarks/**/*.py') == ''
-        run: echo "no benchmarks yet"
-      - if: hashFiles('benchmarks/**/*.py') != ''
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.2"
           enable-cache: false # runs on release tags
-      - if: hashFiles('benchmarks/**/*.py') != ''
-        run: uv sync --locked --all-extras
-      - if: hashFiles('benchmarks/**/*.py') != ''
-        run: uv run pytest benchmarks --benchmark-only --benchmark-json=bench.json
-      - if: hashFiles('benchmarks/**/*.py') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - run: uv sync --locked --all-extras
+      - name: Record revision, runtime and CPU topology
+        run: |
+          {
+            git rev-parse HEAD
+            git hash-object uv.lock
+            uname -srm
+            uv run python -c 'import platform, cryptography; print(platform.python_implementation(), platform.python_version(), cryptography.__version__)'
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              lscpu || echo "CPU details unavailable"
+              lscpu -p=CPU,CORE,SOCKET,ONLINE || echo "Core topology unavailable"
+              grep Cpus_allowed_list /proc/self/status || echo "CPU affinity unavailable"
+              cat /sys/fs/cgroup/cpu.max || echo "CPU quota unavailable"
+            else
+              sysctl hw.physicalcpu hw.logicalcpu machdep.cpu.brand_string || echo "Core topology unavailable"
+              sysctl hw.optional.arm.FEAT_AES hw.optional.arm.FEAT_PMULL || echo "CPU features unavailable"
+            fi
+          } > runner.txt
+      - run: |
+          uv run pytest benchmarks --benchmark-only --benchmark-json=bench.json
+          test -s bench.json
+          test -s runner.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bench-${{ matrix.os }}
-          path: bench.json
+          path: |
+            bench.json
+            runner.txt
           if-no-files-found: error
