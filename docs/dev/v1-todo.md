@@ -501,8 +501,8 @@ See [v2-django.md](v2-django.md).
 - [x] Ran the [seven benchmarks](../testing/trace-check.md#m8-benchmarks)
   locally, including P5 on the current key schedule.
 - [ ] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.
-  Both candidate artifacts remain pending. [Local measurements](../performance.md#m8-measurements)
-  fell short on P1 sealing and P11.
+  Both candidate artifacts remain pending. [Local medians](../performance.md#m8-measurements)
+  fell short on P1 in both directions and on P11.
 - [x] Re-verified GIL release at the `cryptography` floor on 2026-12-26. Raw
   AES-GCM did not run in parallel at 44.0.0, so
   [ADR-0069](../decisions.md#adr-0069-raise-the-cryptography-floor-to-500) raised

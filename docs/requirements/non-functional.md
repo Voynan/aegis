@@ -28,16 +28,21 @@ The [P8 target](../performance.md#3-objectives) is at most 1 ms per file.
 
 For each direction, warm up on 16 MiB, then process 512 MiB of plaintext
 with raw AES-GCM on 64 KiB segments and immediately with the matching
-local-key operation in the same process. Verify counts and framing. Report
-plaintext GiB/s and the ratio to raw throughput for [P1 and P2](../performance.md#3-objectives).
+local-key operation in the same process. Repeat this pair at least seven times
+and keep every sample. Verify counts and framing. For [P1](../performance.md#3-objectives)
+report the median of the per-pair ratios to raw throughput. For P2 report
+plaintext GiB/s from the median public time.
 
 ### NFR-005 — Measure parallel sealing
 
 Compare aggregate plaintext throughput of four concurrent whole seals with
 one seal using an immutable local vault, separate streams and 512 MiB per
-worker after a 16 MiB warm-up. Report wall time, process CPU time and the
-speedup. [P11](../performance.md#3-objectives) requires at least four physical
-cores. Repeat raw and public calls at the dependency floor to check concurrency.
+worker after a 16 MiB warm-up. In the same round, time raw AES-GCM with the same
+workers and byte counts, as a reference for how far the cipher itself scales.
+Repeat at least five rounds and keep every wall and process CPU time. Report the
+median speedup of both. [P11](../performance.md#3-objectives) requires at least
+four physical cores. Repeat raw and public calls at the dependency floor to
+check concurrency.
 
 ### NFR-006 — Measure import latency
 
