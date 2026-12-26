@@ -384,7 +384,7 @@ two hashes. Targets, the measured baseline and the release gates are in
   `ProcessPoolExecutor`. A `ThreadPoolExecutor` keeps other work responsive and gains less.
   `cryptography` releases the GIL while it encrypts a chunk
   ([ADR-0069](decisions.md#adr-0069-raise-the-cryptography-floor-to-500)), and the Python work
-  between chunks still holds it. On an Apple M1 four threads ran at 0.8× to 1.6× the speed of
+  between chunks still holds it. On an Apple M1 four threads ran at 0.8× to 1.7× the speed of
   one and four processes at 1.4× to 3.2×, depending on the other load of the host. See the
   [M8 measurements](performance.md#m8-measurements).
   There is no async API and no internal threading
