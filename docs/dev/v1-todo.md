@@ -1,9 +1,8 @@
 # Aegis 1.0 — TODO
 
-Working checklist for shipping 1.0, compiled from [`docs/`](../README.md) on 2026-09-14 and
-last reconciled with them on 2026-10-18: after the design review (ADR-0026 to ADR-0037), the
-new [diagrams.md](../diagrams.md), the move of the plans into `docs/dev/`, and the workflow rules
-in [`.claude/rules/`](../../.claude/rules/).
+Working checklist for shipping 1.0, compiled from [`docs/`](../README.md)
+on 2026-09-14 and reconciled with the checkout on 2026-12-26. See the
+[diagrams](../diagrams.md) and [development rules](../../.claude/rules/).
 
 **Not normative.** When this file and a document disagree, the document wins and this file gets
 fixed. It is committed, like [v2-django.md](v2-django.md) beside it; `docs/dev/notes.md`,
@@ -16,8 +15,11 @@ git-ignored.
 
 ## 1. Next actions
 
-- [ ] Start [M8](#m8--documentation-and-public-review) with its specification.
-  M0–M6 are complete. M7 belongs to V2.
+- [ ] Complete the [M8 evidence](#m8--documentation-and-public-review) before M9.
+  Obtain the [reference measurements](../performance.md#m8-measurements),
+  resolve the performance and floor observations and complete the
+  [independent public review](m8-public-review.md). M0–M6 are complete.
+  M7 belongs to V2.
 
 ### Completed prerequisites
 
@@ -47,7 +49,7 @@ git-ignored.
 | M5 — `rotate` | **done** — 2026-12-20 | — |
 | M6 — CLI | **done** — 2026-12-21 | — |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
-| M8 — Docs and public review | ready to start | — |
+| M8 — Docs and public review | **in progress** since 2026-12-26 | [Outstanding evidence](#m8--documentation-and-public-review) |
 | M9 — 1.0 | not started | M8 |
 
 ## 3. Decisions
@@ -210,7 +212,8 @@ CPython 3.11 through 3.14. Coverage on 3.14 reported zero missing lines and bran
 in both modules. The trace checker covered 46/46 criteria. All 38 M2 marker locations
 were verified. The stream tests exercise P6, P10 and segment lifetime on short reads.
 Mutation testing found 350 mutants across the two modules. The tests killed 310,
-37 survived and three timed out. M8 owns the remaining mutation review.
+37 survived and three timed out. The [M8 review](m8-mutation-review.md#earlier-results)
+accounts for those cases separately from its four-module run.
 
 **Earlier code review.** Codex agent `format_reviewer` read both modules line by
 line against v1 and independently reproduced the two local wrap vectors. It approved
@@ -481,17 +484,27 @@ See [v2-django.md](v2-django.md).
 
 ### M8 — Documentation and public review
 
-- [ ] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
-  approved before any other task.
-- [ ] Root README: threat-model paragraph first, install, the sixty-second example, pitfalls,
-  and "reviewed, not audited" in those words.
-- [ ] Every document describes what was actually built — `diagrams.md` included.
-- [ ] 👤 Final review pass on `stream.py`, `envelope.py` and `file-format.md`; every finding fixed
-  or answered in writing; none open that touches the format.
-- [ ] `mutmut` over `stream.py`, `envelope.py`, `format.py`, `context.py`: every surviving mutant
-  killed or explained.
-- [ ] Benchmarks P1, P2, P5, P8, P11, P13 met on `ubuntu-latest` and `macos-latest`; P5
-  re-measured on the new key schedule; the GIL release re-verified at the `cryptography` floor.
+- [x] The author approved the local specification and all eight implementation
+  plans on 2026-12-26 under [ADR-0039](../decisions.md#adr-0039-milestone-specs-and-plans-are-local-working-files).
+- [x] The [README](../../README.md) opens with the threat model and covers
+  installation, pitfalls and “reviewed, not audited”. The [sixty-second example](../../README.md#sixty-seconds)
+  recovered identical bytes across two Python processes on 2026-12-26.
+- [x] Reconciled the documents, including the [diagrams](../diagrams.md),
+  [onboarding guide](../guides/onboarding.md) and [testing index](../testing/README.md),
+  against the implementation and workflows. Public paths are unchanged.
+- [ ] 👤 Complete the [final public pass](m8-public-review.md) on `stream.py`,
+  `envelope.py` and `file-format.md`. Fix or answer every finding in writing
+  and confirm no open finding touches the format. The request is prepared locally.
+- [x] [Mutation review](m8-mutation-review.md) of `stream.py`, `envelope.py`,
+  `format.py` and `context.py` on 2026-12-26. Tests killed 789 of 803 mutants.
+  All 14 survivors are explained and no timeouts remain.
+- [x] Ran the [seven benchmarks](../testing/trace-check.md#m8-benchmarks)
+  locally, including P5 on the current key schedule.
+- [ ] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.
+  Both candidate artifacts remain pending. [Local measurements](../performance.md#m8-measurements)
+  fell short on P1 sealing and P11.
+- [ ] Re-verify GIL release at the `cryptography` floor. Three raw trials
+  with 44.0.0 showed no sustained parallel speedup.
 
 ### M9 — 1.0
 
