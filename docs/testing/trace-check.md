@@ -74,6 +74,7 @@ the corresponding import check from [test_purity.py](../../tests/invariants/test
 The [stream unit tests](../../tests/unit/test_stream.py) pin indexed bytes and the exact EOF
 classes. The [properties](../../tests/property/test_stream.py), [mutation cases](../../tests/adversarial/test_stream.py)
 and [I/O invariants](../../tests/invariants/test_stream_io.py) exercise the sequential entry points.
+M8 added US-008.AC8, which the [final-flag suite](../../tests/adversarial/test_final_flag.py) verifies.
 
 ## M3 public API
 

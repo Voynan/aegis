@@ -151,5 +151,6 @@ pytest_add_cli_args_test_selection = [
   "tests/property/test_format.py",
   "tests/property/test_stream.py",
   "tests/adversarial/test_stream.py",
+  "tests/adversarial/test_final_flag.py",
   "tests/invariants/test_stream_io.py",
 ]

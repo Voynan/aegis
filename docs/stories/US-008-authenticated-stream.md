@@ -15,3 +15,4 @@ Use the [chunk format](../file-format.md#4-chunks) and [sequential algorithm](..
 - **US-008.AC5** — Push operations round-trip across boundary sizes and short I/O. Body mutations fail with only an authenticated prefix delivered.
 - **US-008.AC6** — P6 overhead is exact and P10 allows at most one probe byte beyond the first ciphertext block. Release the previous input segment before filling the next. Encryption allows writing the header before any plaintext read.
 - **US-008.AC7** — The stream module draws no randomness and depends only on errors within Aegis.
+- **US-008.AC8** — For every input length and read pattern, exactly one chunk carries the final flag, and it is the last. Any other combination of flags, every proper prefix, data after the final chunk and the output of an interrupted seal fail to open. The failure has the exact class of the EOF table, and only the authenticated prefix is delivered.
