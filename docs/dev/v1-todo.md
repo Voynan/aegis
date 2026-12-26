@@ -17,7 +17,7 @@ git-ignored.
 
 - [ ] Complete the [M8 evidence](#m8--documentation-and-public-review) before M9.
   Obtain the [reference measurements](../performance.md#m8-measurements),
-  resolve the performance and floor observations and complete the
+  resolve the performance observations and complete the
   [independent public review](m8-public-review.md). M0–M6 are complete.
   M7 belongs to V2.
 
@@ -503,8 +503,11 @@ See [v2-django.md](v2-django.md).
 - [ ] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.
   Both candidate artifacts remain pending. [Local measurements](../performance.md#m8-measurements)
   fell short on P1 sealing and P11.
-- [ ] Re-verify GIL release at the `cryptography` floor. Three raw trials
-  with 44.0.0 showed no sustained parallel speedup.
+- [x] Re-verified GIL release at the `cryptography` floor on 2026-12-26. Raw
+  AES-GCM did not run in parallel at 44.0.0, so
+  [ADR-0069](../decisions.md#adr-0069-raise-the-cryptography-floor-to-500) raised
+  the floor to 50.0. The [version check](../performance.md#m8-measurements)
+  shows four workers using more than three cores from 50.0.0.
 
 ### M9 — 1.0
 

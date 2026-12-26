@@ -82,6 +82,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted |
 | [0067](#adr-0067-accept-the-m2-implementation-review) | Accept the M2 implementation review | accepted |
 | [0068](#adr-0068-set-reviewability-limits-for-cryptographic-modules) | Set reviewability limits for cryptographic modules | accepted |
+| [0069](#adr-0069-raise-the-cryptography-floor-to-500) | Raise the `cryptography` floor to 50.0 | accepted |
 
 ---
 
@@ -1978,6 +1979,52 @@ exception would leave future contributors without a reproducible rule.
 CI checks complexity, import boundaries and coverage. Reassess the design if
 a change exceeds a limit. The [M8 public review](roadmap.md#m8--documentation-and-public-review)
 remains a release requirement.
+
+---
+
+## ADR-0069: Raise the `cryptography` floor to 50.0
+
+**Status.** Accepted by the maintainer on 2026-12-26. Replaces the `>=44.0`
+floor of [stack.md § 3.2](stack.md#32-cryptography).
+
+**Context.** [architecture.md § 8](architecture.md#8-concurrency) recommends a
+thread pool for whole seals, and [P11](performance.md#3-objectives) sets a
+target for it. Neither can hold unless AES-GCM releases the GIL.
+`cryptography` does so from 50.0.0, for inputs of 2,048 bytes or more
+([PR 15361](https://github.com/pyca/cryptography/pull/15361)). On an Apple M1,
+raw AES-GCM on four threads ran at 1.00–1.01× the speed of one from 44.0.0 to
+49.0.0, and at 2.90–3.08× from 50.0.0 to 51.0.1
+([measurements](performance.md#m8-measurements)).
+
+**Decision.** Publish `cryptography>=50.0`, without a ceiling. The Python
+floor stays at 3.11.
+
+**Why.** Below 50.0 no change in Aegis can make threads encrypt in parallel.
+On 2026-12-26 OSV also listed seven advisories for 44.0.0, two of them in the
+bundled OpenSSL, and none for 50.0.0.
+
+**What the floor does not settle.** Releasing the GIL is necessary for P11,
+not sufficient. Four whole seals at 50.0.0 still run at 0.92× the speed of
+one, because the Python work around each chunk holds the GIL. P11 stays open.
+
+The absence of an advisory does not make 50.0.0 current either. It bundles
+OpenSSL 4.0.1. The wheels of 50.0.1 and 50.0.2 moved to OpenSSL 4.0.2 and
+4.0.3, both security releases. None of the fixes listed for them names
+AES-GCM, HKDF or SHA-256, the only primitives Aegis uses, so the floor does
+not follow them. This reads the raise policy of [stack.md § 3.2](stack.md#32-cryptography)
+as covering the OpenSSL fixes that affect those primitives. A new installation resolves to the latest version, and
+applications that pin should pin the latest too.
+
+**Alternatives considered.** Keeping 44.0 and documenting the difference
+leaves the behaviour to whichever version an application happens to pin.
+Raising to 50.0.2 or 51.0 would exclude more pinned applications without a
+change that Aegis can observe.
+
+**Consequences.** An application that pins `cryptography` below 50.0 cannot
+install Aegis. `cryptography` 49.0.0 removed support for Intel Macs and 32-bit
+Windows, wheels included. On those platforms `pip` falls back to a source
+build that needs Rust and OpenSSL and that upstream no longer supports. The
+[README](../README.md#try-the-checkout) says so beside the install command.
 
 ---
 

@@ -379,9 +379,12 @@ two hashes. Targets, the measured baseline and the release gates are in
   `.aegis-rotate` sibling. Coordinate readers that require a consistent snapshot.
   Independent files can rotate concurrently under the same vault if its source
   is thread-safe. [Rotation recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
-- Encryption is CPU-bound. To use more cores, run whole `seal` calls in a `ThreadPoolExecutor`
-  or `ProcessPoolExecutor`. Thread scaling depends on the installed runtime and
-  workload. See the [M8 measurements](performance.md#m8-measurements).
+- Encryption is CPU-bound. To use more cores for it, run whole `seal` calls in a
+  `ProcessPoolExecutor`: four processes ran at 2.50× the speed of one. A `ThreadPoolExecutor`
+  keeps other work responsive but adds no sealing throughput yet. `cryptography` releases the
+  GIL while it encrypts a chunk
+  ([ADR-0069](decisions.md#adr-0069-raise-the-cryptography-floor-to-500)), and the Python work
+  between chunks still holds it. See the [M8 measurements](performance.md#m8-measurements).
   There is no async API and no internal threading
   ([ADR-0007](decisions.md#adr-0007-no-async-api-in-10)). An async server reads one chunk per
   thread hop ([usage.md § 10](usage.md#10-django-and-other-web-frameworks)).

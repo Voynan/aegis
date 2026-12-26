@@ -1,8 +1,8 @@
 # Stack
 
 Every dependency and tool, the version policy for each, and why it was chosen over the
-alternatives. Floors are as of 2026-09-14; the versions locked in `uv.lock` are those of
-**2026-10-19**, when M0 created it.
+alternatives. Floors are as of 2026-09-14, except where an ADR dates a later one. The versions
+locked in `uv.lock` are those of **2026-10-19**, when M0 created it.
 
 ---
 
@@ -25,7 +25,7 @@ alternatives. Floors are as of 2026-09-14; the versions locked in `uv.lock` are 
 | Layer | Choice | Version policy |
 |---|---|---|
 | Language | CPython | 3.11–3.14 ([ADR-0023](decisions.md#adr-0023-python-floor-follows-cpythons-support-window)) |
-| Cryptography | `cryptography` | `>=44.0`, no ceiling |
+| Cryptography | `cryptography` | `>=50.0`, no ceiling ([ADR-0069](decisions.md#adr-0069-raise-the-cryptography-floor-to-500)) |
 | Build backend | Hatchling | pinned in `[build-system]` ([ADR-0022](decisions.md#adr-0022-hatchling-as-the-build-backend)) |
 | Project and environment tool | `uv` | `required-version`, pinned in CI ([ADR-0024](decisions.md#adr-0024-uv-for-development-and-ci)) |
 | Distribution | PyPI `aegis-voynan`, pure-Python wheel + sdist | [ADR-0018](decisions.md#adr-0018-distribute-as-aegis-voynan-import-as-aegis) |
@@ -74,19 +74,27 @@ Used for exactly two primitives, and nothing else:
 | `cryptography.hazmat.primitives.ciphers.aead.AESGCM` | chunk encryption, local DEK wrap |
 | `cryptography.hazmat.primitives.kdf.hkdf.HKDF` | the per-file key schedule (body key, nonce prefix, commitment) and the wrap key |
 
-`AESGCM.encrypt_into`/`decrypt_into` and `HKDF.extract` arrived in `cryptography` 47.0. They
-would save one allocation per chunk and two HMACs per file. They are an optimization for a
-later floor raise, not a 1.0 requirement; the code uses one path, the one the floor supports.
+`AESGCM.encrypt_into` and `decrypt_into` stay unused although the floor has them. A reused
+output buffer could change under a destination that keeps a reference to it. At the floor a
+failed `decrypt_into` also leaves the unauthenticated plaintext in the buffer (51.0.0 and later
+clear it). `HKDF.extract` would save two HMACs per file, and P5 meets its target locally without it.
 
-- **Floor `>=44.0`** (2024-11). `cryptography` maintains only its latest release, so a floor
-  is a courtesy to applications that pin, not a support branch. 44.0 ships `abi3` wheels
-  that install on every Python in the matrix.
+- **Floor `>=50.0`** (2026-07). It is the first release that frees the GIL during AES-GCM, which
+  the [thread pool advice](architecture.md#8-concurrency) needs
+  ([ADR-0069](decisions.md#adr-0069-raise-the-cryptography-floor-to-500)). `cryptography`
+  maintains only its latest release, so a floor is a courtesy to applications that pin, not a
+  support branch.
+- **Platforms.** One `abi3` wheel per platform covers every Python in the matrix. `cryptography`
+  49.0.0 removed support for Intel Macs and 32-bit Windows, wheels included. `pip` falls back to
+  a source build there, which needs Rust and OpenSSL and which upstream no longer supports.
 - **Both ends are tested.** CI runs the locked (latest) resolution and a
   floor job that installs exactly the published floors with `uv pip install --resolution
   lowest-direct` ([ADR-0040](decisions.md#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock))
   ([tests.md § 9](tests.md#9-ci)). A floor that is not tested is a guess.
-- **Raised** in a minor Aegis release when `cryptography` fixes something that touches
-  AES-GCM, HKDF or its bundled OpenSSL.
+- **Raised** in a minor Aegis release when `cryptography`, or the OpenSSL its wheels bundle,
+  fixes something that affects AES-GCM, HKDF or SHA-256.
+- **The floor is not a recommendation.** 50.0.0 bundles OpenSSL 4.0.1, and later releases ship
+  newer security fixes. An application that pins should pin the latest version.
 - **Never a ceiling.**
 - Its wheels bundle OpenSSL, which provides the AES hardware acceleration the performance
   objectives assume ([performance.md § 4](performance.md#4-reference-hardware)).
@@ -171,7 +179,7 @@ authors = [{ name = "Kaio Vinícios" }]
 keywords = ["encryption", "aes-gcm", "envelope-encryption", "streaming", "kms"]
 classifiers = [ … ]                  # Planning; Python 3.11–3.14; Security :: Cryptography; Typed
                                      # no license classifier: `license` is an SPDX expression (PEP 639)
-dependencies = ["cryptography>=44.0"]
+dependencies = ["cryptography>=50.0"]
 
 [project.optional-dependencies]      # published: what users can ask for
 cli = ["click>=8.1"]                 # [django] arrives with the V2 adapter (ADR-0034)

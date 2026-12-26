@@ -23,7 +23,7 @@ classifiers = [
   "Topic :: Security :: Cryptography",
   "Typing :: Typed",
 ]
-dependencies = ["cryptography>=44.0"]
+dependencies = ["cryptography>=50.0"]
 
 [project.optional-dependencies]      # published: what users can ask for
 cli = ["click>=8.1"]                 # [django] arrives with the V2 adapter (ADR-0034)
