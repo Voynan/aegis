@@ -7,10 +7,15 @@ outreach in a [venue read by cryptographers](../roadmap.md#m8--documentation-and
 
 ## Scope
 
-The proposed snapshot is [`ac8e65d8be8f82c17e6fd2fde2092880794664d5`](https://github.com/Voynan/aegis/commit/ac8e65d8be8f82c17e6fd2fde2092880794664d5).
-The working copies of the three files matched the Git objects below.
+**Superseded on 2026-12-26.** [ADR-0070](../decisions.md#adr-0070-read-one-block-ahead)
+changed `stream.py` and two sentences of `file-format.md`, without changing the
+v1 bytes. A new snapshot replaces the one below once the change is on `main`.
+Send no invitation for the old one.
 
-| Artifact at the proposed revision | Git blob |
+The superseded snapshot is [`ac8e65d8be8f82c17e6fd2fde2092880794664d5`](https://github.com/Voynan/aegis/commit/ac8e65d8be8f82c17e6fd2fde2092880794664d5).
+The three files matched the Git objects below.
+
+| Artifact at the superseded revision | Git blob |
 | --- | --- |
 | [Stream](https://github.com/Voynan/aegis/blob/ac8e65d8be8f82c17e6fd2fde2092880794664d5/src/aegis/stream.py) | `17f4f484b6554bfd2bdb59f425fafc4934bdc07e` |
 | [Envelope](https://github.com/Voynan/aegis/blob/ac8e65d8be8f82c17e6fd2fde2092880794664d5/src/aegis/envelope.py) | `43b0f8425f215f225789801dc75f93cddb6c1813` |

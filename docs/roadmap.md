@@ -102,7 +102,8 @@ The risky modules. Written last among the primitives, first among the crypto.
   ([ADR-0031](decisions.md#adr-0031-the-stream-io-contract-full-segments-full-writes-blocking-streams)).
 - Both pure with respect to randomness: the DEK, salt, KEK and AAD arrive as parameters
   ([architecture.md § 4](architecture.md#4-the-purity-boundary-randomness-lives-at-the-edges)).
-- Forward-only I/O through iterators; never seeks, never buffers more than one segment.
+- Forward-only I/O through iterators; never seeks, never buffers more than two segments (one
+  until [ADR-0070](decisions.md#adr-0070-read-one-block-ahead)).
 - **Request public review of `stream.py` and `envelope.py`** when the DoD below is met (Q19).
 
 **DoD:**

@@ -89,7 +89,7 @@ the two write checks changed. The old `x_write_all` 20, 21, 24–27 and 31,
 was killed in the first M8 run. The other two timeouts are identified above.
 Totals below come from a fresh run with all four modules.
 
-## Final accounting
+## Accounting before the read-ahead change
 
 On macOS arm64, CPython 3.11.17 and mutmut 3.8.1, copy `src/`, `tests/`,
 `pyproject.toml`, `uv.lock`, `README.md`, `LICENSE` and `SECURITY.md` into a
@@ -114,3 +114,35 @@ versions and the current contracts.
 | `envelope.py` | 99 | 3 | 102 |
 | `stream.py` | 244 | 2 | 246 |
 | **All** | **789** | **14** | **803** |
+
+## Accounting after the read-ahead change
+
+[ADR-0070](../decisions.md#adr-0070-read-one-block-ahead) changed `stream.py` on
+2026-12-26. We repeated the commands above in a new directory on macOS arm64
+with CPython 3.11.17 and mutmut 3.10.0. The selection now includes the
+[final-flag suite](../../tests/adversarial/test_final_flag.py).
+
+| Input | Git blob |
+| --- | --- |
+| [`stream.py`](../../src/aegis/stream.py) | `7be5907e50d4ea3f31f4a026caeb905d8adeeebd` |
+| [Final-flag suite](../../tests/adversarial/test_final_flag.py) | `a46d63c118e57efe671f78062923f2188bf43052` |
+| [Stream tests](../../tests/unit/test_stream.py) | `0dec229e5218a1d5a9fba4bb915eb4b1c14947bf` |
+| `pyproject.toml` | `a21d035ee5c27201935961e5b3cc2d4043995d4f` |
+
+| Module | Killed | Explained survivors | Total |
+| --- | ---: | ---: | ---: |
+| `context.py` | 185 | 4 | 189 |
+| `format.py` | 261 | 5 | 266 |
+| `envelope.py` | 99 | 3 | 102 |
+| `stream.py` | 251 | 2 | 253 |
+| **All** | **796** | **14** | **810** |
+
+The survivors are the 14 explained above, with the same IDs. In `stream.py`
+they are `x_write_all` 28 and `x__nonce` 6. Every mutant of the new
+`x__read_ahead` and `x_body_cipher` and of both iterators was killed, so none
+that changes the final flag, the look-ahead or the retry survives.
+
+A first run left one timeout, `x_iter_encrypt` 33. It inverts the stop
+condition, so the writer never ends on empty input, and the new suite collected
+its output without a limit. The suite now stops at five chunks and the mutant
+fails an assertion.

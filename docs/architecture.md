@@ -150,8 +150,9 @@ boundary has been violated.
 
 **Sealing never seeks; unsealing seeks only when it can.** `seal`, `unseal`, `sealed` and
 `rewrap` treat their streams as forward-only, so a pipe, a socket, an HTTP body or a `BytesIO`
-all work identically. After a full segment, sealing probes one byte to decide whether the segment is the
-last ([file-format.md § 6.1](file-format.md#61-sealing)); it never rewinds to patch what it
+all work identically. Sealing reads the next segment before it encrypts the current one, to know
+whether the current one is the last ([file-format.md § 6.1](file-format.md#61-sealing),
+[ADR-0070](decisions.md#adr-0070-read-one-block-ahead)); it never rewinds to patch what it
 already wrote. `unsealed` seeks when its source is seekable, to authenticate the final chunk
 and to serve random access ([file-format.md § 6.3](file-format.md#63-random-access)). `rotate`
 seeks, on a real file.
@@ -349,8 +350,8 @@ FileKey(primary="/run/secrets/aegis_key_v2", previous=["/run/secrets/aegis_key_v
 
 ## 7. Memory and performance model
 
-**Peak memory is O(chunk size), not O(file size)** — one 64 KiB plaintext segment, one 65552-byte
-ciphertext chunk, a header of at most 4 169 bytes, and Python's own overhead. Nothing
+**Peak memory is O(chunk size), not O(file size)** — two input blocks and one output block of
+about 64 KiB each, a header of at most 4 169 bytes, and Python's own overhead. Nothing
 accumulates. This holds for `seal`, `unseal`, `unseal_to_path`, and both readers, seekable or
 not. A 512 MB run must stay under a fixed ceiling measured by `tracemalloc`, and that ceiling is
 a test, not a README claim ([tests.md § 5](tests.md#5-layer-4--constant-memory-as-a-tested-invariant)).
@@ -380,11 +381,12 @@ two hashes. Targets, the measured baseline and the release gates are in
   Independent files can rotate concurrently under the same vault if its source
   is thread-safe. [Rotation recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 - Encryption is CPU-bound. To use more cores for it, run whole `seal` calls in a
-  `ProcessPoolExecutor`: four processes ran at 2.50× the speed of one. A `ThreadPoolExecutor`
-  keeps other work responsive but adds no sealing throughput yet. `cryptography` releases the
-  GIL while it encrypts a chunk
+  `ProcessPoolExecutor`. A `ThreadPoolExecutor` keeps other work responsive and gains less.
+  `cryptography` releases the GIL while it encrypts a chunk
   ([ADR-0069](decisions.md#adr-0069-raise-the-cryptography-floor-to-500)), and the Python work
-  between chunks still holds it. See the [M8 measurements](performance.md#m8-measurements).
+  between chunks still holds it. On an Apple M1 four threads ran at 0.8× to 1.6× the speed of
+  one and four processes at 1.4× to 3.2×, depending on the other load of the host. See the
+  [M8 measurements](performance.md#m8-measurements).
   There is no async API and no internal threading
   ([ADR-0007](decisions.md#adr-0007-no-async-api-in-10)). An async server reads one chunk per
   thread hop ([usage.md § 10](usage.md#10-django-and-other-web-frameworks)).

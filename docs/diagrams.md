@@ -208,7 +208,7 @@ flowchart LR
 ## 5. Sealing, step by step
 
 **The context is checked before any I/O, the header is written before any plaintext is read,
-and then the body streams through one segment at a time.**
+and then the body streams through, one segment behind the read.**
 
 ```mermaid
 sequenceDiagram
@@ -236,7 +236,7 @@ sequenceDiagram
         Note over V: no custody record — the DEK goes back in the Receipt
     end
     V->>D: header core + custody record
-    loop each 64 KiB segment, probe one byte at a full boundary
+    loop each 64 KiB segment, once the next one has been read
         V->>S: request the next block from iter_encrypt
         S-->>V: ciphertext + 16-byte tag
         V->>D: write_all for this block
@@ -248,10 +248,11 @@ sequenceDiagram
   ciphertext and any `--key-out` file. It writes the receipt's raw key
   and closes that file first. A late error flushing the ciphertext leaves
   a complete key available. [Output failures](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
-- **Memory.** Exactly one segment is in flight at any time, which is what keeps memory constant
+- **Memory.** At most two segments are in flight at any time, which is what keeps memory constant
   for a file of any size.
 - **Reading ahead.** The writer must know whether a segment is the last before encrypting it, so
-  it probes one byte after a full segment and carries that byte into the next segment.
+  it reads the next one first. An empty next segment makes the current one final
+  ([ADR-0070](decisions.md#adr-0070-read-one-block-ahead)).
 - **The pull form.** `vault.sealed(src, context=…)` emits the header on demand. Its receipt
   stays `None` until the reader reaches EOF successfully
   ([file-format.md § 6.1](file-format.md#61-sealing)).
