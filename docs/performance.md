@@ -152,6 +152,15 @@ benchmarks/
   which cancels most runner noise.
 - **One interpreter.** Both reference runners use CPython 3.14, pinned in
   [bench.yml](../.github/workflows/bench.yml).
+- **Repeated rounds.** One pair can mislead: the first opening pair of the run below gave
+  93.0 % while the median was 48.4 %. P1 and P2 use seven pairs, P11 five rounds, and the
+  verdict is the median. For P1 it is the median of the per-pair ratios, not the ratio of
+  two medians. The artifact keeps every sample.
+- **Raw parallel reference.** Each P11 round also times raw AES-GCM with one and four workers.
+  Its workers reuse one segment each, so it is the ceiling of the cipher and leaves out the
+  memory bandwidth that whole seals need.
+- **Checked arithmetic.** A [unit test](../tests/unit/test_benchmark_statistics.py) computes the
+  P1, P2 and P11 verdicts from fixed samples on every pull request.
 - **Sizes:** a 16 MiB warm-up, then 512 MiB. Sources are pre-allocated or generator-backed,
   and the sink discards, so disk speed never enters the result.
 - **Latency:** at least 20 000 iterations after warm-up with `perf_counter_ns`, reporting
@@ -170,9 +179,10 @@ intervals. The plugin's outer time can include an entire pair or batch.
 
 | Objective | Calculation |
 | --- | --- |
-| P1, P2 | Check equal plaintext counts. Divide `raw_ns` by `public_ns` for efficiency, and plaintext GiB by public seconds for throughput. Both paths process 64 KiB segments. Inputs for opening are encrypted before timing. |
+| P1 | Divide each `raw_ns` by the `public_ns` at the same position and take the median. It equals `efficiency`. Both paths process `bytes_per_sample` in 64 KiB segments. Inputs for opening are encrypted before timing. |
+| P2 | Divide `bytes_per_sample` in GiB by the median of `public_ns` in seconds. It equals `gib_s`. |
 | P5, P8 | Read `p50_us` and `p99_us` from 20,000 calls per case after 100 warm-up calls. |
-| P11 | Divide `four_bytes / four_ns` by `one_bytes / one_ns`. Each worker has a separate source and sink. Use elapsed time for the group. CPU time helps interpret concurrency. |
+| P11 | Each row of `samples` holds seal × 1, seal × 4, raw × 1 and raw × 4, each as bytes, wall ns and CPU ns. Four times the wall time of one worker, divided by that of four, gives a speedup. The medians are `speedup` and `raw_speedup`. Each worker has a separate source and sink. |
 | P13 | Take the median of `samples_ns` and divide by 1,000,000. Each child times only the import, including `cryptography`. |
 
 ### Local M5 measurement
@@ -187,30 +197,38 @@ Release checks still require both reference runners.
 
 ### M8 measurements
 
-**Local run on 2026-12-26.** Apple M1, eight physical cores, AES and PMULL,
-macOS 27.2.1 arm64, CPython 3.14.7 with the GIL, `cryptography` 50.0.2 and
-`pytest-benchmark` 5.3.1. The new benchmarks ran against the unchanged library
-at `ac8e65d8be8f82c17e6fd2fde2092880794664d5` with `uv.lock` blob
-`1d45433d16e17b52ec85fd7d873865d29b4e0003`. The benchmark changes were local.
-No comparable v1 release exists for the regression rule.
+**Before the read-ahead change, 2026-12-26.** Apple M1, eight physical cores,
+AES and PMULL, macOS 27.2.1 arm64, `pytest-benchmark` 5.3.1. `src/` is identical
+to `ac8e65d8be8f82c17e6fd2fde2092880794664d5` and the `uv.lock` blob is
+`6b00d9cee3cb340c522867784e2cda3091d3739a`. The locked environment has CPython
+3.14.7 and `cryptography` 51.0.1. The [floor environment](decisions.md#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock)
+has CPython 3.11.17 and `cryptography` 50.0.0. The range of the samples follows
+each median. The host was not idle (load average 2.2). No comparable v1 release
+exists for the regression rule.
 
-| Objective | Local result | Target | ubuntu-latest | macos-latest |
-| --- | --- | --- | --- | --- |
-| P1 seal | **55.22%**, below target | ≥ 75% | pending | pending |
-| P1 unseal | 79.07% | ≥ 75% | pending | pending |
-| P2 seal | 3.00 GiB/s | ≥ 1 GiB/s | pending | pending |
-| P2 unseal | 1.86 GiB/s | ≥ 1 GiB/s | pending | pending |
-| P5 seal, p50 / p99 | 25.29 / 30.37 µs | ≤ 50 / 200 µs | pending | pending |
-| P5 unseal, p50 / p99 | 25.62 / 32.96 µs | ≤ 50 / 200 µs | pending | pending |
-| P8 rotation, p50 / p99 | 24.75 / 29.21 µs | ≤ 1,000 µs | pending | pending |
-| P11 whole seals | **1.01×**, below target | ≥ 2× on ≥ 4 physical cores | pending | pending |
-| P13 import | 39.91 ms | ≤ 50 ms | pending | pending |
+| Objective | Locked | Floor | Target |
+| --- | --- | --- | --- |
+| P1 seal | **55.0 %** (52.1–58.7), below target | **52.7 %** (52.1–56.0), below target | ≥ 75 % |
+| P1 unseal | **48.4 %** (47.5–93.0), below target | **51.7 %** (50.2–66.2), below target | ≥ 75 % |
+| P2 seal | 3.07 GiB/s (2.56–3.14) | 2.94 GiB/s (2.90–2.97) | ≥ 1 GiB/s |
+| P2 unseal | 2.72 GiB/s (1.90–2.77) | 2.86 GiB/s (2.20–2.90) | ≥ 1 GiB/s |
+| P5 seal, p50 / p99 | 23.71 / 26.12 µs | not measured | ≤ 50 / 200 µs |
+| P5 unseal, p50 / p99 | 23.79 / 25.88 µs | not measured | ≤ 50 / 200 µs |
+| P8 rotation, p50 / p99 | 22.87 / 24.25 µs | not measured | ≤ 1,000 µs |
+| P11 whole seals | **0.87×** (0.81–1.14), below target | **0.92×** (0.84–1.01), below target | ≥ 2× on ≥ 4 physical cores |
+| Raw AES-GCM in the P11 rounds | 2.90× (2.56–3.36) | 2.53× (2.26–2.90) | reference |
+| P13 import | 40.57 ms (40.10–61.92) | not measured | ≤ 50 ms |
 
-Raw and public times in nanoseconds were 92,004,500 and 166,624,542 for
-sealing and 212,851,875 and 269,186,250 for opening. One whole seal took
-202,057,375 ns and four took 801,542,667 ns. An earlier complete run also
-missed P1 on opening (60.51%). These single-pair results vary with the host.
-The [reference runners](#4-reference-hardware) still need to measure this revision.
+P1 misses its target in both directions. P11 misses it while raw AES-GCM scales
+on the same host. Four whole seals kept only 1.2 cores busy (CPU / wall), so
+most of their time goes to Python work that holds the GIL. Both
+[reference runners](#4-reference-hardware) still need to measure every objective.
+
+**Single-pair run, earlier on 2026-12-26.** The first version of these
+benchmarks timed one pair per direction, with CPython 3.14.7, `cryptography`
+50.0.2 and the same `src/`. It gave P1 55.22 % for sealing and 79.07 % for
+opening, P2 3.00 and 1.86 GiB/s, and P11 1.01×. The opening value was an outlier of the first pair and
+does not show that P1 was met. Another run of that version gave 60.51 %.
 
 **Floor check at 44.0.0, the floor until 2026-12-26.** In an isolated [lowest-direct environment](decisions.md#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock)
 with CPython 3.11.17, `cryptography` 44.0.0 and Click 8.1.0, we repeated

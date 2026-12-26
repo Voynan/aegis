@@ -156,7 +156,7 @@ latest release on the newest ([dev/v2-django.md](dev/v2-django.md)).
   part of the published metadata: `pip install "aegis-voynan[dev]"` would install our
   linters into a user's environment. A group never leaves the repository.
 - **Wheel** `py3-none-any`. **sdist** includes `tests/vectors/`, so downstream packagers can
-  run the frozen vectors, and `tools/`, which the unit tests load. Its contents are an
+  run the frozen vectors, and `tools/` and `benchmarks/`, which the unit tests load. Its contents are an
   allowlist (`only-include`), not "whatever is not ignored": Hatchling reads only the root
   `.gitignore` and includes untracked files, so a local build could otherwise ship a stray
   file.
@@ -202,7 +202,7 @@ aegis = "aegis.cli.__main__:main"
 packages = ["src/aegis"]             # installed as `aegis` (ADR-0025)
 
 [tool.hatch.build.targets.sdist]     # an allowlist: a local build never ships untracked files
-only-include = ["src", "tests", "tools", "docs", "LICENSE", "README.md", "SECURITY.md", "pyproject.toml"]
+only-include = ["src", "tests", "benchmarks", "tools", "docs", "LICENSE", "README.md", "SECURITY.md", "pyproject.toml"]
 
 [tool.uv]
 required-version = ">=0.12"
