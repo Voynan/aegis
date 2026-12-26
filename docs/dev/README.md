@@ -14,3 +14,6 @@ to their tests and benchmark. The [M4 review record](m4-vector-review.md)
 identifies the accepted reference, its commit and digest, the reviewers and the checked offsets.
 The [milestone validation](milestone-validation.md) records the 2026-12-24 closure
 of M2–M4 and the earlier M0–M4 checks.
+The [M8 mutation review](m8-mutation-review.md) accounts for all four modules.
+The [benchmark results](../performance.md#m8-measurements) and
+[public review record](m8-public-review.md) identify the remaining M8 work.

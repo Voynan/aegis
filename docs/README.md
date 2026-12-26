@@ -74,7 +74,9 @@ The checkout includes the [five M6 commands](usage.md#9-cli).
 The [M6 CLI milestone](dev/v1-todo.md#m6--cli) closed on 2026-12-21 under
 [ADR-0058](decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria).
 [M8 documentation and public review](dev/v1-todo.md#m8--documentation-and-public-review)
-is ready to start.
+started on 2026-12-26. The [mutation review](dev/m8-mutation-review.md)
+is complete. The [performance checks](performance.md#m8-measurements)
+and [final public review](dev/m8-public-review.md) remain open before 1.0.
 The published version `0.0.0` reserves the package name. See the [v1 checklist](dev/v1-todo.md)
 for status and the [traceability guide](testing/trace-check.md) for test evidence.
 
@@ -105,11 +107,12 @@ decided or moved to the V2 plan. Q27–Q46 were raised by the review of 2026-10-
 | Claims corrected | Q34, Q35 | security.md §§ 1, 3, 5.2 |
 | Moved to V2 | Q4, Q16, Q39, Q41, Q42 | ADR-0034, [dev/v2-django.md](dev/v2-django.md) |
 
-Two decisions called for action by a maintainer:
+The maintainer tracks the early requests and the final review separately.
 
 | Action | Due | Why |
 |---|---|---|
 | Publish the `0.0.0` placeholder that reserves `aegis-voynan` (Q18) | completed at M0 | [release evidence](dev/v1-todo.md#1-next-actions) |
-| Public review of [file-format.md](file-format.md) (Q19) | posts received no replies, further requests deferred indefinitely | M2 proceeds with the independent agent’s format review ([ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)) |
+| Early review of [file-format.md](file-format.md) (Q19) | No replies. Further early requests deferred indefinitely. | M2 used the agent’s format review under [ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests). |
+| [Final public review](roadmap.md#m8--documentation-and-public-review) | M8, before 1.0 | Independent review of `stream.py`, `envelope.py` and the v1 format remains open. |
 
 Questions for the Django adapter (V2-Q1 to V2-Q7) live in [dev/v2-django.md](dev/v2-django.md).
