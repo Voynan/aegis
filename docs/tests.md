@@ -43,7 +43,7 @@ tests/
 ├── vectors/v1.json            # frozen. Read-only forever.
 ├── unit/                      # format, context, envelope, keys, errors
 ├── property/                  # round-trip, short reads, readers, canonicalization
-├── adversarial/               # the mutation property
+├── adversarial/               # the mutation property and the final flag
 ├── invariants/                # memory ceiling, rotation body-identity, dogfood imports
 └── integration/               # the CLI
 benchmarks/                    # separate suite, separate command
@@ -240,6 +240,13 @@ For a rejected input, assert the exact exception wherever the design specifies o
 The EOF table defines when truncation yields `TruncatedFile`. The header and
 key-recovery rules specify `MalformedHeader`, `UnknownKek` and `KeyMismatch`.
 [Unsealing rules](file-format.md#62-unsealing)
+
+**The final flag has a suite of its own.** It is the only thing that reveals a cut
+file, so [test_final_flag.py](../tests/adversarial/test_final_flag.py) does not trust
+the library to check itself. It recovers each chunk's flag by trying both nonces with
+`AESGCM` directly, and derives the expected flags from the length alone. It opens all
+2ⁿ flag patterns of one to four chunks, cuts at and around every block boundary,
+appended data and sources that lose the connection ([US-008.AC8](stories/US-008-authenticated-stream.md)).
 
 Hypothesis settings: `derandomize=False` in CI, with a nightly high-`max_examples` run, so that
 CI stays fast but coverage keeps growing. The example database (`.hypothesis/`) is git-ignored;
