@@ -160,6 +160,9 @@ benchmarks/
   64 KiB segments from its own source, encrypts them and writes to the same kind of sink as a
   seal, without a header, AAD, read-ahead or final flag. The two sides swap order on every
   other round.
+  It allocates each output, as a seal does. A loop that reuses one buffer with `encrypt_into`
+  can be faster: Aegis gave 74 % to 92 % of it in four local sessions. Aegis does not use that
+  call ([stack.md § 3.2](stack.md#32-cryptography)).
 - **Raw parallel reference.** Each round ends with raw AES-GCM on one reused segment per
   worker. It leaves out reading and writing, so it shows how far the cipher itself scales and
   whether the GIL is released.
@@ -299,21 +302,23 @@ throughput of `cryptography`. Sessions that timed them apart varied much more.
 
 **P11 with its current target, 2026-12-26.** [ADR-0071](decisions.md#adr-0071-measure-p11-against-cryptography)
 replaced the 2× target with a ratio to the same job. The [benchmark](../benchmarks/bench_parallel.py)
-(blob `a03527e6`, `src/` tree `cd7413f6`) ran three times in each environment, alternated, on
-the same Apple M1 at a load average between 4.6 and 6.3. Each value is the median of five rounds,
-with the range in parentheses.
+(blob `d63ed101`, `src/` tree `cd7413f6`) ran three times in each environment, alternated, on
+the same Apple M1 under heavy load from other work, with a load average between 13 and 23. Each
+value is the median of six rounds, with the range in parentheses.
 
 | Run | Aegis ÷ `cryptography`, target ≥ 75 % | Speedup, Aegis | Speedup, `cryptography` | Speedup, raw |
 | --- | --- | ---: | ---: | ---: |
-| Locked, 1 | 90.6 % (82.0–94.5) | 1.56× | 1.59× | 2.54× |
-| Locked, 2 | 91.6 % (67.1–288.4) | 1.62× | 1.49× | 2.73× |
-| Locked, 3 | 84.7 % (82.1–93.3) | 1.54× | 1.69× | 2.49× |
-| Floor, 1 | 93.7 % (80.1–113.5) | 1.78× | 1.66× | 2.36× |
-| Floor, 2 | 81.9 % (77.0–93.1) | 1.54× | 1.68× | 2.62× |
-| Floor, 3 | 75.6 % (69.7–83.3) | 1.35× | 1.60× | 2.23× |
+| Locked, 1 | 89.6 % (47.1–98.1) | 1.28× | 1.41× | 2.01× |
+| Locked, 2 | 76.2 % (74.7–81.9) | 1.35× | 1.62× | 2.39× |
+| Locked, 3 | 75.6 % (70.8–85.7) | 1.31× | 1.57× | 2.54× |
+| Floor, 1 | 79.4 % (67.2–95.1) | 1.39× | 1.68× | 2.03× |
+| Floor, 2 | 75.3 % (71.2–84.2) | 1.39× | 1.69× | 2.36× |
+| Floor, 3 | 77.8 % (71.7–93.0) | 1.38× | 1.70× | 2.40× |
 
-Every run passes. The third one at the floor is close to the limit. On a quiet Apple M1
-expect about 1.6× from four threads. Use processes for more.
+Every run passes, four of them by less than three points. An earlier set of five rounds, at a
+load average of 4.6 to 6.3, gave 75.6 % to 93.7 %. One exploratory session of twelve rounds under
+the heavy load gave 72.2 % in both environments, below the limit. These local figures do not
+settle P11. Aegis speedups across both sets were 1.28× to 1.78×, an observation and not a promise.
 
 **Single-pair run, earlier on 2026-12-26.** The first version of these
 benchmarks timed one pair per direction, with CPython 3.14.7, `cryptography`
