@@ -146,3 +146,38 @@ A first run left one timeout, `x_iter_encrypt` 33. It inverts the stop
 condition, so the writer never ends on empty input, and the new suite collected
 its output without a limit. The suite now stops at five chunks and the mutant
 fails an assertion.
+
+## Accounting after the cheaper blocks
+
+[ADR-0072](../decisions.md#adr-0072-make-each-block-cheaper-without-moving-a-check)
+changed the helpers of `stream.py` on 2026-12-27. We repeated the commands with
+CPython 3.11.17 and mutmut 3.10.0.
+
+| Input | Git blob |
+| --- | --- |
+| [`stream.py`](../../src/aegis/stream.py) | `c39f024e336721d68b75f230cd7aa05e856b86fa` |
+| [Final-flag suite](../../tests/adversarial/test_final_flag.py) | `a46d63c118e57efe671f78062923f2188bf43052` |
+| [Stream tests](../../tests/unit/test_stream.py) | `8109e93865836c2ba56985e17c90b862ebd01069` |
+| [Shared fixtures](../../tests/conftest.py) | `d3c1e8fa34272ea52f2210de681d5f9aefb070b5` |
+| `pyproject.toml` | `a21d035ee5c27201935961e5b3cc2d4043995d4f` |
+
+| Module | Killed | Explained survivors | Total |
+| --- | ---: | ---: | ---: |
+| `context.py` | 185 | 4 | 189 |
+| `format.py` | 261 | 5 | 266 |
+| `envelope.py` | 99 | 3 | 102 |
+| `stream.py` | 254 | 2 | 256 |
+| **All** | **799** | **14** | **813** |
+
+The survivors are the same 14 changes. In `stream.py` they are now
+`x_write_all` 27, which was 28, and `x__nonce` 6.
+
+Earlier runs found a gap and three timeouts. The mutant `x_decrypt_chunk` 5 let the
+reader accept the chunk at the limit. The test used an invalid tag, which raises
+the same `UnsealFailed`, so it could not tell the two apart. The new
+`test_authentic_chunk_beyond_the_limit_is_rejected` uses a valid chunk. The
+timeout of `x_read_exactly` 12 came from a source that repeated an oversized read
+for ever, and that source is now bounded. `x_write_all` 36 wrote for ever to the
+shared partial sink, which now fails after 100,000 writes. `x_read_exactly` 26 reads
+for ever at the end of the input. It also fails assertions in the stream tests, and
+in the final run one of them came first.

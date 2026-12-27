@@ -84,6 +84,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0068](#adr-0068-set-reviewability-limits-for-cryptographic-modules) | Set reviewability limits for cryptographic modules | accepted |
 | [0069](#adr-0069-raise-the-cryptography-floor-to-500) | Raise the `cryptography` floor to 50.0 | accepted |
 | [0070](#adr-0070-read-one-block-ahead) | Read one block ahead | accepted |
+| [0072](#adr-0072-make-each-block-cheaper-without-moving-a-check) | Make each block cheaper without moving a check | accepted |
 
 ---
 
@@ -2080,6 +2081,52 @@ limits of P3 and P4. P11 still misses 2× and stays open.
 - The final flag, which alone reveals a cut file, now follows from the
   look-ahead. An independent suite checks it for every length and read pattern
   it covers ([US-008.AC8](stories/US-008-authenticated-stream.md)).
+
+---
+
+## ADR-0072: Make each block cheaper without moving a check
+
+**Status.** Accepted by the maintainer on 2026-12-27.
+
+**Context.** The first [hosted run](https://github.com/Voynan/aegis/actions/runs/52135459608)
+of the current benchmarks missed [P1](performance.md#3-objectives). On
+`ubuntu-latest` both directions gave 74.1 % against the target of 75 %, with
+every sample between 73.2 % and 75.2 %. That is about 0.15 µs too much per
+64 KiB block. On an Apple M1 the Python calls around the cipher cost about
+0.9 µs per block.
+
+**Decision.** Keep every check of `stream.py`, and every function except the
+private `_read_ahead`. Make the common case of each one cheaper:
+
+- A read that returns the full size at once is returned before a buffer exists.
+- A write hands over the `bytes` itself, and a view only after a partial write.
+- The final flag uses two constants, and the chunk limit two comparisons.
+- Each iterator tests for a short block itself, without a helper call.
+
+The final flag still comes from `last=not ahead`. There is still one cipher call
+per block and one cipher per body.
+
+**Why.** P1 rises by 2.3 to 2.7 points on the M1, in both directions, at the lock
+and at the floor ([measurements](performance.md#m8-measurements)). The v1 bytes,
+the errors and the public API do not change.
+
+**Alternatives considered.**
+- *One flat loop.* A sketch saved about 0.15 µs more by copying the nonce and the limit
+  into the loop. The seekable reader needs its own copy, so both rules would live
+  in two places.
+- *`encrypt_into` with a reused buffer.* The buffer could change under a
+  destination that keeps a reference to it.
+- *A lower P1.* It would hide a cost that Aegis can remove.
+
+**Consequences.**
+- A destination receives `bytes` instead of a read-only `memoryview`. Both are
+  immutable. After a partial write it receives a view of the rest, as before. A
+  destination that takes a block in several pieces gains nothing. `write_all` alone
+  then costs up to 4 % more than before, at most 0.3 µs per block in the cases measured.
+- On Ubuntu the same gain would give about 76 %. This is an estimate, and only
+  the next hosted run can confirm it.
+- The limit is close there. A loop that uses `cryptography` alone to read, encrypt
+  and write would reach about 80 % by the same measure.
 
 ---
 
