@@ -77,41 +77,85 @@ def measure_raw_workers(workers: int, size: int) -> tuple[int, int, int]:
     return _measure([prepare() for _ in range(workers)])
 
 
-MEASURES = (measure_workers, measure_raw_workers)
+def measure_same_job(workers: int, size: int) -> tuple[int, int, int]:
+    """Return bytes and both timings for cryptography doing the work of a seal.
+
+    Each worker reads, encrypts and writes its own stream, like a whole seal. It has
+    no header, associated data, read-ahead or final flag.
+    """
+    data = b"x" * size
+
+    def prepare():
+        src, dst, cipher = BytesIO(data), _Counter(), AESGCM(Vault.generate_kek())
+
+        def encrypt():
+            index = 0
+            while segment := src.read(65_536):
+                dst.write(cipher.encrypt(index.to_bytes(12, "big"), segment, None))
+                index += 1
+            assert src.tell() == size
+            return size
+
+        return encrypt
+
+    return _measure([prepare() for _ in range(workers)])
+
+
+MEASURES = {
+    "seal": measure_workers,
+    "same_job": measure_same_job,
+    "raw": measure_raw_workers,
+}
+
+
+def _round(order):
+    """Time every measure with one worker, then every measure with four."""
+    results = {name: [] for name in order}
+    for workers in (1, 4):
+        for name in order:
+            results[name].append(MEASURES[name](workers, 512 * 2**20))
+    return {"order": order, **results}
 
 
 def _rounds():
-    """Time seal x1, seal x4, raw x1 and raw x4, in that order, in every round."""
-    return [
-        [measure(workers, 512 * 2**20) for measure in MEASURES for workers in (1, 4)]
-        for _ in range(ROUNDS)
-    ]
+    """Repeat the rounds, swapping which side of the ratio runs first."""
+    orders = ["seal", "same_job", "raw"], ["same_job", "seal", "raw"]
+    return [_round(orders[index % 2]) for index in range(ROUNDS)]
 
 
 def summarize(samples):
-    """Reduce the rounds to the P11 verdict and its raw reference."""
-    # Four workers do four times the bytes, so equal wall times mean a speedup of 4.
-    speedups = [4 * one[1] / four[1] for one, four, _, _ in samples]
-    raw_speedups = [4 * one[1] / four[1] for _, _, one, four in samples]
-    return {
-        "speedup": median(speedups),
-        "speedups": speedups,
-        "raw_speedup": median(raw_speedups),
-        "raw_speedups": raw_speedups,
+    """Reduce the rounds to the P11 ratio and the reported speedups."""
+
+    def speedups(name):
+        # Four workers do four times the bytes, so equal wall times mean 4.
+        return [4 * row[name][0][1] / row[name][1][1] for row in samples]
+
+    values = {
+        # Both sides process the same bytes, so the wall times give the ratio.
+        "ratio": [row["same_job"][1][1] / row["seal"][1][1] for row in samples],
+        "speedup": speedups("seal"),
+        "same_job_speedup": speedups("same_job"),
+        "raw_speedup": speedups("raw"),
+    }
+    return {name: median(value) for name, value in values.items()} | {
+        f"{name}s": value for name, value in values.items()
     }
 
 
 @pytest.mark.req("NFR-005")
 def test_parallel_seal(benchmark):
-    """Report the median speedup of whole seals beside that of raw encryption."""
-    for measure in MEASURES:
+    """Report whole seals relative to cryptography on the same job."""
+    for measure in MEASURES.values():
         for workers in (1, 4):
             assert measure(workers, 16 * 2**20)[0] == workers * 16 * 2**20
     samples = benchmark.pedantic(_rounds, rounds=1, iterations=1)
     assert len(samples) == ROUNDS >= 5
+    orders = [row["order"][:2] for row in samples[:2]]
+    assert orders == [["seal", "same_job"], ["same_job", "seal"]]
     for row in samples:
-        assert [count for count, _, _ in row] == [2**29, 2**31, 2**29, 2**31]
-        assert all(min(wall, cpu) > 0 for _, wall, cpu in row)
+        for name in MEASURES:
+            assert [count for count, _, _ in row[name]] == [2**29, 2**31]
+            assert all(min(wall, cpu) > 0 for _, wall, cpu in row[name])
     benchmark.extra_info.update(
         samples=samples, cryptography=cryptography.__version__, **summarize(samples)
     )
