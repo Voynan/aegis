@@ -15,5 +15,5 @@ identifies the accepted reference, its commit and digest, the reviewers and the 
 The [milestone validation](milestone-validation.md) records the 2026-12-24 closure
 of M2–M4 and the earlier M0–M4 checks.
 The [M8 mutation review](m8-mutation-review.md) accounts for all four modules.
-The [benchmark results](../performance.md#m8-measurements) and
-[public review record](m8-public-review.md) identify the remaining M8 work.
+The [benchmark results](../performance.md#hosted-evidence) meet every objective, and the
+[public review record](m8-public-review.md) identifies the remaining M8 work.

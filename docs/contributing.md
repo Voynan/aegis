@@ -234,9 +234,12 @@ and [context and milestone evidence](https://github.com/Voynan/aegis/pull/20).
 
 1. Every gate green on every matrix cell, including the slow invariants.
 2. Frozen vectors pass **against the built wheel**, not only the source tree.
-3. CHANGELOG updated; version bumped per SemVer.
-4. Signed tag; CI publishes via PyPI trusted publishing (OIDC). No human holds a token.
-5. Verify `pip install aegis-voynan==<version>` on a clean machine and re-run the vectors.
+3. The benchmarks meet every objective on both reference runners for the candidate
+   ([performance.md § 6](performance.md#6-gates)). `release.yml` does not wait for that run, so
+   read it before approving the `pypi` environment.
+4. CHANGELOG updated; version bumped per SemVer.
+5. Signed tag; CI publishes via PyPI trusted publishing (OIDC). No human holds a token.
+6. Verify `pip install aegis-voynan==<version>` on a clean machine and re-run the vectors.
 
 Pre-1.0, the public review of `stream.py`, `envelope.py` and the format is a release blocker
 ([roadmap.md](roadmap.md)).
