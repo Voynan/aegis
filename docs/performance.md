@@ -92,7 +92,7 @@ The JSON records latency percentiles in each benchmark's `extra_info`.
 | **P8** | Rotation CPU per file, excluding I/O | **≤ 1 ms** | — | benchmark |
 | **P9** | `aegis inspect` on a seekable input reads exactly `73 + custody_len` bytes for a valid header, measures length by seeking to the end and never decrypts ([ADR-0062](decisions.md#adr-0062-measure-seekable-inputs-through-the-public-inspection-api)) | **exact** | — | blocking test |
 | **P10** | Time to first byte: `unseal` emits the first plaintext after consuming at most the header `+ 2 × 65552` bytes ([ADR-0070](decisions.md#adr-0070-read-one-block-ahead)); `seal` writes the header before reading any plaintext, and the first ciphertext block after consuming at most `2 × 65536` bytes | **exact** | — | blocking test |
-| **P11** | Parallel scaling: 4 whole `seal` calls in `ThreadPoolExecutor(4)` on ≥ 4 physical cores, versus 1 | **≥ 2×** | 2.6× | benchmark |
+| **P11** | Parallel sealing: aggregate throughput of 4 whole `seal` calls in `ThreadPoolExecutor(4)` relative to `cryptography` alone on the same job, same machine, same run ([ADR-0071](decisions.md#adr-0071-measure-p11-against-cryptography)) | **≥ 75 %** | — | benchmark |
 | **P12** | Import isolation: `import aegis` loads neither `click` nor `aegis.cli` | **exact** | — | blocking test |
 | **P13** | Import time: `import aegis`, including `cryptography` | **≤ 50 ms** on the reference runners | ≈ 9 ms for `cryptography` | benchmark |
 | **P14** | Random access: opening a seekable `unsealed` reader on a valid file decrypts exactly one chunk (the last); a read of *k* bytes at any offset decrypts at most `⌈k / 65536⌉ + 1` chunks | **exact** | — | blocking test |
@@ -156,9 +156,13 @@ benchmarks/
   93.0 % while the median was 48.4 %. P1 and P2 use seven pairs, P11 five rounds, and the
   verdict is the median. For P1 it is the median of the per-pair ratios, not the ratio of
   two medians. The artifact keeps every sample.
-- **Raw parallel reference.** Each P11 round also times raw AES-GCM with one and four workers.
-  Its workers reuse one segment each, so it is the ceiling of the cipher and leaves out the
-  memory bandwidth that whole seals need.
+- **Same-job reference.** Each P11 round also times `cryptography` alone. Each worker reads
+  64 KiB segments from its own source, encrypts them and writes to the same kind of sink as a
+  seal, without a header, AAD, read-ahead or final flag. The two sides swap order on every
+  other round.
+- **Raw parallel reference.** Each round ends with raw AES-GCM on one reused segment per
+  worker. It leaves out reading and writing, so it shows how far the cipher itself scales and
+  whether the GIL is released.
 - **Checked arithmetic.** A [unit test](../tests/unit/test_benchmark_statistics.py) computes the
   P1, P2 and P11 verdicts from fixed samples on every pull request.
 - **Sizes:** a 16 MiB warm-up, then 512 MiB. Sources are pre-allocated or generator-backed,
@@ -182,7 +186,7 @@ intervals. The plugin's outer time can include an entire pair or batch.
 | P1 | Divide each `raw_ns` by the `public_ns` at the same position and take the median. It equals `efficiency`. Both paths process `bytes_per_sample` in 64 KiB segments. Inputs for opening are encrypted before timing. |
 | P2 | Divide `bytes_per_sample` in GiB by the median of `public_ns` in seconds. It equals `gib_s`. |
 | P5, P8 | Read `p50_us` and `p99_us` from 20,000 calls per case after 100 warm-up calls. |
-| P11 | Each row of `samples` holds seal × 1, seal × 4, raw × 1 and raw × 4, each as bytes, wall ns and CPU ns. Four times the wall time of one worker, divided by that of four, gives a speedup. The medians are `speedup` and `raw_speedup`. Each worker has a separate source and sink. |
+| P11 | Each row of `samples` holds `order` and, for `seal`, `same_job` and `raw`, the results of one and of four workers as bytes, wall ns and CPU ns. Divide the four-worker wall time of `same_job` by that of `seal` and take the median over the rows. It equals `ratio`. Four times the wall time of one worker, divided by that of four, gives a speedup. The medians are `speedup`, `same_job_speedup` and `raw_speedup`, and none of them decides P11. |
 | P13 | Take the median of `samples_ns` and divide by 1,000,000. Each child times only the import, including `cryptography`. |
 
 ### Local M5 measurement
@@ -254,7 +258,7 @@ The percentiles are p50 / p99.
 | P8 rotation, µs | 26.21 / 32.42 and 23.08 / 28.33 | 22.96 / 32.58 and 24.79 / 28.67 | ≤ 1,000 |
 | P13 import, ms | 41.96 and 39.22 | 40.69 and 45.46 | ≤ 50 |
 
-P1 is met locally in both directions, and P11 is not.
+P1 is met locally in both directions, and P11 missed the target it had then.
 
 **Cheaper blocks, 2026-12-27.** A [hosted run](https://github.com/Voynan/aegis/actions/runs/52135459608)
 with the `src/` of the table above missed P1. It gave 74.1 % in both directions on `ubuntu-latest`,
@@ -286,12 +290,30 @@ nine alternated rounds in the locked environment:
 Python to read and write, and four threads then wait for the GIL. Processes do
 not share it, and they scaled better than threads in every session for Aegis.
 
-The speedups depend on the other load of the host. Over every session of the day
-after the change, the medians of Aegis went from 0.80× to 1.72× with four threads
+The speedups depend on the other load of the host. Over every session between the
+change and the runs of the next table, the medians of Aegis went from 0.80× to 1.72× with four threads
 and from 1.42× to 3.24× with four processes. Those of `cryptography` on the same
 job went from 0.39× to 1.79× and from 1.28× to 3.33×. In the five sessions that
 alternated both in every round, Aegis kept 83 % to 93 % of the four-thread
 throughput of `cryptography`. Sessions that timed them apart varied much more.
+
+**P11 with its current target, 2026-12-26.** [ADR-0071](decisions.md#adr-0071-measure-p11-against-cryptography)
+replaced the 2× target with a ratio to the same job. The [benchmark](../benchmarks/bench_parallel.py)
+(blob `a03527e6`, `src/` tree `cd7413f6`) ran three times in each environment, alternated, on
+the same Apple M1 at a load average between 4.6 and 6.3. Each value is the median of five rounds,
+with the range in parentheses.
+
+| Run | Aegis ÷ `cryptography`, target ≥ 75 % | Speedup, Aegis | Speedup, `cryptography` | Speedup, raw |
+| --- | --- | ---: | ---: | ---: |
+| Locked, 1 | 90.6 % (82.0–94.5) | 1.56× | 1.59× | 2.54× |
+| Locked, 2 | 91.6 % (67.1–288.4) | 1.62× | 1.49× | 2.73× |
+| Locked, 3 | 84.7 % (82.1–93.3) | 1.54× | 1.69× | 2.49× |
+| Floor, 1 | 93.7 % (80.1–113.5) | 1.78× | 1.66× | 2.36× |
+| Floor, 2 | 81.9 % (77.0–93.1) | 1.54× | 1.68× | 2.62× |
+| Floor, 3 | 75.6 % (69.7–83.3) | 1.35× | 1.60× | 2.23× |
+
+Every run passes. The third one at the floor is close to the limit. On a quiet Apple M1
+expect about 1.6× from four threads. Use processes for more.
 
 **Single-pair run, earlier on 2026-12-26.** The first version of these
 benchmarks timed one pair per direction, with CPython 3.14.7, `cryptography`
@@ -346,14 +368,14 @@ median speedups between 1.51× and 2.12× and median CPU to wall ratios above 2.
 
 Whole seals did not benefit before the read-ahead change. At 50.0.0 four of them in threads ran at
 **0.92×** (0.84–1.01) the speed of one, against 2.50× (2.20–2.61) for four
-processes timed from a common start. The GIL check at the floor is settled. P11 is not.
+processes timed from a common start. The GIL check at the floor is settled.
 
 **Hosted evidence.** The latest [Bench run checked on 2026-12-26](https://github.com/Voynan/aegis/actions/runs/50808618564)
 failed on `f30b0daea482e970f227fb14308bfdbf05fbb19f`, before this suite.
 For the candidate, check `bench-ubuntu-latest` and `bench-macos-latest`.
 Match the commit and lock IDs in each `runner.txt` to the candidate before
 using `bench.json`. Check acceleration, CPU topology, affinity and quota.
-Keep P11 unverified if the physical capacity cannot be established.
+Record the topology beside the P11 ratio.
 
 ## 6. Gates
 

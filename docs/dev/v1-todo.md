@@ -502,9 +502,8 @@ See [v2-django.md](v2-django.md).
   locally, including P5 on the current key schedule.
 - [ ] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.
   Both candidate artifacts remain pending. The [local medians](../performance.md#m8-measurements)
-  meet P1 since [ADR-0070](../decisions.md#adr-0070-read-one-block-ahead). P11 stays
-  open: `cryptography` alone also misses 2× on the same job. GitHub documents three cores
-  for `macos-latest`, so that runner cannot verify it as written.
+  meet P1 since [ADR-0070](../decisions.md#adr-0070-read-one-block-ahead), and P11 with the
+  target of [ADR-0071](../decisions.md#adr-0071-measure-p11-against-cryptography).
 - [x] Re-verified GIL release at the `cryptography` floor on 2026-12-26. Raw
   AES-GCM did not run in parallel at 44.0.0, so
   [ADR-0069](../decisions.md#adr-0069-raise-the-cryptography-floor-to-500) raised
