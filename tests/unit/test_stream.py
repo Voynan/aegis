@@ -37,6 +37,31 @@ def test_stream_read_exactly(fragmented_reader):
 
 
 @pytest.mark.req("US-008.AC1")
+def test_short_reads_are_filled():
+    parts = [b"a", b"b" * 65_535, b"next"]
+    src = Mock(read=Mock(side_effect=parts))
+    assert stream.read_exactly(src, 65_536) == parts[0] + parts[1]
+    assert [call.args for call in src.read.call_args_list] == [(65_536,), (65_535,)]
+
+
+@pytest.mark.req("US-008.AC1")
+def test_oversized_second_read_is_rejected():
+    with pytest.raises(UsageError) as caught:
+        stream.read_exactly(Mock(read=Mock(side_effect=[b"ab", b"cde"])), 4)
+    assert (caught.value.field, caught.value.reason) == ("src", "invalid_read")
+
+
+@pytest.mark.req("US-008.AC1")
+def test_partial_write_resumes_at_the_next_byte():
+    # Three writes at most: a wrong offset must fail here, not repeat for ever.
+    dst = Mock(write=Mock(side_effect=[3, 3, 2, AssertionError("wrote too often")]))
+    stream.write_all(dst, b"abcdefgh")
+    seen = [call.args[0] for call in dst.write.call_args_list]
+    assert [bytes(part) for part in seen] == [b"abcdefgh", b"defgh", b"gh"]
+    assert [type(part) for part in seen] == [bytes, memoryview, memoryview]
+
+
+@pytest.mark.req("US-008.AC1")
 def test_stream_write_all(partial_sink):
     dst = partial_sink(2)
     stream.write_all(dst, b"abcdef")
@@ -46,8 +71,9 @@ def test_stream_write_all(partial_sink):
 @pytest.mark.req("US-008.AC1")
 @pytest.mark.parametrize("value", [None, "a", bytearray(b"a"), b"excess"])
 def test_stream_rejects_invalid_read(value):
+    src = Mock(read=Mock(side_effect=[value, AssertionError("read again")]))
     with pytest.raises(UsageError) as caught:
-        stream.read_exactly(Mock(read=Mock(return_value=value)), 1)
+        stream.read_exactly(src, 1)
     assert (caught.value.field, caught.value.reason) == ("src", "invalid_read")
 
 
@@ -140,6 +166,13 @@ def test_indexed_chunk_binds_inputs(change):
 
 
 @pytest.mark.req("US-008.AC2")
+@pytest.mark.parametrize(("last", "flag"), [(False, b"\x00"), (True, b"\x01")])
+def test_nonce_layout(last, flag):
+    nonce = stream._nonce(PREFIX, 0x01020304, last)
+    assert nonce == PREFIX + b"\x01\x02\x03\x04" + flag
+
+
+@pytest.mark.req("US-008.AC2")
 @pytest.mark.parametrize("index", [0, 2**32 - 1])
 def test_chunk_counter_boundary(index):
     payload = stream.encrypt_chunk(
@@ -151,6 +184,18 @@ def test_chunk_counter_boundary(index):
         )
         == b"x"
     )
+
+
+@pytest.mark.req("US-008.AC2")
+def test_authentic_chunk_beyond_the_limit_is_rejected():
+    # An invalid tag would hide the limit, because both raise the same error.
+    args = stream.body_cipher(KEY), PREFIX, AAD
+    payload = stream.encrypt_chunk(*args, b"x", index=2, last=True)
+    opened = stream.decrypt_chunk(*args, payload, index=2, last=True, max_chunks=3)
+    assert opened == b"x"
+    with pytest.raises(UnsealFailed) as caught:
+        stream.decrypt_chunk(*args, payload, index=2, last=True, max_chunks=2)
+    assert type(caught.value) is UnsealFailed
 
 
 @pytest.mark.req("US-008.AC2")
@@ -335,6 +380,13 @@ def test_short_segment_needs_no_second_eof_probe():
 def test_full_read_is_not_copied():
     part = bytes(8)
     assert stream.read_exactly(Mock(read=Mock(return_value=part)), 8) is part
+
+
+@pytest.mark.req("NFR-007")
+def test_full_write_is_not_wrapped():
+    data, dst = bytes(8), Mock(write=Mock(return_value=8))
+    stream.write_all(dst, data)
+    assert dst.write.call_args.args[0] is data
 
 
 @pytest.mark.req("NFR-007")

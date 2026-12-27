@@ -51,8 +51,12 @@ def partial_sink():
         def __init__(self, size):
             self.size = size
             self.data = bytearray()
+            self.writes = 0
 
         def write(self, data):
+            # A writer that never finishes must fail here instead of hanging.
+            self.writes += 1
+            assert self.writes < 100_000, "wrote too often"
             accepted = data[: self.size]
             self.data.extend(accepted)
             return len(accepted)
