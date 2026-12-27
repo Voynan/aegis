@@ -2115,8 +2115,9 @@ and the interpreter affect both sides of a round. 75 % is the limit P1 already
 uses for the same reason.
 
 **Alternatives considered.**
-- *A fixed speedup of 1.6×.* It describes a good run on a quiet M1. It passed one
-  of eleven simulated runs, so it would block releases without a defect in Aegis.
+- *A fixed speedup of 1.6×.* It describes a good run on an M1. Aegis reached it in one
+  of eleven exploratory runs and in 2 of 12 runs of the benchmark, so it would block
+  releases without a defect in Aegis.
 - *The ratio and a speedup of at least 1.2×.* It would also catch threads that stop
   helping, but busy hosts fall below it, and the hosted runners are shared.
 - *Processes instead of threads.* They scale better and stay the advice for
