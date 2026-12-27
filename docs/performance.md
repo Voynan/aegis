@@ -164,21 +164,21 @@ benchmarks/
   seal, without a header, AAD, read-ahead or final flag. The two sides swap order on every
   other round, so each runs first equally often. The reference allocates each output, as a
   seal does. A loop that reuses one buffer with `encrypt_into` can be faster: Aegis gave 74 %
-  to 92 % of it in four local sessions. Aegis does not use that call
+  to 92 % of it in local sessions. Aegis does not use that call
   ([stack.md § 3.2](stack.md#32-cryptography)).
 - **Raw parallel reference.** Raw AES-GCM runs last among the one-worker timings of a round
   and last among the four-worker ones. All workers encrypt one shared segment. It leaves
   out reading and writing, so it shows how far the cipher itself scales and whether the GIL is
   released.
 - **Checked arithmetic.** A [unit test](../tests/unit/test_benchmark_statistics.py) computes the
-  P1, P2 and P11 verdicts from fixed samples on every pull request.
+  P1, P2, P11 and P13 verdicts from fixed samples on every pull request.
 - **Sizes:** a 16 MiB warm-up, then 512 MiB. Sources are pre-allocated or generator-backed,
   and the sink discards, so disk speed never enters the result.
 - **Latency:** at least 20 000 iterations after warm-up with `perf_counter_ns`, reporting
   p50 and p99. Never the mean alone.
 - **Import time:** 20 fresh interpreters, taking the median. As many others import only the
   parts of `cryptography` that Aegis uses, and the two alternate. That reference shows how much
-  of P13 is outside Aegis, and it decides nothing.
+  of P13 is `cryptography`. The rest is Aegis and the standard library. It decides nothing.
 - **Output:** `pytest-benchmark` JSON, uploaded as a workflow artifact on every run, with
   a trend kept across releases.
 - The blocking tests run in `tests/`. In particular,
@@ -282,7 +282,7 @@ with the range in parentheses.
 | Seal | 80.3 % (80.2–80.8) | 82.6 % (82.4–83.6) | 79.9 % (79.6–80.4) | 82.4 % (82.2–82.6) |
 | Unseal | 80.8 % (77.5–81.0) | 83.3 % (82.9–83.6) | 80.6 % (80.3–80.8) | 83.3 % (82.9–85.6) |
 
-The [reference runners](#4-reference-hardware) still have to measure this change.
+The [hosted evidence](#hosted-evidence) below measures this change on both reference runners.
 
 **What limits P11.** These figures predate the cheaper blocks. The raw reference
 above only calls the cipher. To compare equal work, a minimal loop with `cryptography` alone read, encrypted and wrote
@@ -324,7 +324,8 @@ value is the median of six rounds, with the range in parentheses.
 Every run passes, four of them by less than three points. An earlier set of five rounds, at a
 load average of 4.6 to 6.3, gave 75.6 % to 93.7 %. One exploratory session of twelve rounds under
 the heavy load gave 72.2 % in both environments, below the limit. These local figures do not
-settle P11. Aegis speedups across both sets were 1.28× to 1.78×, an observation and not a promise.
+settle P11. The [hosted evidence](#hosted-evidence) does. Aegis speedups across both sets were
+1.28× to 1.78×, an observation and not a promise.
 
 **Single-pair run, earlier on 2026-12-26.** The first version of these
 benchmarks timed one pair per direction, with CPython 3.14.7, `cryptography`
@@ -381,12 +382,55 @@ Whole seals did not benefit before the read-ahead change. At 50.0.0 four of them
 **0.92×** (0.84–1.01) the speed of one, against 2.50× (2.20–2.61) for four
 processes timed from a common start. The GIL check at the floor is settled.
 
-**Hosted evidence.** The latest [Bench run checked on 2026-12-26](https://github.com/Voynan/aegis/actions/runs/50808618564)
-failed on `f30b0daea482e970f227fb14308bfdbf05fbb19f`, before this suite.
-For the candidate, check `bench-ubuntu-latest` and `bench-macos-latest`.
-Match the commit and lock IDs in each `runner.txt` to the candidate before
-using `bench.json`. Check acceleration, CPU topology, affinity and quota.
-Record the topology beside the P11 ratio.
+### Hosted evidence
+
+Both reference runners measured every objective twice on 2026-12-27, with CPython 3.14.8 and
+`cryptography` 51.0.1. The [first run](https://github.com/Voynan/aegis/actions/runs/52135459608)
+used commit `bb21f37`, before the cheaper blocks, with 7 pairs, 6 rounds and 10 imports. The
+[second run](https://github.com/Voynan/aegis/actions/runs/52150243318) used commit `6216ac5`, with
+that change and the current sample counts. Each value is the median, with the range in parentheses.
+P5 and P8 show p50 / p99. The macOS job of the first run is attempt 2, because attempt 1 never got
+a runner. Each runner therefore measured once per run.
+
+A rebase merge changes commit IDs, so these object IDs identify what ran:
+
+| Run | `src/` tree | `benchmarks/` tree | `uv.lock` blob |
+| --- | --- | --- | --- |
+| First | `cd7413f6` | `d6bc1658` | `6b00d9ce` |
+| Second | `9d273010` | `e564dd2b` | `6b00d9ce` |
+
+| Objective | Ubuntu, first | Ubuntu, second | macOS, first | macOS, second | Target |
+| --- | --- | --- | --- | --- | --- |
+| P1 seal | **74.1 %** (73.2–75.2), missed | 75.3 % (74.1–76.5) | **73.9 %** (60.8–84.8), missed | 81.8 % (43.9–88.9) | ≥ 75 % |
+| P1 unseal | **74.1 %** (73.8–75.1), missed | 77.4 % (75.3–80.0) | 87.4 % (71.7–131.1) | 83.9 % (60.7–142.2) | ≥ 75 % |
+| P2 seal / unseal, GiB/s | 4.87 / 4.90 | 5.01 / 5.08 | 2.31 / 2.51 | 4.21 / 4.12 | ≥ 1 |
+| P5 seal, µs | 23.8 / 37.1 | 23.4 / 39.7 | 27.0 / 189.3 | 22.2 / 29.0 | ≤ 50 / 200 |
+| P5 unseal, µs | 24.6 / 33.5 | 24.3 / 43.0 | 27.5 / 170.8 | 22.5 / 30.5 | ≤ 50 / 200 |
+| P8 rotation, µs | 24.0 / 32.2 | 23.8 / 41.5 | 28.4 / 248.6 | 21.8 / 29.2 | ≤ 1,000 |
+| P11 | 87.3 % (86.2–91.0) | 91.3 % (87.4–93.8) | **74.5 %** (57.6–90.4), missed | 89.5 % (68.4–144.8) | ≥ 75 % |
+| Four seals against one | 0.84× (0.82–0.99) | 0.82× (0.78–0.84) | 0.93× (0.72–1.05) | 1.40× (1.20–1.96) | reported |
+| `cryptography`, same job | 0.88× (0.81–0.89) | 0.85× (0.82–0.86) | 1.03× (0.83–1.21) | 1.54× (1.12–2.01) | reported |
+| Raw AES-GCM | 1.77× (1.43–1.82) | 1.57× (1.51–1.60) | 1.52× (1.20–1.89) | 2.41× (1.65–3.02) | reported |
+| P13, ms | 39.4 (38.4–40.0) | 38.0 (37.5–38.8) | **87.6** (60.1–153.6), missed | 33.1 (30.6–37.1) | ≤ 50 |
+| `cryptography` import, ms | not measured | 10.3 (10.1–11.1) | not measured | 9.5 (9.0–18.7) | reference |
+
+The second run meets every objective on both runners. Three limits apply:
+
+- **P1 on Ubuntu has almost no margin when sealing.** The median is 0.3 points above the target,
+  and some samples are below it. A later run can miss.
+- **The macOS hosts differ.** Raw AES-GCM took 22.5 µs per segment in the first run and 10.9 µs
+  in the second. The code that P13 imports changed only inside `stream.py`, so the difference
+  points to the host.
+- **Threads added throughput in one of the four measurements.** Four seals ran slower than one in
+  both Ubuntu runs and in the first macOS run. `cryptography` alone did little better.
+
+| Runner | Processor | Cores |
+| --- | --- | --- |
+| `ubuntu-latest` | AMD EPYC 9V74 | 2 physical, 4 threads, all four allowed, quota not reported |
+| `macos-latest` | Apple M1 (Virtual) | 3 physical, 3 logical, AES and PMULL available |
+
+For a release candidate, match the commit and lock IDs in each `runner.txt` to the candidate
+before using `bench.json`, and record the topology beside the P11 ratio.
 
 ## 6. Gates
 

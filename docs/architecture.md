@@ -387,7 +387,8 @@ two hashes. Targets, the measured baseline and the release gates are in
   between chunks still holds it. [P11](performance.md#3-objectives) compares whole seals in
   threads with `cryptography` on the same job. On an Apple M1 four threads ran at 0.8× to 1.8×
   the speed of one and four processes at 1.4× to 3.2×, depending on the other load of the host.
-  See the [M8 measurements](performance.md#m8-measurements).
+  On a hosted Ubuntu runner with two physical cores, four threads ran at 0.82×. See the
+  [M8 measurements](performance.md#m8-measurements).
   There is no async API and no internal threading
   ([ADR-0007](decisions.md#adr-0007-no-async-api-in-10)). An async server reads one chunk per
   thread hop ([usage.md § 10](usage.md#10-django-and-other-web-frameworks)).

@@ -500,10 +500,11 @@ See [v2-django.md](v2-django.md).
   Tests killed 799 of 813 mutants. All 14 survivors are explained and no timeouts remain.
 - [x] Ran the [seven benchmarks](../testing/trace-check.md#m8-benchmarks)
   locally, including P5 on the current key schedule.
-- [ ] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.
-  Both candidate artifacts remain pending. The [local medians](../performance.md#m8-measurements)
-  meet P1 since [ADR-0070](../decisions.md#adr-0070-read-one-block-ahead), and P11 with the
-  target of [ADR-0071](../decisions.md#adr-0071-measure-p11-against-cryptography).
+- [x] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.
+  The [hosted run](../performance.md#hosted-evidence) of 2026-12-27 on `6216ac5` met all six on
+  both, with P11 as [ADR-0071](../decisions.md#adr-0071-measure-p11-against-cryptography) defines
+  it. P1 sealing passed by only 0.3 points on Ubuntu. The run on the release tag measures the
+  candidate again.
 - [x] Re-verified GIL release at the `cryptography` floor on 2026-12-26. Raw
   AES-GCM did not run in parallel at 44.0.0, so
   [ADR-0069](../decisions.md#adr-0069-raise-the-cryptography-floor-to-500) raised
