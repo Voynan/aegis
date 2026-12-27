@@ -7,17 +7,33 @@ from statistics import median
 import cryptography
 import pytest
 
+ROUNDS = 20  # even, so that each case runs first equally often
 
-def measure_import() -> int:
-    """Return the time to load Aegis in a new process, in nanoseconds."""
-    code = """
+# What importing Aegis loads from cryptography. It shows how much of P13 is not ours.
+REFERENCE = """
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+"""
+
+CASES = {
+    "aegis": ("import aegis", "aegis"),
+    "cryptography": (REFERENCE, "cryptography"),
+}
+
+
+def measure_import(statement: str, module: str) -> int:
+    """Return the time to run an import in a new process, in nanoseconds."""
+    code = f"""
 import sys
 from time import perf_counter_ns
 assert "aegis" not in sys.modules and "cryptography" not in sys.modules
 start = perf_counter_ns()
-import aegis
+{statement}
 elapsed = perf_counter_ns() - start
-assert "aegis" in sys.modules and "cryptography" in sys.modules
+assert "cryptography" in sys.modules
+assert ("aegis" in sys.modules) == ({module!r} == "aegis")
 print(elapsed)
 """
     child = subprocess.run(  # noqa: S603 — fixed interpreter and literal script
@@ -27,19 +43,26 @@ print(elapsed)
 
 
 def _batch():
-    return [measure_import() for _ in range(10)]
+    """Time both cases in every round, swapping which one runs first."""
+    orders = list(CASES), list(CASES)[::-1]
+    return [
+        {name: measure_import(*CASES[name]) for name in orders[index % 2]}
+        for index in range(ROUNDS)
+    ]
+
+
+def summarize(rows):
+    """Reduce the rounds to the P13 verdict and the reported reference."""
+    medians = {name: median(row[name] for row in rows) / 1_000_000 for name in CASES}
+    return {"median_ms": medians["aegis"], "reference_ms": medians["cryptography"]}
 
 
 @pytest.mark.req("NFR-006")
 def test_import_latency(benchmark):
-    """Report the median of ten independent cold imports."""
-    samples_ns = benchmark.pedantic(_batch, rounds=1, iterations=1)
-    assert len(samples_ns) == 10
-    assert all(value > 0 for value in samples_ns)
-    median_ms = median(value / 1_000_000 for value in samples_ns)
-    assert median_ms == pytest.approx(median(samples_ns) / 1_000_000)
+    """Report the median of independent cold imports."""
+    rows = benchmark.pedantic(_batch, rounds=1, iterations=1)
+    assert len(rows) == ROUNDS >= 20
+    assert all(value > 0 for row in rows for value in row.values())
     benchmark.extra_info.update(
-        samples_ns=samples_ns,
-        median_ms=median_ms,
-        cryptography=cryptography.__version__,
+        samples_ns=rows, cryptography=cryptography.__version__, **summarize(rows)
     )

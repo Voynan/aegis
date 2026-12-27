@@ -154,9 +154,11 @@ benchmarks/
 - **One interpreter.** Both reference runners use CPython 3.14, pinned in
   [bench.yml](../.github/workflows/bench.yml).
 - **Repeated rounds.** One pair can mislead: the first opening pair of the run below gave
-  93.0 % while the median was 48.4 %. P1 and P2 use seven pairs, P11 six rounds, and the
+  93.0 % while the median was 48.4 %. P1 and P2 use 21 pairs, P11 twelve rounds, and the
   verdict is the median. For P1 it is the median of the per-pair ratios, not the ratio of
   two medians. The artifact keeps every sample.
+- **One run decides.** Each reference runner measures once and its medians count, pass or
+  miss. Only a job that never got a runner is started again.
 - **Same-job reference.** Each P11 round also times `cryptography` alone. Each worker reads
   64 KiB segments from its own source, encrypts them and writes to the same kind of sink as a
   seal, without a header, AAD, read-ahead or final flag. The two sides swap order on every
@@ -174,7 +176,9 @@ benchmarks/
   and the sink discards, so disk speed never enters the result.
 - **Latency:** at least 20 000 iterations after warm-up with `perf_counter_ns`, reporting
   p50 and p99. Never the mean alone.
-- **Import time:** at least 10 fresh interpreters, taking the median.
+- **Import time:** 20 fresh interpreters, taking the median. As many others import only the
+  parts of `cryptography` that Aegis uses, and the two alternate. That reference shows how much
+  of P13 is outside Aegis, and it decides nothing.
 - **Output:** `pytest-benchmark` JSON, uploaded as a workflow artifact on every run, with
   a trend kept across releases.
 - The blocking tests run in `tests/`. In particular,
@@ -192,7 +196,7 @@ intervals. The plugin's outer time can include an entire pair or batch.
 | P2 | Divide `bytes_per_sample` in GiB by the median of `public_ns` in seconds. It equals `gib_s`. |
 | P5, P8 | Read `p50_us` and `p99_us` from 20,000 calls per case after 100 warm-up calls. |
 | P11 | Each row of `samples` holds `order` and, for `seal`, `same_job` and `raw`, the results of one and of four workers as bytes, wall ns and CPU ns. Divide the four-worker wall time of `same_job` by that of `seal` and take the median over the rows. It equals `ratio`. Four times the wall time of one worker, divided by that of four, gives a speedup. The medians are `speedup`, `same_job_speedup` and `raw_speedup`, and none of them decides P11. |
-| P13 | Take the median of `samples_ns` and divide by 1,000,000. Each child times only the import, including `cryptography`. |
+| P13 | Each row of `samples_ns` holds `aegis` and `cryptography`, each timed in its own interpreter. Divide the median of `aegis` by 1,000,000. It equals `median_ms`, and the median of `cryptography` equals `reference_ms`. Each child times only the import, and `aegis` includes `cryptography`. |
 
 ### Local M5 measurement
 
