@@ -28,7 +28,7 @@ The [P8 target](../performance.md#3-objectives) is at most 1 ms per file.
 
 For each direction, warm up on 16 MiB, then process 512 MiB of plaintext
 with raw AES-GCM on 64 KiB segments and immediately with the matching
-local-key operation in the same process. Repeat this pair at least seven times
+local-key operation in the same process. Repeat this pair at least 21 times
 and keep every sample. Verify counts and framing. For [P1](../performance.md#3-objectives)
 report the median of the per-pair ratios to raw throughput. For P2 report
 plaintext GiB/s from the median public time.
@@ -40,7 +40,7 @@ one seal using an immutable local vault, separate streams and 512 MiB per
 worker after a 16 MiB warm-up. In the same round, time `cryptography` alone on the
 same job: read, encrypt and write the same bytes with the same workers. Swap which
 of the two runs first on every other round. Also time raw AES-GCM on one reused
-segment, as a reference for how far the cipher itself scales. Repeat at least five
+segment, as a reference for how far the cipher itself scales. Repeat at least twelve
 rounds and keep every wall and process CPU time. For [P11](../performance.md#3-objectives)
 report the median of the per-round ratios of four-worker throughput, whole seals to
 the same job. Report the median speedup of all three and the CPU topology beside
@@ -49,8 +49,10 @@ it. Repeat raw and public calls at the dependency floor to check concurrency.
 ### NFR-006 — Measure import latency
 
 Measure the elapsed time of `import aegis` including `cryptography` in at
-least ten fresh interpreters. Exclude process startup and report the median
-in milliseconds for [P13](../performance.md#3-objectives).
+least twenty fresh interpreters. Alternate them with as many that import only the
+parts of `cryptography` that Aegis uses. Exclude process startup. Report the median of
+`import aegis` in milliseconds for [P13](../performance.md#3-objectives), and the other
+median beside it as a reference.
 
 ### NFR-007 — Avoid repeated per-chunk work
 

@@ -6,7 +6,7 @@ from time import perf_counter_ns
 import cryptography
 import pytest
 
-ROUNDS = 7
+ROUNDS = 21
 SIZE = 512 * 2**20
 
 
@@ -42,7 +42,7 @@ def test_stream_throughput(benchmark, throughput_case, operation):
     _pair(operation, *throughput_case(operation, 16 * 2**20))
     case = throughput_case(operation, SIZE)
     pairs = benchmark.pedantic(_rounds, args=(operation, *case), rounds=1, iterations=1)
-    assert len(pairs) == ROUNDS >= 7
+    assert len(pairs) == ROUNDS >= 21
     for order, (raw_bytes, raw_ns), (public_bytes, public_ns) in pairs:
         assert order == ["raw", operation]
         assert raw_bytes == public_bytes == SIZE

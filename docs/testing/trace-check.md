@@ -121,7 +121,7 @@ using the [measurement guide](../performance.md#5-how-it-is-measured).
 | NFR-003 | [Rotation](../../benchmarks/bench_rotate.py) | P8 header change |
 | NFR-004 | [Throughput](../../benchmarks/bench_throughput.py) | P1 and P2 seal and open |
 | NFR-005 | [Parallel sealing](../../benchmarks/bench_parallel.py) | P11 four whole seals relative to `cryptography` on the same job |
-| NFR-006 | [Fresh imports](../../benchmarks/bench_import.py) | P13 median import time |
+| NFR-006 | [Fresh imports](../../benchmarks/bench_import.py) | P13 median import time, with `cryptography` alone as a reference |
 
 P12 runs on every PR. [`test_public_surface_imports`](../../tests/unit/test_package.py)
 checks whether importing the package loads Click or the CLI. P13 times only

@@ -1,10 +1,13 @@
 """The benchmark verdicts, computed on fixed samples instead of timings."""
 
+import ast
 import importlib.util
 from io import BytesIO
 from pathlib import Path
 
 import pytest
+
+import aegis
 
 BENCHMARKS = Path(__file__).parents[2] / "benchmarks"
 
@@ -156,3 +159,64 @@ def test_parallel_reference_does_the_whole_job(monkeypatch):
     assert {id(data) for data in encrypted} <= {id(data) for data in returned}
     # Separate keys and nonces: no two blocks of the same plaintext are equal.
     assert len({data for sink in sinks for data in sink.writes}) == 6
+
+
+@pytest.mark.req("NFR-004")
+def test_throughput_takes_enough_pairs():
+    assert load("bench_throughput").ROUNDS >= 21
+
+
+@pytest.mark.req("NFR-005")
+def test_parallel_takes_enough_rounds():
+    assert load("bench_parallel").ROUNDS >= 12
+
+
+@pytest.mark.req("NFR-006")
+def test_import_verdict_is_the_median_of_each_case():
+    # Neither the first, the last, the middle nor the mean gives both medians.
+    rows = [
+        {"aegis": ours * 10**6, "cryptography": reference * 10**6}
+        for ours, reference in ((90, 20), (50, 10), (30, 60))
+    ]
+    verdict = load("bench_import").summarize(rows)
+    assert verdict == {"median_ms": 50.0, "reference_ms": 20.0}
+
+
+@pytest.mark.req("NFR-006")
+def test_import_cases_alternate_and_keep_their_names(monkeypatch):
+    bench, calls = load("bench_import"), []
+
+    def record(statement, module):
+        calls.append((statement, module))
+        return len(calls)
+
+    monkeypatch.setattr(bench, "measure_import", record)
+    rows = bench._batch()
+    assert len(rows) >= 20
+    assert len(calls) == 2 * len(rows)
+    for index, row in enumerate(rows):
+        pair = calls[2 * index : 2 * index + 2]
+        assert sorted(pair) == sorted(bench.CASES.values())
+        modules = [module for _, module in pair]
+        assert row == {modules[0]: 2 * index + 1, modules[1]: 2 * index + 2}
+    first = [module for _, module in calls[::2]]
+    assert first.count("aegis") == first.count("cryptography") == len(rows) / 2
+
+
+@pytest.mark.req("NFR-006")
+def test_import_reference_loads_what_aegis_loads():
+    def names(source):
+        return {
+            (node.module, alias.name)
+            for node in ast.walk(ast.parse(source))
+            if isinstance(node, ast.ImportFrom)
+            and (node.module or "").startswith("cryptography")
+            for alias in node.names
+        }
+
+    package = Path(aegis.__file__).parent
+    used = [names(path.read_text("utf-8")) for path in package.glob("*.py")]
+    statement, module = load("bench_import").CASES["cryptography"]
+    assert module == "cryptography"
+    assert names(statement) == set().union(*used)
+    assert len(names(statement)) >= 4

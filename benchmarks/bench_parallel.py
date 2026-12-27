@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from aegis import BytesKey, Vault
 
-ROUNDS = 6  # even, so that each side of the ratio runs first equally often
+ROUNDS = 12  # even, so that each side of the ratio runs first equally often
 
 
 class _Counter:
@@ -149,7 +149,7 @@ def test_parallel_seal(benchmark):
         for workers in (1, 4):
             assert measure(workers, 16 * 2**20)[0] == workers * 16 * 2**20
     samples = benchmark.pedantic(_rounds, rounds=1, iterations=1)
-    assert len(samples) == ROUNDS >= 5
+    assert len(samples) == ROUNDS >= 12
     orders = [row["order"][:2] for row in samples[:2]]
     assert orders == [["seal", "same_job"], ["same_job", "seal"]]
     for row in samples:
