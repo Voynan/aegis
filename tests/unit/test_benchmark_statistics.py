@@ -32,12 +32,17 @@ def test_throughput_verdict_is_the_median_of_ratios():
 
 @pytest.mark.req("NFR-005")
 def test_parallel_verdict_uses_wall_time_of_the_right_columns():
-    # Each name holds one and four workers as (bytes, wall, cpu). The first ratio, the
-    # maximum, the mean, the ratio of medians and the one-worker ratio all miss 0.8.
+    # Each name holds one and four workers as (bytes, wall, cpu). No position holds the
+    # median of every value, and the mean and the ratio of medians differ from it.
     samples = [
         {
             "seal": [(1, 100, 70), (4, 200, 900)],
             "same_job": [(1, 99, 80), (4, 180, 500)],
+            "raw": [(1, 60, 55), (4, 80, 250)],
+        },
+        {
+            "seal": [(1, 90, 60), (4, 240, 800)],
+            "same_job": [(1, 96, 90), (4, 192, 650)],
             "raw": [(1, 50, 45), (4, 50, 300)],
         },
         {
@@ -45,28 +50,75 @@ def test_parallel_verdict_uses_wall_time_of_the_right_columns():
             "same_job": [(1, 76, 70), (4, 190, 600)],
             "raw": [(1, 40, 35), (4, 80, 200)],
         },
-        {
-            "seal": [(1, 90, 60), (4, 240, 800)],
-            "same_job": [(1, 96, 90), (4, 192, 650)],
-            "raw": [(1, 60, 55), (4, 80, 250)],
-        },
     ]
     assert load("bench_parallel").summarize(samples) == {
         "ratio": 0.8,
-        "ratios": [0.9, 0.5, 0.8],
+        "ratios": [0.9, 0.8, 0.5],
         "speedup": 1.5,
-        "speedups": [2.0, 1.0, 1.5],
+        "speedups": [2.0, 1.5, 1.0],
         "same_job_speedup": 2.0,
-        "same_job_speedups": [2.2, 1.6, 2.0],
+        "same_job_speedups": [2.2, 2.0, 1.6],
         "raw_speedup": 3.0,
-        "raw_speedups": [4.0, 2.0, 3.0],
+        "raw_speedups": [3.0, 4.0, 2.0],
     }
+
+
+@pytest.mark.req("NFR-005")
+def test_parallel_rounds_keep_each_result_under_its_name(monkeypatch):
+    bench = load("bench_parallel")
+    expected = {
+        "seal": bench.measure_workers,
+        "same_job": bench.measure_same_job,
+        "raw": bench.measure_raw_workers,
+    }
+    assert expected == bench.MEASURES
+    calls = []
+
+    def fake(name):
+        def measure(workers, size):
+            calls.append((name, workers, size))
+            return calls[-1]
+
+        return measure
+
+    names = list(bench.MEASURES)
+    monkeypatch.setattr(bench, "MEASURES", {name: fake(name) for name in names})
+    rows = bench._rounds()
+    assert calls == [
+        (name, workers, 2**29)
+        for row in rows
+        for workers in (1, 4)
+        for name in row["order"]
+    ]
+    for row in rows:
+        assert [row[name] for name in names] == [
+            [(name, 1, 2**29), (name, 4, 2**29)] for name in names
+        ]
+    # Each side runs first equally often, so neither gets the quieter moment.
+    first = [row["order"][0] for row in rows]
+    assert first.count("seal") == first.count("same_job") == len(rows) / 2
 
 
 @pytest.mark.req("NFR-005")
 def test_parallel_reference_does_the_whole_job(monkeypatch):
     bench = load("bench_parallel")
-    sources, sinks = [], []
+    sources, sinks, ciphers, batches = [], [], [], []
+    returned, encrypted = [], []
+    measure, aesgcm = bench._measure, bench.AESGCM
+
+    class Cipher:
+        def __init__(self, key):
+            self.cipher, self.segments = aesgcm(key), []
+            ciphers.append(self)
+
+        def encrypt(self, nonce, data, associated_data):
+            self.segments.append(len(data))
+            encrypted.append(data)
+            return self.cipher.encrypt(nonce, data, associated_data)
+
+    def spy(jobs):
+        batches.append(len(jobs))
+        return measure(jobs)
 
     class Source(BytesIO):
         def __init__(self, data):
@@ -76,7 +128,8 @@ def test_parallel_reference_does_the_whole_job(monkeypatch):
 
         def read(self, size=-1):
             self.reads.append(size)
-            return super().read(size)
+            returned.append(super().read(size))
+            return returned[-1]
 
     class Sink:
         def __init__(self):
@@ -89,10 +142,17 @@ def test_parallel_reference_does_the_whole_job(monkeypatch):
 
     monkeypatch.setattr(bench, "BytesIO", Source)
     monkeypatch.setattr(bench, "_Counter", Sink)
+    monkeypatch.setattr(bench, "AESGCM", Cipher)
+    monkeypatch.setattr(bench, "_measure", spy)
     size = 3 * 65_536
     assert bench.measure_same_job(2, size)[0] == 2 * size
     assert [source.reads for source in sources] == [[65_536] * 4] * 2
     assert [source.tell() for source in sources] == [size] * 2
     assert [[len(data) for data in sink.writes] for sink in sinks] == [[65_552] * 3] * 2
+    # One cipher per worker, one call per segment, and the workers in one timed batch.
+    assert [cipher.segments for cipher in ciphers] == [[65_536] * 3] * 2
+    assert batches == [2]
+    # The segment reaches the cipher as the source returned it, without a copy.
+    assert {id(data) for data in encrypted} <= {id(data) for data in returned}
     # Separate keys and nonces: no two blocks of the same plaintext are equal.
     assert len({data for sink in sinks for data in sink.writes}) == 6

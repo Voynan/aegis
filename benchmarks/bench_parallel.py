@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from aegis import BytesKey, Vault
 
-ROUNDS = 5
+ROUNDS = 6  # even, so that each side of the ratio runs first equally often
 
 
 class _Counter:
@@ -56,7 +56,7 @@ def measure_workers(workers: int, size: int) -> tuple[int, int, int]:
 def measure_raw_workers(workers: int, size: int) -> tuple[int, int, int]:
     """Return bytes and both timings for raw AES-GCM.
 
-    Each worker reuses one segment, so this is the ceiling of the cipher. It does
+    All workers share one segment, so this is the ceiling of the cipher. It does
     not include the memory bandwidth that whole seals also need.
     """
     segment = bytes(65_536)
@@ -80,8 +80,8 @@ def measure_raw_workers(workers: int, size: int) -> tuple[int, int, int]:
 def measure_same_job(workers: int, size: int) -> tuple[int, int, int]:
     """Return bytes and both timings for cryptography doing the work of a seal.
 
-    Each worker reads, encrypts and writes its own stream, like a whole seal. It has
-    no header, associated data, read-ahead or final flag.
+    Each worker reads, encrypts and writes its own stream, and allocates each output,
+    like a whole seal. It has no header, associated data, read-ahead or final flag.
     """
     data = b"x" * size
 
