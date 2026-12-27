@@ -54,4 +54,5 @@ in milliseconds for [P13](../performance.md#3-objectives).
 
 Build one AEAD cipher per body in each direction and per reader. Use a complete
 `bytes` read without copying it. Convert a `bytes` subclass to `bytes` before it
-reaches the cipher. [P1](../performance.md#3-objectives) measures the effect.
+reaches the cipher. Hand a complete output to the destination as the `bytes` it is.
+[P1](../performance.md#3-objectives) measures the effect.
