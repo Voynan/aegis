@@ -82,8 +82,9 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted |
 | [0067](#adr-0067-accept-the-m2-implementation-review) | Accept the M2 implementation review | accepted |
 | [0068](#adr-0068-set-reviewability-limits-for-cryptographic-modules) | Set reviewability limits for cryptographic modules | accepted |
-| [0069](#adr-0069-raise-the-cryptography-floor-to-500) | Raise the `cryptography` floor to 50.0 | accepted |
-| [0070](#adr-0070-read-one-block-ahead) | Read one block ahead | accepted |
+| [0069](#adr-0069-raise-the-cryptography-floor-to-500) | Raise the `cryptography` floor to 50.0 | accepted — P11 remarks amended by 0071 |
+| [0070](#adr-0070-read-one-block-ahead) | Read one block ahead | accepted — P11 remarks amended by 0071 |
+| [0071](#adr-0071-measure-p11-against-cryptography) | Measure P11 against `cryptography` | accepted |
 | [0072](#adr-0072-make-each-block-cheaper-without-moving-a-check) | Make each block cheaper without moving a check | accepted |
 
 ---
@@ -1988,7 +1989,8 @@ remains a release requirement.
 ## ADR-0069: Raise the `cryptography` floor to 50.0
 
 **Status.** Accepted by the maintainer on 2026-12-26. Replaces the `>=44.0`
-floor of [stack.md § 3.2](stack.md#32-cryptography).
+floor of [stack.md § 3.2](stack.md#32-cryptography). Its remarks on P11 are amended by
+[ADR-0071](#adr-0071-measure-p11-against-cryptography).
 
 **Context.** [architecture.md § 8](architecture.md#8-concurrency) recommends a
 thread pool for whole seals, and [P11](performance.md#3-objectives) sets a
@@ -2035,7 +2037,8 @@ build that needs Rust and OpenSSL and that upstream no longer supports. The
 
 **Status.** Accepted by the maintainer on 2026-12-26. Amends the one-segment
 limit of [ADR-0032](#adr-0032-pull-style-readers-vaultsealed-and-vaultunsealed-seekable-when-the-source-is)
-for forward-only bodies and changes [P10](performance.md#3-objectives).
+for forward-only bodies and changes [P10](performance.md#3-objectives). Its remarks on
+P11 are amended by [ADR-0071](#adr-0071-measure-p11-against-cryptography).
 
 **Context.** The writer must know whether a segment is the last before it
 encrypts it, and the reader needs the same fact to choose the nonce. Both
@@ -2081,6 +2084,49 @@ limits of P3 and P4. P11 still misses 2× and stays open.
 - The final flag, which alone reveals a cut file, now follows from the
   look-ahead. An independent suite checks it for every length and read pattern
   it covers ([US-008.AC8](stories/US-008-authenticated-stream.md)).
+
+---
+
+## ADR-0071: Measure P11 against `cryptography`
+
+**Status.** Accepted by the maintainer on 2026-12-26. Replaces the P11 target of
+[performance.md § 3](performance.md#3-objectives) and amends the remarks on P11 in
+[ADR-0069](#adr-0069-raise-the-cryptography-floor-to-500) and
+[ADR-0070](#adr-0070-read-one-block-ahead).
+
+**Context.** P11 asked four whole seals in threads to run at 2× the speed of one,
+on at least four physical cores. Two facts made it unusable as a release check:
+
+- `cryptography` alone does not reach it. A loop that reads, encrypts and writes
+  the same data gave medians of up to 1.79× on an Apple M1. Each 64 KiB chunk
+  returns to Python, and the threads then wait for the GIL.
+- One reference runner cannot verify it. GitHub
+  [documents](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+  three cores for `macos-latest`.
+
+**Decision.** P11 passes when four whole seals in `ThreadPoolExecutor(4)` deliver
+at least 75 % of the aggregate throughput of `cryptography` alone on the same job,
+in the same run. The verdict is the median of the per-round ratios. The number of
+physical cores is recorded and no longer required. The benchmark still reports the
+speedups of both, and they decide nothing.
+
+**Why.** The ratio measures what Aegis adds, which is what Aegis can fix. The host
+and the interpreter affect both sides of a round. 75 % is the limit P1 already
+uses for the same reason.
+
+**Alternatives considered.**
+- *A fixed speedup of 1.6×.* It describes a good run on a quiet M1. It passed one
+  of eleven simulated runs, so it would block releases without a defect in Aegis.
+- *The ratio and a speedup of at least 1.2×.* It would also catch threads that stop
+  helping, but busy hosts fall below it, and the hosted runners are shared.
+- *Processes instead of threads.* They scale better and stay the advice for
+  throughput. They would not show whether Aegis holds the GIL for too long.
+
+**Consequences.**
+- Aegis promises no absolute speedup from threads.
+- The reference is not an upper bound. With one thread Aegis sometimes ran faster
+  than it, so a ratio near 100 % does not mean that Aegis adds no work.
+- The margin is small at the dependency floor, where one local run gave 76 %.
 
 ---
 

@@ -37,12 +37,14 @@ plaintext GiB/s from the median public time.
 
 Compare aggregate plaintext throughput of four concurrent whole seals with
 one seal using an immutable local vault, separate streams and 512 MiB per
-worker after a 16 MiB warm-up. In the same round, time raw AES-GCM with the same
-workers and byte counts, as a reference for how far the cipher itself scales.
-Repeat at least five rounds and keep every wall and process CPU time. Report the
-median speedup of both. [P11](../performance.md#3-objectives) requires at least
-four physical cores. Repeat raw and public calls at the dependency floor to
-check concurrency.
+worker after a 16 MiB warm-up. In the same round, time `cryptography` alone on the
+same job: read, encrypt and write the same bytes with the same workers. Swap which
+of the two runs first on every other round. Also time raw AES-GCM on one reused
+segment, as a reference for how far the cipher itself scales. Repeat at least five
+rounds and keep every wall and process CPU time. For [P11](../performance.md#3-objectives)
+report the median of the per-round ratios of four-worker throughput, whole seals to
+the same job. Report the median speedup of all three and the CPU topology beside
+it. Repeat raw and public calls at the dependency floor to check concurrency.
 
 ### NFR-006 — Measure import latency
 

@@ -120,7 +120,7 @@ using the [measurement guide](../performance.md#5-how-it-is-measured).
 | NFR-002 | [Small payloads](../../benchmarks/bench_small.py) | P5 seal and open |
 | NFR-003 | [Rotation](../../benchmarks/bench_rotate.py) | P8 header change |
 | NFR-004 | [Throughput](../../benchmarks/bench_throughput.py) | P1 and P2 seal and open |
-| NFR-005 | [Parallel sealing](../../benchmarks/bench_parallel.py) | P11 one versus four whole seals, beside raw AES-GCM |
+| NFR-005 | [Parallel sealing](../../benchmarks/bench_parallel.py) | P11 four whole seals relative to `cryptography` on the same job |
 | NFR-006 | [Fresh imports](../../benchmarks/bench_import.py) | P13 median import time |
 
 P12 runs on every PR. [`test_public_surface_imports`](../../tests/unit/test_package.py)
