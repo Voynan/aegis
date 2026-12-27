@@ -1,13 +1,12 @@
 """The benchmark verdicts, computed on fixed samples instead of timings."""
 
-import ast
 import importlib.util
+import subprocess
+import sys
 from io import BytesIO
 from pathlib import Path
 
 import pytest
-
-import aegis
 
 BENCHMARKS = Path(__file__).parents[2] / "benchmarks"
 
@@ -204,19 +203,29 @@ def test_import_cases_alternate_and_keep_their_names(monkeypatch):
 
 
 @pytest.mark.req("NFR-006")
-def test_import_reference_loads_what_aegis_loads():
-    def names(source):
-        return {
-            (node.module, alias.name)
-            for node in ast.walk(ast.parse(source))
-            if isinstance(node, ast.ImportFrom)
-            and (node.module or "").startswith("cryptography")
-            for alias in node.names
-        }
+def test_import_time_covers_the_whole_import():
+    # Fails if the clock starts late or if the module is loaded before it starts.
+    statement = """
+import sys, time
+assert "cryptography" not in sys.modules
+time.sleep(0.05)
+import cryptography
+"""
+    elapsed = load("bench_import").measure_import(statement, "cryptography")
+    assert elapsed >= 20_000_000
 
-    package = Path(aegis.__file__).parent
-    used = [names(path.read_text("utf-8")) for path in package.glob("*.py")]
-    statement, module = load("bench_import").CASES["cryptography"]
-    assert module == "cryptography"
-    assert names(statement) == set().union(*used)
-    assert len(names(statement)) >= 4
+
+@pytest.mark.req("NFR-006")
+def test_import_reference_loads_what_aegis_loads():
+    def loaded(statement):
+        code = f"import sys\n{statement}\nprint(*sorted(sys.modules))"
+        child = subprocess.run(  # noqa: S603 — fixed interpreter and literal script
+            [sys.executable, "-c", code], capture_output=True, text=True, check=True
+        )
+        return set(child.stdout.split())
+
+    cases = load("bench_import").CASES
+    ours, reference = (loaded(cases[name][0]) for name in ("aegis", "cryptography"))
+    assert "aegis" in ours - reference
+    assert reference <= ours
+    assert not {name for name in ours - reference if "cryptography" in name}
