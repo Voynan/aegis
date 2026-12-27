@@ -90,6 +90,11 @@ wrappers over the same storage. [ADR-0048](decisions.md#adr-0048-keep-input-and-
 depend on how much one `read()` returned. Non-blocking and text streams are rejected with
 `UsageError`.
 
+On a live pipe or socket, the output runs one full block behind the input. Aegis writes a 64 KiB
+block only when the next one has arrived in full or the input has ended, because the last block
+carries a mark that reveals a cut file. A source that pauses holds back that block
+([ADR-0070](decisions.md#adr-0070-read-one-block-ahead)).
+
 ### 3.2 And one safety helper
 
 ```python
