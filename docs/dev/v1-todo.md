@@ -16,9 +16,8 @@ git-ignored.
 ## 1. Next actions
 
 - [ ] Complete the [M8 evidence](#m8--documentation-and-public-review) before M9.
-  Obtain the [reference measurements](../performance.md#m8-measurements),
-  resolve the performance observations and complete the
-  [independent public review](m8-public-review.md). M0–M6 are complete.
+  The [hosted benchmarks](../performance.md#hosted-evidence) meet every objective. The
+  [independent public review](m8-public-review.md) is still open. M0–M6 are complete.
   M7 belongs to V2.
 
 ### Completed prerequisites
@@ -503,8 +502,7 @@ See [v2-django.md](v2-django.md).
 - [x] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.
   The [hosted run](../performance.md#hosted-evidence) of 2026-12-27 on `6216ac5` met all six on
   both, with P11 as [ADR-0071](../decisions.md#adr-0071-measure-p11-against-cryptography) defines
-  it. P1 sealing passed by only 0.3 points on Ubuntu. The run on the release tag measures the
-  candidate again.
+  it. P1 sealing passed by only 0.3 points on Ubuntu, so M9 checks the candidate again.
 - [x] Re-verified GIL release at the `cryptography` floor on 2026-12-26. Raw
   AES-GCM did not run in parallel at 44.0.0, so
   [ADR-0069](../decisions.md#adr-0069-raise-the-cryptography-floor-to-500) raised
@@ -516,6 +514,9 @@ See [v2-django.md](v2-django.md).
 - [ ] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
   approved before any other task.
 - [ ] Every gate green on every matrix cell, slow invariants included.
+- [ ] The benchmarks meet every objective on both reference runners for the release candidate
+  ([performance.md § 6](../performance.md#6-gates)). Read that run before approving the `pypi`
+  environment. Nothing in `release.yml` waits for it.
 - [ ] The frozen vectors pass against the built wheel and the published one.
 - [ ] `CHANGELOG.md` starting at 1.0.0; README says the library is not independently audited.
 - [ ] A signed tag triggers `release.yml`; `pip install aegis-voynan` works on a clean machine on
