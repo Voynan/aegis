@@ -2095,14 +2095,14 @@ limits of P3 and P4. P11 still misses 2× and stays open.
 [ADR-0070](#adr-0070-read-one-block-ahead).
 
 **Context.** P11 asked four whole seals in threads to run at 2× the speed of one,
-on at least four physical cores. Two facts made it unusable as a release check:
+on at least four physical cores. Two facts make it unusable as a release check:
 
 - `cryptography` alone does not reach it. A loop that reads, encrypts and writes
   the same data gave medians of up to 1.79× on an Apple M1. Each 64 KiB chunk
   returns to Python, and the threads then wait for the GIL.
-- One reference runner cannot verify it. GitHub
-  [documents](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
-  three cores for `macos-latest`.
+- Neither reference runner has four physical cores. The
+  [hosted runs](performance.md#hosted-evidence) reported two on `ubuntu-latest` and three on
+  `macos-latest`.
 
 **Decision.** P11 passes when four whole seals in `ThreadPoolExecutor(4)` deliver
 at least 75 % of the aggregate throughput of `cryptography` alone on the same job,
@@ -2129,13 +2129,19 @@ uses for the same reason.
   than it, so a ratio near 100 % does not mean that Aegis adds no work.
 - The reference allocates each output, as a seal does. A loop that reuses one buffer
   with `encrypt_into` can be faster, and against it Aegis may fall below 75 %.
-- The margin is small. Local runs of the benchmark gave 75.3 % to 93.7 %.
+- The margin can be small. Local runs of the benchmark gave 75.3 % to 93.7 %. The
+  reference runners gave 87.3 % and 74.5 % before
+  [ADR-0072](#adr-0072-make-each-block-cheaper-without-moving-a-check), and 91.3 % and 89.5 %
+  after it ([hosted evidence](performance.md#hosted-evidence)). The second macOS host was also
+  about twice as fast, so the change does not explain all of that gain.
 
 ---
 
 ## ADR-0072: Make each block cheaper without moving a check
 
-**Status.** Accepted by the maintainer on 2026-12-27.
+**Status.** Accepted by the maintainer on 2026-12-27. The later
+[hosted run](performance.md#hosted-evidence) gave 75.3 % sealing and 77.4 % opening on Ubuntu,
+where this text estimates 76 %.
 
 **Context.** The first [hosted run](https://github.com/Voynan/aegis/actions/runs/52135459608)
 of the current benchmarks missed [P1](performance.md#3-objectives). On
