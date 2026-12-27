@@ -10,7 +10,8 @@ this document turns it into targets.
 
 1. **Aegis owns its overhead, not AES.** How fast AES-GCM runs belongs to OpenSSL and the
    CPU. What Aegis promises is not to waste it. Throughput objectives are therefore ratios
-   against raw AES-GCM measured in the same run, plus a conservative absolute floor.
+   against raw AES-GCM measured in the same run, plus a conservative absolute floor. P11 is
+   the exception: its reference also reads and writes, because threads contend there.
 2. **Deterministic properties are tests, not benchmarks.** A memory ceiling or a count of
    bytes read does not depend on a noisy runner, so it is a blocking test on every PR.
 3. **Noisy properties are benchmarks.** They never gate a PR
@@ -147,25 +148,26 @@ benchmarks/
 └── bench_import.py          # P13 — fresh interpreter per sample
 ```
 
-- **Same-run baseline.** Every throughput benchmark measures raw AES-GCM over the same
-  64 KiB segments in the same process immediately before Aegis. P1 is the ratio of the two,
-  which cancels most runner noise.
+- **Same-run baseline.** The P1 and P2 benchmark measures raw AES-GCM over the same 64 KiB
+  segments in the same process immediately before Aegis. P1 is the ratio of the two, which
+  cancels most runner noise. P11 has its own reference, described below.
 - **One interpreter.** Both reference runners use CPython 3.14, pinned in
   [bench.yml](../.github/workflows/bench.yml).
 - **Repeated rounds.** One pair can mislead: the first opening pair of the run below gave
-  93.0 % while the median was 48.4 %. P1 and P2 use seven pairs, P11 five rounds, and the
+  93.0 % while the median was 48.4 %. P1 and P2 use seven pairs, P11 six rounds, and the
   verdict is the median. For P1 it is the median of the per-pair ratios, not the ratio of
   two medians. The artifact keeps every sample.
 - **Same-job reference.** Each P11 round also times `cryptography` alone. Each worker reads
   64 KiB segments from its own source, encrypts them and writes to the same kind of sink as a
   seal, without a header, AAD, read-ahead or final flag. The two sides swap order on every
-  other round.
-  It allocates each output, as a seal does. A loop that reuses one buffer with `encrypt_into`
-  can be faster: Aegis gave 74 % to 92 % of it in four local sessions. Aegis does not use that
-  call ([stack.md § 3.2](stack.md#32-cryptography)).
-- **Raw parallel reference.** Each round ends with raw AES-GCM on one reused segment per
-  worker. It leaves out reading and writing, so it shows how far the cipher itself scales and
-  whether the GIL is released.
+  other round, so each runs first equally often. The reference allocates each output, as a
+  seal does. A loop that reuses one buffer with `encrypt_into` can be faster: Aegis gave 74 %
+  to 92 % of it in four local sessions. Aegis does not use that call
+  ([stack.md § 3.2](stack.md#32-cryptography)).
+- **Raw parallel reference.** Raw AES-GCM runs last among the one-worker timings of a round
+  and last among the four-worker ones. All workers encrypt one shared segment. It leaves
+  out reading and writing, so it shows how far the cipher itself scales and whether the GIL is
+  released.
 - **Checked arithmetic.** A [unit test](../tests/unit/test_benchmark_statistics.py) computes the
   P1, P2 and P11 verdicts from fixed samples on every pull request.
 - **Sizes:** a 16 MiB warm-up, then 512 MiB. Sources are pre-allocated or generator-backed,
