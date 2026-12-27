@@ -2062,9 +2062,12 @@ limits of P3 and P4. P11 still misses 2× and stays open.
   reference to it.
 
 **Consequences.**
-- Opening consumes up to two blocks before it emits the first plaintext. A slow
-  interactive source waits for one more block. The header is still written
-  before any plaintext is read.
+- Opening consumes up to two blocks before it emits the first plaintext, and
+  sealing two segments before it writes the first ciphertext block. From then on
+  the output stays one full block behind the input, until the input ends. On a
+  slow pipe, 70,000 bytes followed by a pause now produce only the header, where
+  the first block went out after 65,537 bytes before. The header is still
+  written before any plaintext is read.
 - Up to two input blocks are held at once. The processed one is released before
   its output is handed over. A paused `unsealed` reader on a forward-only source
   therefore holds about 129 KiB, where it held 65 KiB before. A paused `sealed`

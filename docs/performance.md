@@ -91,7 +91,7 @@ The JSON records latency percentiles in each benchmark's `extra_info`.
 | **P7** | Rotation I/O on the target file: read exactly `73 + custody_len` bytes and write exactly `custody_len` bytes at offset 73; the body is never read. The journal is one extra file of `50 + custody_len` bytes | **exact** | — | blocking test |
 | **P8** | Rotation CPU per file, excluding I/O | **≤ 1 ms** | — | benchmark |
 | **P9** | `aegis inspect` on a seekable input reads exactly `73 + custody_len` bytes for a valid header, measures length by seeking to the end and never decrypts ([ADR-0062](decisions.md#adr-0062-measure-seekable-inputs-through-the-public-inspection-api)) | **exact** | — | blocking test |
-| **P10** | Time to first byte: `unseal` emits the first plaintext after consuming at most the header `+ 2 × 65552` bytes ([ADR-0070](decisions.md#adr-0070-read-one-block-ahead)); `seal` writes the header before reading any plaintext | **exact** | — | blocking test |
+| **P10** | Time to first byte: `unseal` emits the first plaintext after consuming at most the header `+ 2 × 65552` bytes ([ADR-0070](decisions.md#adr-0070-read-one-block-ahead)); `seal` writes the header before reading any plaintext, and the first ciphertext block after consuming at most `2 × 65536` bytes | **exact** | — | blocking test |
 | **P11** | Parallel scaling: 4 whole `seal` calls in `ThreadPoolExecutor(4)` on ≥ 4 physical cores, versus 1 | **≥ 2×** | 2.6× | benchmark |
 | **P12** | Import isolation: `import aegis` loads neither `click` nor `aegis.cli` | **exact** | — | blocking test |
 | **P13** | Import time: `import aegis`, including `cryptography` | **≤ 50 ms** on the reference runners | ≈ 9 ms for `cryptography` | benchmark |
