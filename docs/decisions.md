@@ -2126,7 +2126,9 @@ uses for the same reason.
 - Aegis promises no absolute speedup from threads.
 - The reference is not an upper bound. With one thread Aegis sometimes ran faster
   than it, so a ratio near 100 % does not mean that Aegis adds no work.
-- The margin is small at the dependency floor, where one local run gave 76 %.
+- The reference allocates each output, as a seal does. A loop that reuses one buffer
+  with `encrypt_into` can be faster, and against it Aegis may fall below 75 %.
+- The margin is small. Local runs of the benchmark gave 75.3 % to 93.7 %.
 
 ---
 
