@@ -254,11 +254,25 @@ The percentiles are p50 / p99.
 | P8 rotation, µs | 26.21 / 32.42 and 23.08 / 28.33 | 22.96 / 32.58 and 24.79 / 28.67 | ≤ 1,000 |
 | P13 import, ms | 41.96 and 39.22 | 40.69 and 45.46 | ≤ 50 |
 
-P1 is met locally in both directions, and P11 is not. Both
-[reference runners](#4-reference-hardware) still need to measure every objective.
+P1 is met locally in both directions, and P11 is not.
 
-**What limits P11.** The raw reference above only calls the cipher. To compare
-equal work, a minimal loop with `cryptography` alone read, encrypted and wrote
+**Cheaper blocks, 2026-12-27.** A [hosted run](https://github.com/Voynan/aegis/actions/runs/52135459608)
+with the `src/` of the table above missed P1. It gave 74.1 % in both directions on `ubuntu-latest`,
+and 73.9 % (60.8–84.8) sealing and 87.4 % (71.7–131.1) opening on `macos-latest`.
+[ADR-0072](decisions.md#adr-0072-make-each-block-cheaper-without-moving-a-check) then removed Python
+work around the cipher. Before and after ran alternated on the same Apple M1, in ten fresh processes
+each. Every process took the median of five pairs of 256 MiB. Each value is the median of the ten,
+with the range in parentheses.
+
+| P1, target ≥ 75 % | Locked, before | Locked, after | Floor, before | Floor, after |
+| --- | --- | --- | --- | --- |
+| Seal | 80.3 % (80.2–80.8) | 82.6 % (82.4–83.6) | 79.9 % (79.6–80.4) | 82.4 % (82.2–82.6) |
+| Unseal | 80.8 % (77.5–81.0) | 83.3 % (82.9–83.6) | 80.6 % (80.3–80.8) | 83.3 % (82.9–85.6) |
+
+The [reference runners](#4-reference-hardware) still have to measure this change.
+
+**What limits P11.** These figures predate the cheaper blocks. The raw reference
+above only calls the cipher. To compare equal work, a minimal loop with `cryptography` alone read, encrypted and wrote
 the same 512 MiB per worker, without a header, AAD or final flag. Medians of
 nine alternated rounds in the locked environment:
 

@@ -496,8 +496,8 @@ See [v2-django.md](v2-django.md).
   `envelope.py` and `file-format.md`. Fix or answer every finding in writing
   and confirm no open finding touches the format. The request is prepared locally.
 - [x] [Mutation review](m8-mutation-review.md) of `stream.py`, `envelope.py`,
-  `format.py` and `context.py` on 2026-12-26, repeated after ADR-0070. Tests killed
-  796 of 810 mutants. All 14 survivors are explained and no timeouts remain.
+  `format.py` and `context.py` on 2026-12-26, repeated after ADR-0070 and ADR-0072.
+  Tests killed 799 of 813 mutants. All 14 survivors are explained and no timeouts remain.
 - [x] Ran the [seven benchmarks](../testing/trace-check.md#m8-benchmarks)
   locally, including P5 on the current key schedule.
 - [ ] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.
