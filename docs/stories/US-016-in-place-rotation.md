@@ -14,3 +14,4 @@ Follow [format § 6.4](../file-format.md#64-rotation) and the
 - **US-016.AC3** — Reconcile a valid journal before rotating. Prefer verified disk bytes, otherwise restore only verified saved bytes. Preserve evidence on failures and propagate operational errors. Discard an incomplete or bad checksum without applying it.
 - **US-016.AC4** — For record length `n`, read exactly `105 + n` target bytes. A fresh rotation issues one `n`-byte write at offset 105 and a separate `50 + n`-byte journal. A current file needs neither write.
 - **US-016.AC5** — Killing a writer immediately before the target write or after its sync leaves a readable file. Retrying resolves the journal and leaves the primary key usable by itself.
+- **US-016.AC6** — On macOS, durability uses `F_FULLFSYNC`, and `fsync` only where the volume does not support it. A real I/O error is never hidden.

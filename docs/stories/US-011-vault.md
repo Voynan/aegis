@@ -13,3 +13,4 @@ prd: PRD-004
 - **US-011.AC5** — Forward-only I/O satisfies P10 under short reads. Only authenticated prefixes can precede a failure.
 - **US-011.AC6** — Sync private temporary output before atomic replacement, then sync the directory on POSIX. Pre-publication failures remove temporary data and preserve any earlier destination.
 - **US-011.AC7** — A wrong context is refused after the key is verified and before any chunk is read. Holding a file's DEK is not enough to make a file that opens under another context, in any custody mode whose wrap authenticates the core.
+- **US-011.AC8** — `unseal_to_path` and `rotate` refuse a path that names a directory by its spelling, before reading.

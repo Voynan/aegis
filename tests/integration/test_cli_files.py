@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from aegis import BytesKey, CallerHeld, Vault
+from aegis import BytesKey, CallerHeld, Vault, disk
 from aegis.cli.__main__ import main
 
 KEY = bytes(range(32))
@@ -97,14 +97,14 @@ def test_named_outputs_unseal(tmp_path, monkeypatch, failure):
     if failure == "auth":
         blob = blob[:-1] + bytes([blob[-1] ^ 1])
     if failure == "directory":
-        sync = os.fsync
+        sync = disk.sync
 
         def fail_directory(fd):
             if stat.S_ISDIR(os.fstat(fd).st_mode):
                 raise OSError
             sync(fd)
 
-        monkeypatch.setattr(os, "fsync", fail_directory)
+        monkeypatch.setattr(disk, "sync", fail_directory)
     src.write_bytes(blob)
     dest.write_bytes(ORIGINAL)
     assert (

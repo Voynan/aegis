@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import BinaryIO, Literal, cast
 
-from . import envelope
+from . import disk, envelope
 from . import format as fmt
 from .errors import KeyMismatch, MalformedHeader, UnknownKek, UsageError
 from .keys import CallerHeld, KeySource, _LocalKeys
@@ -59,7 +59,7 @@ def _write_record(target: BinaryIO, record: bytes) -> None:
         count = target.write(record)
     if count != len(record):
         raise OSError("Incomplete custody record write")
-    os.fsync(target.fileno())
+    disk.sync(target.fileno())
 
 
 def _commit(target: BinaryIO, journal: Path, old: bytes, new: bytes) -> None:
@@ -71,15 +71,10 @@ def _commit(target: BinaryIO, journal: Path, old: bytes, new: bytes) -> None:
             if backup.write(data) != len(data):
                 raise OSError("Incomplete rotation journal write")
             backup.flush()
-            os.fsync(fd)
+            disk.sync(fd)
     finally:
         os.close(fd)
-    if os.name == "posix":
-        directory = os.open(journal.parent, os.O_RDONLY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
+    disk.sync_directory(journal.parent)
     _write_record(target, new)
     journal.unlink()
 
@@ -154,7 +149,7 @@ class _Rotation:
                 raise disk_error from None
             _write_record(target, saved)
         else:
-            os.fsync(target.fileno())
+            disk.sync(target.fileno())
         journal.unlink()
         return header, dek
 

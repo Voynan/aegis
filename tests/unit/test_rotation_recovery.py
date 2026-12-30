@@ -14,6 +14,7 @@ from aegis import (
     RotationResult,
     UsageError,
     Vault,
+    disk,
     rotate,
 )
 
@@ -70,7 +71,7 @@ def test_reconcile_journal(rotation, monkeypatch, case, writes, syncs, result):
         journal.write_bytes(backup[:30])
     written = []
     durable = []
-    write, sync = rotate._write_record, os.fsync
+    write, sync = rotate._write_record, disk.sync
 
     def observe_write(file, record):
         assert journal.read_bytes() == backup
@@ -84,7 +85,7 @@ def test_reconcile_journal(rotation, monkeypatch, case, writes, syncs, result):
         sync(fd)
 
     monkeypatch.setattr(rotate, "_write_record", observe_write)
-    monkeypatch.setattr(os, "fsync", observe_sync)
+    monkeypatch.setattr(disk, "sync", observe_sync)
     assert vault.rotate(path) == RotationResult(result, syncs > 0)
     assert written == [before[105:171], after[105:171]][2 - writes :]
     assert durable == [before, after][2 - syncs :]
@@ -208,7 +209,7 @@ def observe_files(patch, path, fault):
 
 
 def inject_failure(patch, path, journal, fault):
-    create, sync = os.open, os.fsync
+    create, sync = os.open, disk.sync
     error = PermissionError
 
     def conflict(name, flags, mode):
@@ -239,7 +240,7 @@ def inject_failure(patch, path, journal, fault):
     elif fault in {"short", "write"}:
         patch.delattr(os, "pwrite", raising=False)
         error = OSError
-    patch.setattr(os, "fsync", fail_sync)
+    patch.setattr(disk, "sync", fail_sync)
     return error
 
 

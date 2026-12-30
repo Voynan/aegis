@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import BinaryIO, cast
 
-from . import envelope, stream
+from . import disk, envelope, stream
 from . import format as fmt
 from . import rotate as rotation
 from .context import canonicalize, context_hash
@@ -300,7 +300,9 @@ class Vault:
             ConfigurationError: The provider's wrapping key ID became invalid.
             OSError: File access or synchronization failed.
         """
-        outcome, recovered = self._rotation().in_place(Path(path), _read_core)
+        outcome, recovered = self._rotation().in_place(
+            disk.require_file(path), _read_core
+        )
         return RotationResult(outcome, recovered)
 
     def seal_bytes(self, data: bytes, *, context: _Context) -> bytes:
@@ -341,7 +343,7 @@ class Vault:
                 after the destination has already been replaced.
         """
         key = _caller_key(key)
-        destination = Path(path)
+        destination = disk.require_file(path)
         inputs = self._open_body(src, context=context, key=key)
         pending: Path | None = None
         try:
@@ -349,18 +351,13 @@ class Vault:
                 pending = Path(temporary.name)
                 stream.decrypt(*inputs, src, cast(BinaryIO, temporary.file))
                 temporary.flush()
-                os.fsync(temporary.fileno())
+                disk.sync(temporary.fileno())
             os.replace(pending, destination)
             pending = None
         finally:
             if pending is not None:
                 pending.unlink(missing_ok=True)
-        if os.name == "posix":
-            directory = os.open(destination.parent, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+        disk.sync_directory(destination.parent)
 
     def _start_seal(
         self, src: BinaryIO, canonical: bytes
