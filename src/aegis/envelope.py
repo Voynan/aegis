@@ -13,6 +13,24 @@ from . import format as fmt
 from .errors import ContextMismatch, KeyMismatch
 
 
+class Secret(bytes):
+    """Key bytes that error reports show as redacted (ADR-0075)."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "<redacted>"
+
+    __str__ = __repr__
+
+
+def redact(value: object) -> Secret:
+    """Wrap exact bytes. Any other type becomes empty, so a length check refuses it."""
+    if type(value) is bytes or type(value) is Secret:
+        return Secret(value)
+    return Secret()
+
+
 class FileKeys(NamedTuple):
     """Per-file outputs in v2 schedule order."""
 
