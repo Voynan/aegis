@@ -162,7 +162,7 @@ Mark a public API break with `!` or a `BREAKING CHANGE:` footer.
 Rebase on `main` and keep history linear.
 
 ```text
-feat(format): validate and serialize exact v1 headers
+feat(format): validate and serialize exact headers
 
 Keep the caller in control of stream reads. Reject trailing bytes so
 an accidental read into the body is visible immediately (ADR-0042).

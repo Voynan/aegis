@@ -58,6 +58,8 @@ else exists before it is needed.
 │   ├── vectors/
 │   │   ├── v1.json                # FROZEN at M4; read-only forever
 │   │   └── generate.py            # run by hand once, at M4; never run by CI
+│   ├── candidate/
+│   │   └── generate_v2.py         # the version 2 vectors until they are frozen at the end of M8
 │   ├── unit/
 │   ├── property/
 │   ├── adversarial/

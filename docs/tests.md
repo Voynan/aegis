@@ -40,10 +40,11 @@ pins the output of the M3 public API and the underlying primitives.
 
 ```
 tests/
-├── vectors/v1.json            # frozen. Read-only forever.
+├── vectors/v1.json            # frozen. Read-only forever. Proves that version 1 is refused.
+├── candidate/generate_v2.py   # the version 2 vectors until they are frozen
 ├── unit/                      # format, context, envelope, keys, errors
 ├── property/                  # round-trip, short reads, readers, canonicalization
-├── adversarial/               # the mutation property and the final flag
+├── adversarial/               # the mutation property, the final flag and the context binding
 ├── invariants/                # memory ceiling, rotation body-identity, dogfood imports
 └── integration/               # the CLI
 benchmarks/                    # separate suite, separate command
@@ -109,8 +110,11 @@ zero padding is pinned too.
   U+FF5E and U+1F600, whose UTF-8 order differs from UTF-16 code-unit order
 - an empty context `{}` ([ADR-0020](decisions.md#adr-0020-context-is-required-but-may-be-empty))
 
-Every case pins the derived `body_key`, `nonce_prefix` and `commitment` as well as the container,
-so a key-schedule bug cannot hide behind a matching round-trip.
+Every case pins the derived `body_key`, `nonce_prefix`, `commitment` and `context_tag` as well as
+the container, so a key-schedule bug cannot hide behind a matching round-trip.
+
+**One long case**, caller-held, of 300 chunks. A decoder whose counter stops at 1 or wraps at 256
+passes every shorter case and fails this one. The corpus stores its SHA-256 instead of 19 MB.
 
 Plus **negative vectors** — byte sequences that must be rejected, each with the exact expected
 exception:
@@ -120,7 +124,7 @@ exception:
 | an empty file | `NotAnAegisFile` |
 | `41 45` (a matching magic prefix, then nothing) | `MalformedHeader` |
 | bad magic | `NotAnAegisFile` |
-| `version = 2` | `UnsupportedVersion` |
+| `version = 1`, `version = 3` | `UnsupportedVersion` |
 | `suite = 2` | `UnsupportedVersion` |
 | `custody = 0x03` | `MalformedHeader` |
 | caller-held with `custody_len ≠ 0` | `MalformedHeader` |
@@ -129,7 +133,7 @@ exception:
 | external with `payload_len = 0`, or larger than `custody_len − 18` | `MalformedHeader` |
 | non-zero padding in the custody record | `MalformedHeader` |
 | an all-zero `key_id` (the header a writer builds before filling in the wrap) | `MalformedHeader` |
-| a core cut short at 72 bytes; a custody record cut short | `MalformedHeader` |
+| a core cut short at 104 bytes; a custody record cut short | `MalformedHeader` |
 | a complete header with no body | `TruncatedFile` |
 | a body of 15 bytes | `TruncatedFile` |
 | a two-chunk file cut right after its first chunk | `TruncatedFile` |
@@ -137,6 +141,11 @@ exception:
 | 1–15 trailing bytes after a full final block or an invalid preceding block | `UnsealFailed` |
 | a flipped commitment byte | `KeyMismatch` |
 | a caller-held file opened with another key | `KeyMismatch` |
+| an unknown local or external `key_id` | `UnknownKek` |
+| a damaged local wrap or external payload | `KeyMismatch` |
+| a changed context tag, local or external | `KeyMismatch` |
+| a changed context tag in a caller-held file, with a body that authenticates under it | `ContextMismatch` |
+| a body that authenticates for another context under the original header | `ContextMismatch` |
 | a full final chunk re-encoded as a non-final chunk plus an empty final chunk | `UnsealFailed` |
 
 **How they are generated.** Once, by a standalone script in `tests/vectors/generate.py`, run by
@@ -207,7 +216,7 @@ Also property-tested:
   `UsageError`.
 - **Header** — `Header.from_bytes(h.to_bytes()) == h` for arbitrary valid headers in every
   custody mode, and `from_bytes` never raises anything outside `FormatError` for arbitrary inputs
-  up to 73 + 4 096 bytes.
+  up to 105 + 4 096 bytes.
 
 ### 4.2 The adversarial suite
 
@@ -229,7 +238,9 @@ and chunk checks. [Format § 4.4](file-format.md#44-header-integrity-by-custody-
 | Swap headers between two files | the body key and the core come from the header → `UnsealFailed` on chunk 0 |
 | Transplant a body under a different header | same |
 | Move a local wrap to a different core | Local wrap authentication → `KeyMismatch` |
-| Unseal with a different context | context hash in the chunk AAD → `UnsealFailed` |
+| Unseal with a different context | context tag → `ContextMismatch`, before any chunk |
+| Encrypt a body for another context with the file's DEK, under its header | context tag → `ContextMismatch` |
+| Rewrite the tag of a wrapped file for another context | wrap authentication → `KeyMismatch` |
 | Unseal with a different KEK | `UnknownKek` |
 | Unseal a caller-held file with a different key | commitment → `KeyMismatch` |
 | Change the custody byte | `MalformedHeader`, `UsageError` or `UnknownKek` — never plaintext |
@@ -279,10 +290,10 @@ README from marketing into a verifiable fact.
 ```python
 def test_rotation_leaves_body_byte_identical():
     before = path.read_bytes()
-    record = slice(73, 73 + CUSTODY_LEN)                  # 66 bytes for a local KEK
+    record = slice(105, 105 + CUSTODY_LEN)                # 66 bytes for a local KEK
     vault_v2.rotate(path)                                 # primary=KEK_V2, previous=[KEK_V1]
     after = path.read_bytes()
-    assert after[:73] == before[:73]                      # the core: salt, commitment, lengths
+    assert after[:105] == before[:105]                    # the core: salt, commitment, tag, length
     assert after[record.stop:] == before[record.stop:]    # the entire body
     assert after[record] != before[record]                # key_id and wrapped DEK re-wrapped
     assert unseal(after, vault=vault_v2) == plaintext
@@ -377,8 +388,8 @@ def test_repr_and_errors_never_contain_key_material():
 - `stream.py`: the I/O contract — `None` from `read` or `write`, a `read` that returns more than
   asked, a text stream — each raising `UsageError`; `MAX_CHUNKS` lowered through its parameter,
   in both directions (Q22).
-- `errors.py`: the hierarchy is asserted explicitly — `KeyMismatch` and `TruncatedFile` are
-  `UnsealFailed`s, which are `AegisError`s — because an `except UnsealFailed` in user code depends
+- `errors.py`: the hierarchy is asserted explicitly — `KeyMismatch`, `ContextMismatch` and
+  `TruncatedFile` are `UnsealFailed`s, which are `AegisError`s — because an `except UnsealFailed` in user code depends
   on it.
 - `vault.py`:
   - `unseal_to_path` cleans up the temporary file and preserves any old destination on

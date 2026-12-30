@@ -124,7 +124,7 @@ flowchart TB
 ## 3. From one master key to every chunk
 
 **One master key protects any number of files, but every file gets its own data key and salt —
-and therefore its own body key, nonce prefix and key commitment.**
+and therefore its own body key, nonce prefix, key commitment and context tag.**
 
 ```mermaid
 flowchart TB
@@ -133,32 +133,35 @@ flowchart TB
     salt["salt — 32 B<br/>random per file<br/>stored in the header"]
 
     wrapkey["local wrapping key<br/>HKDF-SHA256"]
-    custodyAAD["custody_aad<br/>SHA-256 of custody label and 73-byte core"]
+    custodyAAD["custody_aad<br/>SHA-256 of custody label and 105-byte core"]
     wrapped["wrapped DEK<br/>in the custody record"]
     schedule{{"HKDF-SHA256"}}
 
     bodykey["body key — 32 B"]
     prefix["nonce prefix — 7 B"]
     commit["commitment — 32 B<br/>in the header"]
+    context["context hash<br/>SHA-256 of the canonical context"]
+    tag["context tag — 32 B<br/>in the header"]
     chunks["every chunk<br/>AES-256-GCM"]
 
     kek -- "ikm" --> wrapkey
     salt -- "salt" --> wrapkey
-    commit -- "field in core" --> custodyAAD
+    commit & tag -- "fields in core" --> custodyAAD
+    context -- "info = context label ‖ hash" --> tag
     custodyAAD -- "info = wrap label ‖ digest" --> wrapkey
     wrapkey -- "encrypts" --> wrapped
     dek -- "is wrapped into" --> wrapped
     dek -- "ikm" --> schedule
     salt -- "salt" --> schedule
-    schedule --> bodykey & prefix & commit
+    schedule --> bodykey & prefix & commit & tag
     bodykey -- "encrypts" --> chunks
     prefix -- "nonce = prefix ‖ counter ‖ last flag" --> chunks
-    commit -. "checked before any chunk is decrypted" .-> chunks
+    commit & tag -. "checked before any chunk is decrypted" .-> chunks
 
     classDef secret fill:#fff8c5,stroke:#9a6700,color:#1f2328
     classDef atrest fill:#ddf4ff,stroke:#0969da,color:#1f2328
     class kek,dek,wrapkey,bodykey,prefix secret
-    class salt,wrapped,commit atrest
+    class salt,wrapped,commit,tag atrest
 ```
 
 - **The custody modes change only the left branch.** It is drawn for a local KEK. A KMS performs
@@ -169,6 +172,9 @@ flowchart TB
 - **What the commitment buys.** A header opens under exactly one DEK, and a wrong key fails
   before the body: `KeyMismatch`, not a vague error
   ([file-format.md § 3](file-format.md#3-key-hierarchy)).
+- **What the context tag buys.** The wrap authenticates the core, and the core names one context.
+  A leaked DEK cannot move a wrapped file to another context
+  ([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)).
 
 ## 4. A sealed file
 
@@ -178,7 +184,7 @@ sealing time and authenticated by every chunk.**
 ```mermaid
 flowchart LR
     subgraph header["Header"]
-        core["Core — 73 B, immutable<br/>magic · version · suite<br/>custody · salt<br/>commitment · custody_len"]
+        core["Core — 105 B, immutable<br/>magic · version · suite<br/>custody · salt · commitment<br/>context_tag · custody_len"]
         record["Custody record<br/>custody_len B, rewritable<br/>key_id · payload_len<br/>wrapped DEK · padding"]
     end
 
@@ -228,6 +234,8 @@ sequenceDiagram
     Note over V: draw DEK and salt — os.urandom, 32 B each
     V->>E: schedule(DEK, salt)
     E-->>V: body key, nonce prefix, commitment
+    V->>E: context_tag(DEK, salt, context hash)
+    E-->>V: context tag
     alt local KEK
         V->>E: wrap the DEK with the KEK, salt and custody digest of this core
     else external custody
@@ -278,6 +286,7 @@ flowchart TD
         mode{"custody mode<br/>fits the vault?"}
         kid{"key_id<br/>available?"}
         keyok{"key recovery and<br/>commitment OK?"}
+        ctxok{"context tag<br/>matches?"}
     end
 
     subgraph inbody["The body, chunk by chunk"]
@@ -292,8 +301,9 @@ flowchart TD
     MH["MalformedHeader"]
     UK["UnknownKek"]
     KM["KeyMismatch"]
+    CM["ContextMismatch"]
     TF["TruncatedFile"]
-    UF["UnsealFailed<br/>wrong context, or damaged data"]
+    UF["UnsealFailed<br/>damaged or changed data"]
     ok(["complete, authentic plaintext"])
 
     start --> args
@@ -317,7 +327,9 @@ flowchart TD
     kid -- no --> UK
     kid -- yes --> keyok
     keyok -- no --> KM
-    keyok -- yes --> chunkok
+    keyok -- yes --> ctxok
+    ctxok -- no --> CM
+    ctxok -- yes --> chunkok
     chunkok -- yes --> more
     more -- yes --> chunkok
     more -- no --> ok
@@ -326,14 +338,15 @@ flowchart TD
     cut -- "no: inside a chunk" --> UF
 
     classDef err fill:#ffebe9,stroke:#cf222e,color:#1f2328
-    class UE,NAF,UV,MH,UK,KM,TF,UF err
+    class UE,NAF,UV,MH,UK,KM,CM,TF,UF err
 ```
 
 - **Header boundary.** The reader validates the core before reading the record. It passes
-  exactly `73 + custody_len` bytes to `Header.from_bytes` and keeps the body separate
+  exactly `105 + custody_len` bytes to `Header.from_bytes` and keeps the body separate
   ([ADR-0042](decisions.md#adr-0042-parse-exactly-one-header)).
 - **What `UnsealFailed` still means.** By the time the body is read, the key has passed the
-  commitment check. So `UnsealFailed` means a wrong context or damaged data — never a wrong key.
+  commitment check and the context has passed its own. So `UnsealFailed` itself means damaged or
+  changed data — never a wrong key or a wrong context.
 - **The order of checks.** It is what makes errors actionable: `UnknownKek` means "you are missing
   a key", not "your file is broken".
 - **Seekable readers.** `unsealed()` over a seekable source runs the truncation check at open,
@@ -387,7 +400,7 @@ flowchart TD
     current{"already under<br/>the primary key?"}
     noop(["already_current<br/>no new write"])
     step1["1 · journal the old record and fsync it<br/>also fsync the directory on POSIX"]
-    step2["2 · write the new record<br/>at offset 73 · fsync"]
+    step2["2 · write the new record<br/>at offset 105 · fsync"]
     step3["3 · delete the journal"]
     rotated(["rotated —<br/>core and body unchanged"])
 

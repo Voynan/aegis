@@ -3,8 +3,8 @@
 **Status:** planned for after 1.0 ([ADR-0034](../decisions.md#adr-0034-the-django-adapter-moves-to-v2)).
 This document is a plan, not a normative part of 1.0.
 
-"V2" names the second product phase. It is not format version 2 — the adapter uses the v1 format
-exactly as frozen at M4 — and it need not be SemVer 2.0: the adapter is additive, so it can ship
+"V2" names the second product phase. It is not format version 2 — the adapter uses the format
+of 1.0 unchanged — and it need not be SemVer 2.0: the adapter is additive, so it can ship
 as a 1.x minor release.
 
 ---
@@ -80,6 +80,6 @@ public API.
 
 - **Public API only.** If the adapter needs a private import, the public API is incomplete, and
   the core gets an addition first.
-- **No format change.** Everything above uses format v1.
+- **No format change.** Everything above uses the format of 1.0.
 - **The honest sentence applies unchanged:** Aegis protects data at rest, not a server
   compromised at runtime.

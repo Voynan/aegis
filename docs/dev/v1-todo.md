@@ -57,8 +57,9 @@ git-ignored.
 Every question Q1–Q46 is decided or moved to V2 ([architecture.md § 16](../architecture.md#16-open-questions)).
 The ones that shape the code, in one place:
 
-- **Format (🔒):** 73-byte core + custody record (ADR-0028); per-file salt, derived body key and
-  nonce prefix, key commitment (ADR-0027); library-drawn DEKs (ADR-0026); truncation
+- **Format (🔒):** 105-byte core + custody record (ADR-0028, 73 bytes before
+  [ADR-0074](../decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)); per-file salt,
+  derived body key and nonce prefix, key commitment (ADR-0027); context tag (ADR-0074); library-drawn DEKs (ADR-0026); truncation
   classification and canonical final chunk (ADR-0030); exact context types (ADR-0033).
 - **API:** `EnvKey` / `FileKey` / `BytesKey` with an entropy floor (ADR-0029); `KeySource`
   protocol over bytes (ADR-0026); `sealed` / `unsealed` readers, seekable when the source is
@@ -494,6 +495,10 @@ See [v2-django.md](v2-django.md).
   against the implementation and workflows. Public paths are unchanged.
 - [ ] Get the three AI reviews of the release, each with the [same prompt](v1-review-prompt.md)
   ([ADR-0073](../decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)).
+- [x] Bind each file to its context with format version 2
+  ([ADR-0074](../decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)). The final review showed
+  that a leaked data key could make files for other contexts.
+- [ ] Freeze the version 2 vectors after a second review of the changed parts.
 - [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
   finding in writing, and confirm that no open finding, public or private, touches the format.
 - [x] [Mutation review](m8-mutation-review.md) of `stream.py`, `envelope.py`,

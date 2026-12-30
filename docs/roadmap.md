@@ -74,7 +74,7 @@ No cryptography, no I/O. These are the modules a fuzzer can chew on for free.
 
 - `errors.py`: the full hierarchy of [architecture.md § 9](architecture.md#9-error-model),
   `KeyMismatch` included, with structured attributes and no message-only errors.
-- `format.py`: the 73-byte core and the custody record ↔ dataclasses; strict validation in
+- `format.py`: the core (105 bytes since format version 2) and the custody record ↔ dataclasses; strict validation in
   the order of [file-format.md § 6.2](file-format.md#62-unsealing) (Q20); offsets,
   `MAX_CUSTODY_LEN` and every label as constants
   ([ADR-0028](decisions.md#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block)).
@@ -85,7 +85,7 @@ No cryptography, no I/O. These are the modules a fuzzer can chew on for free.
 **DoD:** 100 % branch coverage on `format.py`; the offset table asserted against literals;
 Hypothesis round-trip on headers in every custody mode; a table-driven test for every context
 type and every rejection; `from_bytes` provably raises nothing outside `FormatError` for
-arbitrary input up to 73 + 4 096 bytes.
+arbitrary input up to the longest header.
 
 ## M2 — `envelope.py` and `stream.py`
 
@@ -171,6 +171,11 @@ touching bytes on disk.
 **DoD:** the vector file is committed with its "FROZEN" note; CI runs it on every matrix
 cell; there is no code path anywhere in the repository that rewrites it.
 
+The final review of M8 then found a weakness that only new bytes could remove. Format version 2
+replaces the frozen version 1 before any release
+([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)), and its
+vectors are frozen at the end of M8.
+
 ## M5 — `rotate.py`
 
 The maintainer assessed M5 while M2–M4 were still open, using the
@@ -182,7 +187,7 @@ defines both operations. The M5 design specifies [streaming output](decisions.md
 and [module dependencies](decisions.md#adr-0055-place-rotation-below-the-vault).
 
 - `vault.rotate(path)`: recover the DEK and verify the commitment before writing; one write of
-  the custody record at offset 73 (`os.pwrite` where available, `seek` + `write` elsewhere),
+  the custody record at offset 105 (`os.pwrite` where available, `seek` + `write` elsewhere),
   then `fsync` (Q8).
 - The journal: written and synced before the record, deleted after; leftover journals recovered
   before any new work (Q9, option 3).

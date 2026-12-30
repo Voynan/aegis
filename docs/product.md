@@ -43,7 +43,7 @@ directly and will find Aegis' opinions constraining. That is the intended trade.
 | **Streaming, constant memory** | A 10 GB file uses the same RAM as a 10 KB one, whether you push into a stream or pull from one. No `.read()` of the whole file. |
 | **Random access** | Seek inside a sealed file without decrypting what comes before it. The size is authenticated first, so a truncated file never looks complete. |
 | **A versioned, self-describing format** | Files carry their version and suite. Frozen test vectors guarantee today's file opens in five years. |
-| **Binary output, ~0.024 % overhead** | 16 bytes per 64 KiB, plus a 139-byte header (73 when the caller holds the key). A 100 MB file becomes 100.02 MB — not 133 MB, as base64 would make it. |
+| **Binary output, ~0.024 % overhead** | 16 bytes per 64 KiB, plus a 171-byte header (105 when the caller holds the key). A 100 MB file becomes 100.02 MB — not 133 MB, as base64 would make it. |
 | **Mandatory context binding** | Every blob is cryptographically bound to its record. User 42's ciphertext will not open as user 99. |
 | **Key commitment** | A file opens under exactly one key, checked before its contents are read. A wrong key is reported as a wrong key. |
 | **Key rotation without re-encrypting file bodies** | In-place rotation rewrites a small custody record per file, 66 bytes for a local key, without reading the body. On object stores, `rewrap` streams a complete copy and preserves every encrypted body byte. |
@@ -103,8 +103,9 @@ reason, recorded in [decisions.md](decisions.md).
 - **Library versioning is [SemVer](https://semver.org).** The public API is what
   `aegis/__init__.py` exports and what these documents describe. Anything else is private
   and may change in a patch release.
-- **A new format version is never written by default.** If a v2 format is ever introduced,
-  writing it requires an explicit opt-in; reading v1 keeps working.
+- **A new format version is never written by default.** 1.0 writes format version 2. If a
+  version 3 is ever introduced, writing it requires an explicit opt-in; reading version 2 keeps
+  working. No release wrote version 1.
 - **Reading a future version fails loudly** with `UnsupportedVersion` and the message
   "upgrade aegis" — never with a partial or garbage decryption.
 - **Python support** follows CPython's own support window
