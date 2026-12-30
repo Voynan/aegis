@@ -2474,13 +2474,20 @@ means. The signatures asked for `BinaryIO`, so mypy rejected an unsealed reader 
 seal, which the documents recommend. Nothing said whether a message text may change.
 
 **Decision.** These are stable in every 1.x version:
-- the names that `aegis` exports and the signatures of their public methods;
+- the names that `aegis` exports and the signatures of their public methods. A stream never needs
+  more methods than it needs today;
 - the error classes with their attributes, and each `field` and `reason`. New reasons may appear;
-- the fields of `Receipt`, `FileInfo` and `RotationResult`. New fields may appear;
-- the exit codes, and the lines that `aegis rotate` prints to standard output.
+- the constructors of `KeyMismatch` and `UnknownKek`, which a key source calls;
+- the fields of `Receipt`, `FileInfo` and `RotationResult`, and the values of `outcome`. New fields
+  may appear, with a default;
+- the commands, their arguments and options, the default `AEGIS_MASTER_KEY` and the exit codes;
+- the two key files: base64 text for a master key, 32 raw bytes for a caller's key;
+- the lines of `aegis rotate`: the results and the summary on standard output, and the `failed` lines
+  on standard error.
 
 These may change in any version:
-- the text of errors and of the command's diagnostics;
+- the text of errors and of the command's other diagnostics;
+- the output of `aegis inspect`, which is for people. `aegis.inspect()` gives programs the same facts;
 - the `repr()` of every object;
 - every name that `aegis` does not export, including modules without an underscore.
 
@@ -2492,7 +2499,8 @@ convert the type once.
 
 **Consequences.**
 - Code that builds a result by position, for example in a test, must name the fields.
-- The two stream protocols stay private, so they can grow without a promise.
+- The two stream protocols have private names, but they cannot ask for more in 1.x. A caller's type
+  checker compares each stream with them.
 
 **Alternatives considered.**
 - *Export the protocols.* No caller needs their names to pass a stream.
