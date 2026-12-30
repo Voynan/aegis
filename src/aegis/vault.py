@@ -16,7 +16,15 @@ from . import rotate as rotation
 from .context import canonicalize, context_hash
 from .errors import ConfigurationError, KeyMismatch, UnknownKek, UsageError
 from .info import _read_core, _read_header
-from .keys import BytesKey, CallerHeld, EnvKey, FileKey, KeySource, _LocalKeys
+from .keys import (
+    BytesKey,
+    CallerHeld,
+    EnvKey,
+    FileKey,
+    KeySource,
+    _LocalKeys,
+    without_key,
+)
 from .readers import Receipt, SealedReader, UnsealedReader
 
 _Context = Mapping[str, str | bytes | int | bool | None]
@@ -77,6 +85,7 @@ class Vault:
     _source: _Source
 
     def __init__(self, *, key: _Source) -> None:
+        key = without_key(key)
         if not isinstance(key, (_LocalKeys, CallerHeld)):
             _provider_id(getattr(key, "key_id", None))
             capacity = getattr(key, "capacity", None)
