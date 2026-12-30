@@ -99,10 +99,12 @@ class _Reader(RawIOBase):
             ValueError: The stream is closed or a previous read failed.
             UnsealFailed: A plaintext chunk failed authentication.
         """
-        self._checkClosed()
-        if self._failed:
-            raise ValueError("Reader unusable after a failed read")
-        with memoryview(buffer).cast("B") as target:
+        # RawIOBase.read passes memory that is not cleared and may hold a freed key.
+        # A view does not show its content in error reports (ADR-0075).
+        with memoryview(buffer) as buffer, buffer.cast("B") as target:
+            self._checkClosed()
+            if self._failed:
+                raise ValueError("Reader unusable after a failed read")
             return self._fill(target)
 
     def _fill(self, target: memoryview) -> int:
