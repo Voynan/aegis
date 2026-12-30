@@ -13,7 +13,7 @@ import click
 
 from aegis import UsageError, Vault
 
-from ._options import Context, require_file_name
+from ._options import Context, option, require_file_name
 
 
 class RedirectError(UsageError):
@@ -202,7 +202,7 @@ def _seal_after_key(
 ) -> None:
     """Save the caller's key before the first byte of the container leaves."""
     with vault.sealed(cast(BinaryIO, _Borrowed(src)), context=context) as reader:
-        with _exclusive(key_out) as key_file:
+        with option("--key-out"), _exclusive(key_out) as key_file:
             part = reader.read(1)
             # Caller custody always gives the key with the first byte.
             write_key(key_file, cast(bytes, reader.key))
@@ -218,7 +218,8 @@ def _seal_after_key(
         finally:
             # A named output is removed too. Bytes on standard output are not.
             if named and not complete:
-                _discard_unfinished(key_out, owned)
+                with option("--key-out"):
+                    _discard_unfinished(key_out, owned)
 
 
 def seal_output(

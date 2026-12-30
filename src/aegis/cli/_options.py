@@ -3,16 +3,27 @@
 import binascii
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TypeVar
 
 import click
 
-from aegis import BytesKey, EnvKey, FileKey, UsageError, Vault
+from aegis import AegisError, BytesKey, EnvKey, FileKey, UsageError, Vault
 
 _Command = TypeVar("_Command", bound=Callable[..., int])
 Context = dict[str, str | bytes | int | bool | None]
+
+
+@contextmanager
+def option(name: str) -> Iterator[None]:
+    """Name the option at fault, without its value."""
+    try:
+        yield
+    except (AegisError, OSError) as error:
+        error.add_note(name)
+        raise
 
 
 def single_key(
@@ -20,7 +31,8 @@ def single_key(
 ) -> str | None:
     """Reject conflicting choices instead of letting the last one win."""
     if len(values) > 1:
-        raise UsageError(field="key", reason="conflict")
+        with option(param.opts[0]):
+            raise UsageError(field="key", reason="conflict")
     return values[0] if values else None
 
 
@@ -65,19 +77,25 @@ def require_file_name(path: str) -> None:
 
 
 def key_paths(
-    caller_path: str | None,
     key_env: str | None,
     key_file: str | None,
     previous_env: tuple[str, ...] = (),
     previous_file: tuple[str, ...] = (),
+    *,
+    key_in: str | None = None,
+    key_out: str | None = None,
 ) -> list[Path]:
     """Check custody options without loading any key material."""
-    for path in (caller_path, key_file, *previous_file):
+    named = [("--key-in", key_in), ("--key-out", key_out), ("--key-file", key_file)]
+    named.extend(("--previous-file", path) for path in previous_file)
+    for name, path in named:
         if path is not None:
-            require_file_name(path)
+            with option(name):
+                require_file_name(path)
+                if path == "-":
+                    raise UsageError(field="key", reason="path")
+    caller_path = key_in if key_in is not None else key_out
     if caller_path is not None:
-        if caller_path == "-":
-            raise UsageError(field="key", reason="path")
         if key_env is not None or key_file is not None or previous_env or previous_file:
             raise UsageError(field="key", reason="conflict")
         return [Path(caller_path)]
@@ -93,15 +111,21 @@ def local_vault(
     """Load every configured source once, after validating the options."""
     if key_env is not None and key_file is not None:
         raise UsageError(field="key", reason="conflict")
-    if key_file == "-" or "-" in previous_file:
-        raise UsageError(field="key", reason="path")
-    primary = (
-        FileKey(key_file)
-        if key_file is not None
-        else EnvKey(key_env if key_env is not None else "AEGIS_MASTER_KEY")
-    )
-    previous: list[EnvKey | FileKey] = [EnvKey(name) for name in previous_env]
-    previous.extend(FileKey(path) for path in previous_file)
+    primary: EnvKey | FileKey
+    if key_file is not None:
+        with option("--key-file"):
+            primary = FileKey(key_file)
+    elif key_env is not None:
+        with option("--key-env"):
+            primary = EnvKey(key_env)
+    else:
+        with option("AEGIS_MASTER_KEY"):
+            primary = EnvKey("AEGIS_MASTER_KEY")
+    previous: list[EnvKey | FileKey] = []
+    with option("--previous-env"):
+        previous.extend(EnvKey(name) for name in previous_env)
+    with option("--previous-file"):
+        previous.extend(FileKey(path) for path in previous_file)
     return Vault(key=BytesKey.from_sources(primary, previous) if previous else primary)
 
 
@@ -134,6 +158,18 @@ def _value(kind: str, raw: str) -> str | bytes | int | bool | None:
     raise ValueError
 
 
+def _assign(context: Context, kind: str, item: str) -> None:
+    name, separator, value = item.partition("=")
+    if not name or bool(separator) != (kind != "null"):
+        raise UsageError(field="context", reason="assignment")
+    if name in context:
+        raise UsageError(field="context", reason="duplicate")
+    try:
+        context[name] = _value(kind, value)
+    except ValueError:
+        raise UsageError(field="context", reason="value") from None
+
+
 def parse_context(
     text: tuple[str, ...],
     integers: tuple[str, ...],
@@ -143,21 +179,14 @@ def parse_context(
 ) -> Context:
     """Build typed values without replacing any earlier assignment."""
     context: Context = {}
-    for kind, items in (
-        ("text", text),
-        ("int", integers),
-        ("hex", hex_values),
-        ("bool", booleans),
-        ("null", nulls),
+    for flag, kind, items in (
+        ("--context", "text", text),
+        ("--context-int", "int", integers),
+        ("--context-hex", "hex", hex_values),
+        ("--context-bool", "bool", booleans),
+        ("--context-null", "null", nulls),
     ):
-        for item in items:
-            name, separator, value = item.partition("=")
-            if not name or bool(separator) != (kind != "null"):
-                raise UsageError(field="context", reason="assignment")
-            if name in context:
-                raise UsageError(field="context", reason="duplicate")
-            try:
-                context[name] = _value(kind, value)
-            except ValueError:
-                raise UsageError(field="context", reason="value") from None
+        with option(flag):
+            for item in items:
+                _assign(context, kind, item)
     return context
