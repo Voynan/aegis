@@ -1,36 +1,37 @@
-# Aegis file format v1 — normative specification
+# Aegis file format v2 — normative specification
 
 This document defines the `.aegis` container, byte for byte. It is the one artifact in the
-project that **cannot change**. Code gets rewritten; a user's file has to open years from
-now.
+project that **cannot change** once a release has written it. Code gets rewritten; a user's file
+has to open years from now.
 
 Anything here marked **MUST** / **MUST NOT** is enforced by the reader and covered by a test.
 Where this document departs from [`initial-spec.md`](initial-spec.md), the departure is boxed
 and justified.
 
-> **Revision of 2026-10-18 (before the freeze).** The design review of that date reshaped the
-> header and the key schedule ([ADR-0026](decisions.md#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap)
-> to [ADR-0033](decisions.md#adr-0033-context-values-must-have-an-exactly-accepted-type)). No file
-> has ever been written in the earlier 94-byte layout, so the version byte stays `0x01`. From the
-> M4 freeze on, every change is a new version (§ 8).
+> **Version 2, 2026-12-29.** The header now binds each file to its context
+> ([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)). Version 2 is the
+> only version that Aegis writes and reads. No release wrote version 1 (§ 8.1). The
+> reference vectors are a candidate until their review ends (§ 9), and version 2 can still change
+> until then.
 
-> **Revision of 2026-12-12 (before the freeze).** The local wrapping key now binds the
-> immutable core (§ 3.3). This changes the bytes of the local custody payload before
-> the first M2 implementation. Version and suite are both `0x01`.
-> [ADR-0043](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)
+It builds on three public standards: HKDF ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)),
+AES-GCM ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)) and SHA-256
+([FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final)). `HKDF-SHA256(ikm, salt, info,
+length)` is Extract followed by Expand, and `‖` joins byte strings.
 
 ---
 
 ## 1. Overview
 
 ```
-┌─ HEADER CORE — 73 bytes, immutable ───────────────────────────────┐
+┌─ HEADER CORE — 105 bytes, immutable ──────────────────────────────┐
 │  magic          4 B   "AEG\x00"                                   │
-│  version        1 B   0x01                                        │
+│  version        1 B   0x02                                        │
 │  suite          1 B   0x01 = AES-256-GCM / HKDF-SHA256 / STREAM   │
 │  custody        1 B   0x00 caller-held · 0x01 local · 0x02 extern │
 │  salt          32 B   random per file                             │
 │  commitment    32 B   key commitment                              │
+│  context_tag   32 B   binds the file to its context               │
 │  custody_len    2 B   length of the custody record                │
 ├─ CUSTODY RECORD — custody_len bytes, rewritten by rotation ───────┤
 │  key_id        16 B   which key wrapped the DEK                   │
@@ -55,32 +56,34 @@ not self-delimiting: the container ends where the file ends.
 | Offset | Size | Field | Contents |
 |---:|---:|---|---|
 | 0 | 4 | `magic` | `41 45 47 00` — ASCII `AEG` followed by `0x00` |
-| 4 | 1 | `version` | `0x01` |
+| 4 | 1 | `version` | `0x02` |
 | 5 | 1 | `suite` | `0x01` |
 | 6 | 1 | `custody` | `0x00`, `0x01` or `0x02` (§ 2.4) |
 | 7 | 32 | `salt` | 32 random bytes, fresh for every file |
 | 39 | 32 | `commitment` | key commitment (§ 3.2) |
-| 71 | 2 | `custody_len` | length of the custody record, `u16` |
-| 73 | `custody_len` | custody record | § 2.5 |
-| 73 + `custody_len` | | | first chunk begins |
+| 71 | 32 | `context_tag` | context tag (§ 3.6) |
+| 103 | 2 | `custody_len` | length of the custody record, `u16` |
+| 105 | `custody_len` | custody record | § 2.5 |
+| 105 + `custody_len` | | | first chunk begins |
 
-`header_core` means bytes 0–72. They never change after sealing: rotation rewrites only the
+`header_core` means bytes 0–104. They never change after sealing: rotation rewrites only the
 custody record, and the core is inside the associated data of every chunk (§ 4.3).
 
 ### 2.2 `suite`
 
-`suite` names the complete cryptographic configuration as one byte. `0x01` means, and will
-always mean:
+`suite` names the complete cryptographic configuration as one byte. Its meaning belongs to the
+`version`. In version 2, `0x01` means, and will always mean:
 
 - AEAD: AES-256-GCM (96-bit nonce, 128-bit tag)
 - Construction: STREAM — 65 536-byte segments, 32-bit counter, final-segment flag
 - Per-file key schedule: HKDF-SHA256 from the DEK and a 256-bit salt, producing the body key, the
-  nonce prefix and the key commitment
+  nonce prefix, the key commitment and the context tag
 - Local DEK wrap: AES-256-GCM under a key derived from the KEK and salt with the custody AAD
   in HKDF-SHA256's `info` (§ 3.3)
 - Hashes: SHA-256
 
-A different value for any of those is a different suite byte, never a redefinition of `0x01`.
+A different value for any of those is a different suite byte, never a redefinition of `0x01` in the
+same version.
 Readers **MUST** reject unknown suites with `UnsupportedVersion`.
 
 ### 2.3 `version` and forward compatibility
@@ -123,9 +126,9 @@ an all-zero `key_id` catches a writer that left its placeholder in the header.
 KEK, or a key in your KMS ──wraps──▶ DEK (32 B, random per file, drawn by Aegis)
                                         │
                               HKDF-SHA256(DEK, salt)
-                     ┌──────────────────┼──────────────────┐
-                 body_key          nonce_prefix        commitment
-              (32 B, secret)      (7 B, secret)    (32 B, in the header)
+           ┌──────────────────┬─────────┴────────┬──────────────────┐
+       body_key          nonce_prefix        commitment        context_tag
+    (32 B, secret)      (7 B, secret)    (32 B, in header)  (32 B, in header)
 ```
 
 The KEK never encrypts file data; it only wraps a DEK. The DEK does not encrypt file data
@@ -140,13 +143,13 @@ bundled or third-party, generates or chooses it
 ### 3.2 Per-file key schedule and commitment
 
 ```
-body_key     = HKDF-SHA256(ikm=DEK, salt=salt, info=b"aegis-body-key-v1",     length=32)
-nonce_prefix = HKDF-SHA256(ikm=DEK, salt=salt, info=b"aegis-nonce-prefix-v1", length=7)
-commitment   = HKDF-SHA256(ikm=DEK, salt=salt, info=b"aegis-commitment-v1",   length=32)
+body_key     = HKDF-SHA256(ikm=DEK, salt=salt, info=b"aegis-body-key-v2",     length=32)
+nonce_prefix = HKDF-SHA256(ikm=DEK, salt=salt, info=b"aegis-nonce-prefix-v2", length=7)
+commitment   = HKDF-SHA256(ikm=DEK, salt=salt, info=b"aegis-commitment-v2",   length=32)
 ```
 
-The three derivations share one HKDF-Extract; computing it once and expanding three times is
-equivalent.
+These three derivations and the context tag (§ 3.6) share one HKDF-Extract. Computing it once and
+expanding four times is equivalent.
 
 A reader **MUST** recompute `commitment` from the DEK it holds and compare it with the header's,
 in constant time, **before decrypting any chunk**. A mismatch raises `KeyMismatch`.
@@ -173,10 +176,12 @@ commitment in the header.
 
 ### 3.3 Local-KEK custody (`custody = 0x01`)
 
+The master key, or KEK, is exactly 32 bytes.
+
 ```
 kek_id       = SHA256(b"aegis-kek-id\x00" ‖ KEK)[:16]
-custody_aad  = SHA256(b"aegis-custody-v1\x00" ‖ header_core)
-wrapping_key = HKDF-SHA256(ikm=KEK, salt=salt, info=b"aegis-dek-wrap-v1" ‖ custody_aad, length=32)
+custody_aad  = SHA256(b"aegis-custody-v2\x00" ‖ header_core)
+wrapping_key = HKDF-SHA256(ikm=KEK, salt=salt, info=b"aegis-dek-wrap-v2" ‖ custody_aad, length=32)
 wrapped_dek  = AES-256-GCM(wrapping_key).encrypt(
                    nonce = b"\x00" * 12,               # safe: see below
                    data  = DEK,
@@ -192,7 +197,7 @@ content.
 
 Both wrap and unwrap **MUST** concatenate the ASCII wrap label and the raw 32-byte
 custody digest as shown above. Its SHA-256 input is the NUL-terminated custody label
-followed by exactly the 73 core bytes.
+followed by exactly the 105 core bytes.
 
 **Why the nonce can be fixed.** Sealing constructs the core from the DEK it wraps.
 Rotation and rewrap verify the recovered DEK against that core's commitment before
@@ -203,13 +208,13 @@ Returning to an earlier KEK for the same core reproduces the same DEK, associate
 data and wrapped bytes. [ADR-0043](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)
 
 The associated data binds the record to this exact core — version, suite, custody mode, salt,
-commitment, record length — and to its own key id. A record transplanted into another header
-fails to unwrap.
+commitment, context tag, record length — and to its own key id. A record transplanted into another header
+fails to unwrap, and so does a record whose core was changed.
 
 ### 3.4 External custody (`custody = 0x02`)
 
 ```
-custody_aad = SHA256(b"aegis-custody-v1\x00" ‖ header_core)
+custody_aad = SHA256(b"aegis-custody-v2\x00" ‖ header_core)
 payload     = source.wrap(DEK, custody_aad)          # 1 … source.capacity bytes
 record      = source.key_id ‖ u16be(len(payload)) ‖ payload ‖ zeros(source.capacity − len(payload))
 custody_len = 18 + source.capacity
@@ -218,14 +223,15 @@ custody_len = 18 + source.capacity
 The payload's format belongs to the key source: a KMS ciphertext blob, an RSA-OAEP wrap, a Vault
 Transit token. Sources **SHOULD** bind `custody_aad` when their backend can — as an AWS KMS
 encryption context, Google Cloud KMS additional authenticated data, or Vault Transit associated
-data.
+data. Without that binding, whoever holds the DEK of a file can change its context tag, and the
+protection of § 3.6 is lost.
 
 A reader passes the file's `key_id`, exactly `payload_len` payload bytes and `custody_aad`
 to `source.unwrap`. The source **MUST** unwrap under the key identified by that ID or verify
 that its backend used that key before returning the DEK. This applies to every key the source
 manages, including a previous key. An unmanaged ID raises `UnknownKek`. A payload rejected
 under the identified key raises `KeyMismatch`. The reader **MUST** check that the returned
-DEK is 32 bytes and passes the commitment check of § 3.2. That check verifies the recovered
+DEK is 32 bytes, or raise `KeyMismatch`, and that it passes the commitment check of § 3.2. That check verifies the recovered
 data key. The source verifies the wrapping key's identity. [ADR-0049](decisions.md#adr-0049-verify-the-wrapping-key-identified-by-the-external-record)
 
 ### 3.5 Caller-held custody (`custody = 0x00`)
@@ -236,6 +242,33 @@ There is no record. Aegis returns the DEK in the `Receipt` and persists nothing.
 
 Losing that key means losing the file. There is no recovery path, by design. A wrong key fails
 the commitment check and raises `KeyMismatch`, not a failure on the body.
+
+### 3.6 The context tag
+
+```
+context_tag = HKDF-SHA256(ikm=DEK, salt=salt, info=b"aegis-context-v2" ‖ context_hash, length=32)
+```
+
+`context_hash` is the raw 32-byte hash of § 5. A writer stores the tag in the core. A reader
+**MUST** recompute it from its own context and compare it in constant time, **after** the
+commitment check and **before decrypting any chunk**. A mismatch raises `ContextMismatch`. The order
+matters: with a wrong key both values differ, and the error must name the key.
+
+**What it adds.** The chunks already authenticate the context (§ 4.3), but only under keys that
+derive from the DEK. Without the tag, whoever holds the DEK of one file can keep its header and
+encrypt a body that opens under any other context. The tag is part of the core, and the wrap of the
+DEK authenticates the core. Changing the tag therefore needs the KEK, or the right to wrap with the
+external key.
+
+**What it does not add:**
+
+- Whoever holds the DEK of a file can still replace its content under the **same** context.
+- An external source that ignores `custody_aad` gives no protection against a changed tag (§ 3.4).
+- A caller-held file has no wrap. Whoever chooses the key that the caller supplies also chooses the
+  tag. A damaged tag in such a file raises `ContextMismatch`.
+
+The tag reveals nothing about the context without the DEK. With the DEK, a guess can be checked, as
+it already could against the chunks.
 
 ## 4. Chunks
 
@@ -290,18 +323,20 @@ trivially truncatable — any prefix of the chunk sequence is a valid shorter fi
 Every chunk is encrypted with the same 64-byte associated data:
 
 ```
-L_hdr = b"aegis-hdr-v1\x00"                  # 13 bytes
-L_ctx = b"aegis-ctx-v1\x00"                  # 13 bytes
+L_hdr = b"aegis-hdr-v2\x00"                  # 13 bytes
+L_ctx = b"aegis-ctx-v2\x00"                  # 13 bytes
 aad   = SHA256(L_hdr ‖ header_core) ‖ SHA256(L_ctx ‖ canonical_context)
 ```
 
-`header_core` is the 73-byte core of § 2.1. Because it contains the salt and the commitment, the
-body is bound to the key commitment as well as to the format version, suite and custody mode.
+`header_core` is the 105-byte core of § 2.1. Because it contains the salt, the commitment and the
+context tag, the body is bound to them as well as to the format version, suite and custody mode.
 
 The labels are domain separation: they tie each digest to one role and one format version, so
 neither hash can coincide with a SHA-256 computed of the same bytes for any other purpose. Every
-hash label ends in `\x00`. Each HKDF role has a distinct ASCII label. The three
-DEK-derived outputs use the label alone. The local wrap appends the custody digest (§ 3.3). See
+hash label ends in `\x00`. Each HKDF role has a distinct ASCII label. The body
+key, the nonce prefix and the commitment use the label alone. The context tag appends the context
+hash (§ 3.6), and the local wrap appends the custody digest (§ 3.3). All labels have a fixed
+length, and what follows is always 32 bytes. See
 [ADR-0019](decisions.md#adr-0019-domain-separated-aad-hashes).
 
 > **Change from `initial-spec.md` § 6.** The spec says `aad = sha256(header) ‖ sha256(context)`
@@ -322,9 +357,9 @@ DEK-derived outputs use the label alone. The local wrap appends the custody dige
 
 ### 4.4 Header integrity by custody mode
 
-Each chunk authenticates the entire 73-byte core through its associated data (§ 4.3).
+Each chunk authenticates the entire 105-byte core through its associated data (§ 4.3).
 Before opening the body, the reader parses the fields in the order specified in § 6.2
-and checks the recovered DEK against the commitment. The mutable record has these checks:
+and checks the recovered DEK against the commitment and the context against its tag. The mutable record has these checks:
 
 | Mode | Record checks |
 |---|---|
@@ -335,13 +370,13 @@ and checks the recovered DEK against the commitment. The mutable record has thes
 For an external record, a conforming provider may accept multiple representations of the
 same wrap. Aegis passes the declared payload verbatim, including any trailing zeros within
 it. The provider defines equivalence between such representations. All modes require a
-matching commitment before decrypting any chunk, and each returned chunk must authenticate
+matching commitment and context tag before decrypting any chunk, and each returned chunk must authenticate
 under the recovered key schedule at its own index and with the supplied context.
 
 ## 5. Canonical serialization of `context`
 
-`context` is the caller's binding data. It is **never stored in the file** — only its hash
-enters the AAD (see § 7.2).
+`context` is the caller's binding data. It is **never stored in the file**. Its hash enters the
+context tag (§ 3.6) and the AAD of every chunk (§ 4.3). See § 7.2.
 
 The context is a mapping. Accepted types are **exactly** these, with no subclasses
 ([ADR-0033](decisions.md#adr-0033-context-values-must-have-an-exactly-accepted-type)):
@@ -350,7 +385,7 @@ The context is a mapping. Accepted types are **exactly** these, with no subclass
 - values: `str`, `bytes`, `int`, `bool` or `None`.
 
 `float` is rejected with `UsageError`: its representation is not stable enough to be a
-cryptographic input. Nested dicts and sequences are rejected in v1.
+cryptographic input. Nested dicts and sequences are rejected.
 
 Sort keys lexicographically by their **UTF-8 bytes**. For valid Unicode this agrees
 with scalar-value order. U+FF5E precedes U+1F600 in UTF-8 and follows it in UTF-16
@@ -369,7 +404,7 @@ for each (key, value) in sorted order:
 | `bool` | `0x04` | 1 byte: `0x00` or `0x01` |
 | `None` | `0x05` | empty, length `0` |
 
-Then `context_hash = SHA256(b"aegis-ctx-v1\x00" ‖ canonical_bytes)` (§ 4.3).
+Then `context_hash = SHA256(b"aegis-ctx-v2\x00" ‖ canonical_bytes)` (§ 4.3).
 
 An empty context `{}` is legal and canonicalizes to the empty byte string. `context=None` is not
 a context and raises `UsageError`
@@ -380,6 +415,11 @@ a context and raises `UsageError`
 which in Python are three different values that a naive `str()` encoding would merge. `bool` is
 checked **before** `int`, because `isinstance(True, int)` is `True` in Python; getting that order
 wrong makes `True` and `1` collide.
+
+**Unicode is not normalized.** Text that looks the same can have different bytes: "é" is `c3 a9` as
+one code point (U+00E9), and `65 cc 81` as "e" with a combining accent (U+0065 U+0301). These are two
+contexts, and the file opens only under the one that sealed it. A caller whose text comes from
+different systems should normalize it, for example to NFC, before every call.
 
 Additional rules a writer **MUST** enforce, all raising `UsageError`:
 
@@ -400,9 +440,12 @@ Additional rules a writer **MUST** enforce, all raising `UsageError`:
 2.  dek  = os.urandom(32)
     salt = os.urandom(32)
 3.  body_key, nonce_prefix, commitment = schedule(dek, salt)       # § 3.2
-4.  core   = magic ‖ version ‖ suite ‖ custody ‖ salt ‖ commitment ‖ u16be(custody_len)
+    context_hash = SHA256(L_ctx ‖ canonical)                       # § 5
+    context_tag  = tag(dek, salt, context_hash)                    # § 3.6
+4.  core   = magic ‖ version ‖ suite ‖ custody ‖ salt ‖ commitment ‖ context_tag
+             ‖ u16be(custody_len)
 5.  record = local wrap (§ 3.3), source wrap (§ 3.4), or empty (caller-held)
-6.  aad    = SHA256(L_hdr ‖ core) ‖ SHA256(L_ctx ‖ canonical)
+6.  aad    = SHA256(L_hdr ‖ core) ‖ context_hash
 7.  write_all(core ‖ record)
 8.  counter = 0
     for each segment of exactly 65536 bytes (fewer only at the end of the input),
@@ -432,20 +475,24 @@ These four rules are [ADR-0031](decisions.md#adr-0031-the-stream-io-contract-ful
 ### 6.2 Unsealing
 
 ```
-1.  canonical = canonicalize(context); check the call's custody arguments   → UsageError
+1.  canonical = canonicalize(context)                                → UsageError
+    caller-held vault: the caller's key must be 32 bytes             → UsageError
+    any other vault: the call must not carry a key                   → UsageError
 2.  read the header, checking each field as its bytes arrive:
       first 4 bytes empty, or not a prefix of the magic              → NotAnAegisFile
       a matching prefix that ends before 4 bytes                     → MalformedHeader
-      version missing → MalformedHeader;   version ≠ 0x01            → UnsupportedVersion
+      version missing → MalformedHeader;   version ≠ 0x02            → UnsupportedVersion
       suite   missing → MalformedHeader;   suite   ≠ 0x01            → UnsupportedVersion
       the rest of the core short; custody or custody_len rules (§ 2.4) → MalformedHeader
       the custody record short; record rules (§ 2.5)                 → MalformedHeader
-3.  custody mode against the vault (caller-held / local / external)  → UsageError, UnknownKek
+3.  the custody mode of the file against the vault (table below)     → UsageError, UnknownKek
 4.  dek = the caller's key | local unwrap (§ 3.3) | source.unwrap (§ 3.4)
         · key_id not among the configured keys                       → UnknownKek
         · the wrap does not authenticate (local tag, or the source)  → KeyMismatch
-5.  schedule(dek, salt); commitment ≠ header.commitment             → KeyMismatch
-6.  aad = SHA256(L_hdr ‖ core) ‖ SHA256(L_ctx ‖ canonical)
+        · the source returns anything but 32 bytes                   → KeyMismatch
+5.  schedule(dek, salt); commitment ≠ header.commitment              → KeyMismatch
+    tag(dek, salt, context_hash) ≠ header.context_tag                → ContextMismatch
+6.  aad = SHA256(L_hdr ‖ core) ‖ context_hash
 7.  counter = 0
     loop:
         if counter == MAX_CHUNKS                                     → UnsealFailed
@@ -464,12 +511,20 @@ These four rules are [ADR-0031](decisions.md#adr-0031-the-stream-io-contract-ful
         emit(plain); break
 ```
 
-Steps 1 and 3 settle everything the call itself decides before a single byte is read. Steps 2–5
-settle everything the header decides before a single chunk is decrypted.
+Step 1 settles what the call alone decides, before any byte is read. Steps 2–5 settle everything the
+header decides, before any byte of the body is read. Step 3 needs the custody byte, so it cannot
+come earlier.
 
-**What is distinguishable.** `UnknownKek` and `KeyMismatch` are decided before the body. Past
-the commitment check the key is known to be right, so a failing chunk means a wrong context or
-damaged data, and `UnsealFailed` says exactly that. Truncation is classified by
+| Vault | File `0x00`, caller-held | File `0x01`, local | File `0x02`, external |
+|---|---|---|---|
+| caller-held | opens with the caller's key | `UsageError` | `UsageError` |
+| local KEK | `UsageError` | opens | `UnknownKek` |
+| external | `UsageError` | `UnknownKek` | opens |
+
+**What is distinguishable.** `UnknownKek`, `KeyMismatch` and `ContextMismatch` are decided before the
+body. Past those checks the key and the context are known to be right, so a failing chunk means
+damaged or changed data, and `UnsealFailed` says exactly that. `ContextMismatch` is a kind of
+`UnsealFailed`. Truncation is classified by
 [ADR-0030](decisions.md#adr-0030-how-a-reader-classifies-truncation-and-when-a-final-chunk-may-be-empty):
 
 | How the body ends | Outcome |
@@ -491,7 +546,7 @@ A reader over a seekable source may locate any chunk from the container's size. 
 returns any byte, it **MUST** authenticate the final chunk:
 
 ```
-header_len = 73 + custody_len
+header_len = 105 + custody_len
 body_len   = container_size − header_len
 body_len == 0                                            → TruncatedFile
 N          = ceil(body_len / 65552)
@@ -524,7 +579,7 @@ For `rewrap`, steps 1–5 determine which record to emit in the new copy.
 4.  key_id == the primary key's id → no-op, nothing written
 5.  record' = wrap(dek) under the primary key, with the same custody_len
                                                                      → UsageError if it cannot fit
-6.  overwrite bytes 73 … 73 + custody_len − 1 with record'           # journaled, ADR-0035
+6.  overwrite bytes 105 … 105 + custody_len − 1 with record'           # journaled, ADR-0035
 ```
 
 For external custody, step 2 includes the provider's wrapping-key identity check (§ 3.4).
@@ -536,14 +591,25 @@ in-place rotation. A concurrent reader may observe a partially written record an
 The journal covers crash recovery. Use a separately written replacement where readers
 require a consistent snapshot.
 
-Bytes 0–72 and the entire body are untouched. For a local KEK the new record is deterministic
+Bytes 0–104 and the entire body are untouched. Rotation needs no context and does not check the tag. For a local KEK the new record is deterministic
 given the destination KEK, the original core and its verified DEK (§ 3.3). On a seekable file
-this is one write of `custody_len` bytes at offset 73. Its cost is per file — a few `fsync`s for the journal of
+this is one write of `custody_len` bytes at offset 105. Its cost is per file — a few `fsync`s for the journal of
 [ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)
 — not per byte. Object stores cannot overwrite part of an object; there, rotation streams a new
 copy with the body bytes copied verbatim and never decrypted (`rewrap`). For
 `already_current` and `skipped_caller_held`, `rewrap` copies the entire input
 unchanged. [ADR-0053](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
+
+**The journal.** An in-place rotation keeps the old record beside the file until the new one is on
+disk. The journal of `<path>` is `<path>.aegis-rotate`, and later versions must still read it:
+
+```
+journal = b"aegis-rotate-v1\x00" ‖ u16be(custody_len) ‖ record ‖ SHA256(everything before)
+```
+
+It is 50 + `custody_len` bytes long, 116 for a local KEK. The label names the version of the
+journal, not of the container. A record in the journal is used only if it recovers a DEK that
+matches the commitment.
 
 The [M5 test contract](tests.md#6-layer-5--rotation-and-dogfood) requires a
 byte-for-byte comparison of the body before and after both operations.
@@ -558,14 +624,16 @@ does not have; see [security.md § 5.2](security.md#52-what-rotation-does-and-do
 ### 7.1 What the layout buys
 
 - **Key commitment** — a header opens under exactly one key, checked before the body (§ 3.2).
+- **Context binding** — a header names one context, checked before the body. The DEK alone cannot
+  move a wrapped file to another context (§ 3.6).
 - **Nonce safety without trust** — body key and nonce prefix are unique per file even if a DEK
   were repeated.
 - **Truncation resistance** — the final chunk is marked in its own nonce.
 - **Rotation without touching contents** — an immutable core and a rewritable custody record of
   fixed length.
 - **Bring-your-own KMS** — external custody holds any wrap up to 4 KiB.
-- **~0.024 % overhead** — 16 bytes per 64 KiB, plus a header of 139 bytes for a local KEK or 73
-  for caller-held custody. 100 MB → 100.025 MB, against ~133 MB for base64.
+- **~0.024 % overhead** — 16 bytes per 64 KiB, plus a header of 171 bytes for a local KEK or
+  105 for caller-held custody. 100 MB → 100.025 MB, against ~133 MB for base64.
 - **Constant memory** — at most two 64 KiB segments in flight, regardless of file size.
 - **Random access** — any chunk can be located and authenticated on its own (§ 6.3).
 - **Header integrity** — each chunk authenticates the immutable core. The reader validates
@@ -575,8 +643,8 @@ does not have; see [security.md § 5.2](security.md#52-what-rotation-does-and-do
 
 ### 7.2 Accepted consequences
 
-1. **`context` is not recoverable from the file.** Only its hash enters the AAD, so the blob
-   leaks no `user_id` to whoever obtains the bucket. The price is that when the context does not
+1. **`context` is not recoverable from the file.** Only a tag that depends on the DEK is stored, so
+   the blob leaks no `user_id` to whoever obtains the bucket. The price is that when the context does not
    match, the library cannot tell you what it expected. Security beats ergonomics here,
    knowingly.
 
@@ -584,8 +652,7 @@ does not have; see [security.md § 5.2](security.md#52-what-rotation-does-and-do
    of the blob.** Binding to a mutable field — an owner that can be transferred, a path that can
    be renamed — makes the file unopenable the moment that field changes. See
    [usage.md § 4](usage.md#4-context-the-one-thing-to-get-right).
-2. **Equal contexts are interchangeable.** Each chunk authenticates the supplied context.
-   The header commits to the DEK. A caller with the DEK, a local KEK holder, or a party
+2. **Equal contexts are interchangeable.** The header commits to the DEK and to the context. A caller with the DEK, a local KEK holder, or a party
    authorized to wrap with the external key can create a file in the corresponding mode.
    Opening the file establishes no individual sender identity or freshness. Replacing a blob
    with another genuine blob sealed under an equal context — an older version, or a sibling file
@@ -608,7 +675,7 @@ does not have; see [security.md § 5.2](security.md#52-what-rotation-does-and-do
 |---|---|---|
 | Maximum plaintext per file | **256 TiB** | 2³² chunks × 64 KiB |
 | Maximum files per key | effectively unbounded | a 256-bit salt per file: birthday bound 2¹²⁸ |
-| Header | 73 + `custody_len` bytes, at most 4 169 | § 2 |
+| Header | 105 + `custody_len` bytes, at most 4 201 | § 2 |
 | Maximum `context` key or value | 4 GiB − 1 each | `u32be` length prefix |
 | Maximum `int` in `context` | signed 64-bit | fixed 8-byte encoding |
 
@@ -620,25 +687,64 @@ non-conforming writer could produce such a file.
 
 The format version byte exists so that this document never has to be edited in place.
 
-- From the M4 freeze onward, a change to any field, offset, derivation string, chunk size
-  or context encoding requires a **new `version` value** and a new frozen test vector file.
-  The revision notes at the top record the pre-freeze changes to v1.
-- Consequently, **regenerating the frozen vectors is by definition a format change.** If a code
-  change makes `tests/vectors/v1.json` fail, the code is wrong. The vectors are not refreshed to
-  match the code, ever. That rule is what the compatibility promise is made of.
-- The reader keeps understanding every version it ever shipped. The writer emits the newest
-  version only on explicit opt-in.
+- Once the vectors of a version are frozen, a change to any field, offset, derivation string, chunk
+  size or context encoding requires a **new `version` value** and a new frozen test vector file.
+- Consequently, **regenerating frozen vectors is by definition a format change.** If a code change
+  makes a file in `tests/vectors/` fail, the code is wrong. The vectors are not refreshed to match
+  the code, ever. That rule is what the compatibility promise is made of.
+- The reader keeps understanding every version that a release has written. The writer emits the
+  newest version only on explicit opt-in.
+
+### 8.1 Version 1
+
+Version 1 had a core of 73 bytes, without the context tag. Its labels ended in `-v1`. Its
+[vectors](../tests/vectors/v1.json) were frozen on 2026-12-19, and the final review then showed that
+the DEK of one file could make files for other contexts
+([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)). No release wrote it,
+so Aegis has no reader for it and raises `UnsupportedVersion`. The byte `0x01` is never reused.
+
+The design changed twice before that freeze: the header and key schedule on 2026-10-18
+([ADR-0026](decisions.md#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap)
+to [ADR-0033](decisions.md#adr-0033-context-values-must-have-an-exactly-accepted-type)), and the local
+wrapping key on 2026-12-12
+([ADR-0043](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core)).
 
 <a id="9-reference-vectors-to-be-generated-at-m4"></a>
 
 ## 9. Reference vectors
 
-For a fixed DEK, salt, KEK or test key source, context and plaintext, the
-[v1 reference](../tests/vectors/v1.json) records
-- the derived body key, nonce prefix and commitment;
-- the exact expected bytes of the whole container;
-- a list of byte sequences that must be rejected, each with its exact exception.
+**The version 2 vectors are a candidate.** The [generator](../tests/candidate/generate_v2.py) follows
+this document and never imports Aegis. Run it with Python and `cryptography` to write `v2.json` beside
+it. Until the final review ends, the file is not frozen and is not in the repository. The
+[compatibility tests](../tests/unit/test_frozen_vectors.py) pin its SHA-256 and consume every entry.
 
-The [manual generator](../tests/vectors/generate.py) constructs the examples independently
-of Aegis. The [compatibility tests](../tests/unit/test_frozen_vectors.py) consume the file
-read-only. See the [M4 review record](dev/m4-vector-review.md) for freeze status.
+The file is a JSON object. Every field that ends in `_hex` holds bytes as lowercase hexadecimal.
+
+| Field | Contents |
+|---|---|
+| `format_version`, `generated`, `note` | `2`, a date, and the status of the file |
+| `external_fixture` | How the synthetic external source of the cases answers |
+| `cases` | 18 files: three custody modes and six sizes |
+| `large` | One caller-held file of 300 chunks |
+| `negative` | Inputs that a reader **MUST** refuse |
+
+**Each case** has:
+
+| Field | Contents |
+|---|---|
+| `name`, `mode` | An identifier, and `caller-held`, `local-kek` or `external` |
+| `dek_hex`, `salt_hex` | The inputs that a real seal draws at random |
+| `kek_hex` | `local-kek` only: the master key |
+| `key_id_hex`, `capacity` | `external` only: the ID and the capacity of the source |
+| `context` | A list of `[key, type, value]`. The type is `str`, `bytes`, `int`, `bool` or `null`. The value of a `bytes` entry is hexadecimal |
+| `body_key_hex`, `nonce_prefix_hex`, `commitment_hex`, `context_tag_hex` | The derived values |
+| `plaintext_hex`, `expected_container_hex` | The content and the whole container |
+
+**`large`** has the same fields, but describes the content by `plaintext_rule` and `size`, and the
+container by `container_size` and `container_sha256`. A reader whose counter stops at 1 or wraps at
+256 cannot open it.
+
+**Each entry of `negative`** has a `name`, the `container_hex`, the exact exception in `error`, and in
+`inputs` the name of the case that supplies the vault, the key and the context. Two entries replace
+one of these: `caller_key_hex` is the key to use instead of the DEK, and `context` is the context to
+use instead of that of the case.
