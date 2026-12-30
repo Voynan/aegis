@@ -23,10 +23,12 @@ from ._files import (
     seal_output,
     write_key,
 )
+from ._messages import describe
 from ._options import (
     context_options,
     key_paths,
     local_vault,
+    option,
     parse_context,
     previous_options,
     primary_options,
@@ -96,7 +98,7 @@ def seal(
 
     Keep the context names, types and values for unseal.
     """
-    reject_aliases(src, dst, key_paths(key_out, key_env, key_file))
+    reject_aliases(src, dst, key_paths(key_env, key_file, key_out=key_out))
     if caller_held != (key_out is not None):
         raise UsageError(field="key", reason="pair")
     context = parse_context(**values)
@@ -137,12 +139,13 @@ def unseal(
     to replace it only after authentication. For caller custody use --key-in
     with the raw key saved by seal.
     """
-    paths = key_paths(key_in, key_env, key_file, previous_env, previous_file)
+    paths = key_paths(key_env, key_file, previous_env, previous_file, key_in=key_in)
     reject_aliases(src, dst, paths)
     context = parse_context(**values)
     if key_in is not None:
         vault = Vault(key=CallerHeld())
-        key = CallerHeld.read_key(key_in)
+        with option("--key-in"):
+            key = CallerHeld.read_key(key_in)
     else:
         vault = local_vault(key_env, key_file, previous_env, previous_file)
         key = None
@@ -219,7 +222,7 @@ def rotate(
         raise UsageError(field="fail_fast", reason="recursive")
     require_stdout()
     target = Path(path)
-    paths = key_paths(None, key_env, key_file, previous_env, previous_file)
+    paths = key_paths(key_env, key_file, previous_env, previous_file)
     protect_reports(_rotation.report_paths(target, paths, recursive=recursive))
     if not recursive:
         require_file_name(path)
@@ -271,9 +274,8 @@ def _invoke(args: list[str]) -> int:
     except RedirectError:
         return 2
     except (AegisError, OSError) as error:
-        code = _exit_code(error)
-        diagnostic("I/O failure." if code == 6 else str(error))
-        return code
+        diagnostic(describe(error))
+        return _exit_code(error)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

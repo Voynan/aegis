@@ -24,8 +24,9 @@ class ConfigurationError(AegisError):
     def __init__(self, *, field: str, reason: str) -> None:
         if field == "key" and reason != "protocol":
             self._message = (
-                "Check the local key. Generate a new key with os.urandom(32) "
-                "and use base64.b64encode for files or environment variables."
+                "Check the local key. For a first key, use os.urandom(32), with "
+                "base64.b64encode for files or environment variables. "
+                "A new key cannot open existing files."
             )
         self.field = field
         super().__init__(reason=reason)
