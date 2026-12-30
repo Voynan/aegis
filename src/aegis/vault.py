@@ -54,6 +54,10 @@ def _provider_bytes(value: object, limit: int) -> bytes | None:
     return value if type(value) is bytes else bytes(view)
 
 
+def _caller_key(value: object) -> envelope.Secret | None:
+    return None if value is None else envelope.redact(value)
+
+
 def _provider_id(value: object) -> bytes:
     key_id = _provider_bytes(value, 16)
     if key_id is None or len(key_id) != 16 or not any(key_id):
@@ -130,7 +134,8 @@ class Vault:
             return fmt.CustodyRecord(envelope.kek_id(kek), payload)
         key_id = _provider_id(source.key_id)
         wrapped = _provider_bytes(
-            source.wrap(dek, _custody_aad(core)), core.custody_len - fmt.PAYLOAD_OFFSET
+            source.wrap(bytes(dek), _custody_aad(core)),
+            core.custody_len - fmt.PAYLOAD_OFFSET,
         )
         if wrapped is None:
             raise UsageError(field="payload", reason="invalid_wrap")
@@ -154,7 +159,7 @@ class Vault:
             size,
             "AES-256-GCM/STREAM",
             fmt.VERSION,
-            dek if header.record is None else None,
+            bytes(dek) if header.record is None else None,
             header.record.key_id if header.record else None,
         )
 
@@ -175,11 +180,11 @@ class Vault:
             del part
 
     def _open_body(
-        self, src: BinaryIO, *, context: _Context, key: bytes | None
+        self, src: BinaryIO, *, context: _Context, key: envelope.Secret | None
     ) -> tuple[bytes, bytes, bytes]:
         canonical = canonicalize(context)
         caller = isinstance(self._source, CallerHeld)
-        if caller and (type(key) is not bytes or len(key) != 32):
+        if caller and (key is None or len(key) != 32):
             raise UsageError(field="key", reason="caller_key_required")
         if not caller and key is not None:
             raise UsageError(field="key", reason="unexpected_key")
@@ -207,13 +212,15 @@ class Vault:
             available = source._key_ids
         else:
             if header.core.custody == 2:
-                dek = _provider_bytes(
-                    source.unwrap(
-                        record.key_id, record.payload, _custody_aad(header.core)
-                    ),
-                    32,
+                dek = envelope.redact(
+                    _provider_bytes(
+                        source.unwrap(
+                            record.key_id, record.payload, _custody_aad(header.core)
+                        ),
+                        32,
+                    )
                 )
-                if dek is None or len(dek) != 32:
+                if len(dek) != 32:
                     raise KeyMismatch(reason="unwrap")
                 return dek
             available = (source.key_id,)
@@ -241,6 +248,7 @@ class Vault:
             ContextMismatch: The file belongs to another context.
             UnsealFailed: The body failed authentication or was truncated.
         """
+        key = _caller_key(key)
         _check_streams(src, dst)
         stream.decrypt(*self._open_body(src, context=context, key=key), src, dst)
 
@@ -303,6 +311,7 @@ class Vault:
         self, blob: bytes, *, context: _Context, key: bytes | None = None
     ) -> bytes:
         """Recover an in-memory plaintext with the same errors as unseal."""
+        key = _caller_key(key)
         dst = BytesIO()
         self.unseal(BytesIO(blob), dst, context=context, key=key)
         return dst.getvalue()
@@ -322,6 +331,7 @@ class Vault:
             OSError: A file operation failed. A directory sync error occurs
                 after the destination has already been replaced.
         """
+        key = _caller_key(key)
         destination = Path(path)
         inputs = self._open_body(src, context=context, key=key)
         pending: Path | None = None
@@ -346,7 +356,8 @@ class Vault:
     def _start_seal(
         self, src: BinaryIO, canonical: bytes
     ) -> Generator[bytes, None, Receipt]:
-        return (yield from self._seal_parts(src, canonical, urandom(32), urandom(32)))
+        dek = envelope.Secret(urandom(32))
+        return (yield from self._seal_parts(src, canonical, dek, urandom(32)))
 
     def sealed(self, src: BinaryIO, *, context: _Context) -> SealedReader:
         """Return a lazy container reader that owns src.
@@ -366,5 +377,6 @@ class Vault:
             AegisError: Same errors as unseal. Seekable streams authenticate
                 the final chunk at open. Other chunks are checked on read.
         """
+        key = _caller_key(key)
         inputs = self._open_body(src, context=context, key=key)
         return UnsealedReader(src, inputs)

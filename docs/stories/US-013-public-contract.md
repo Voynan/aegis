@@ -11,3 +11,4 @@ prd: PRD-004
 - **US-013.AC3** — Aegis rendering, exceptions and logging protect key material and plaintext. The package leaves host logging configuration to the application.
 - **US-013.AC4** — Aegis module dependencies follow the architecture. Randomness and environment reads stay at their designated edges, and the test provider uses only public Aegis imports.
 - **US-013.AC5** — Every streaming path and custody mode keeps the 512 MiB peak within 1 MiB and growth over 16 MiB within 64 KiB.
+- **US-013.AC6** — When a call fails, no local variable of an Aegis frame shows a key, including the frames of chained exceptions.

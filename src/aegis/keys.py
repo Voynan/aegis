@@ -11,7 +11,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol
 
-from .envelope import kek_id
+from .envelope import Secret, kek_id, redact
 from .errors import ConfigurationError, UnknownKek, UsageError
 
 
@@ -22,7 +22,7 @@ class _LocalKeys:
 
     def __init__(self, keys: Sequence[bytes]) -> None:
         for key in keys:
-            if type(key) is not bytes or len(key) != 32:
+            if len(key) != 32:
                 raise ConfigurationError(field="key", reason="length")
             if all(32 <= value <= 126 for value in key) or len(set(key)) < 16:
                 raise ConfigurationError(field="key", reason="entropy")
@@ -57,6 +57,9 @@ class BytesKey(_LocalKeys):
     """
 
     def __init__(self, primary: bytes, previous: Sequence[bytes] = ()) -> None:
+        # Rebound one by one: no later error finds a key in these variables (ADR-0075).
+        primary = redact(primary)
+        previous = [redact(key) for key in previous]
         super().__init__((primary, *previous))
 
     @classmethod
@@ -74,9 +77,9 @@ class BytesKey(_LocalKeys):
         return cls(keys[0], previous=keys[1:])
 
 
-def _decode(encoded: bytes) -> bytes:
+def _decode(encoded: Secret) -> Secret:
     try:
-        raw = base64.b64decode(encoded, validate=True)
+        raw = Secret(base64.b64decode(encoded, validate=True))
     except (binascii.Error, ValueError):
         raise ConfigurationError(field="key", reason="encoding") from None
     if base64.b64encode(raw) != encoded:
@@ -84,13 +87,12 @@ def _decode(encoded: bytes) -> bytes:
     return raw
 
 
-def _env_key(name: str) -> bytes:
+def _env_key(name: str) -> Secret:
     try:
-        encoded = os.environ[name].encode("ascii")
+        # A UnicodeEncodeError would carry the text. _decode refuses the "?" instead.
+        encoded = Secret(os.environ[name].encode("ascii", "replace"))
     except KeyError:
         raise ConfigurationError(field="key", reason="missing") from None
-    except UnicodeEncodeError:
-        raise ConfigurationError(field="key", reason="encoding") from None
     return _decode(encoded)
 
 
@@ -105,15 +107,15 @@ class EnvKey(_LocalKeys):
         super().__init__([_env_key(name) for name in (primary, *previous)])
 
 
-def _file_key(path: str | os.PathLike[str]) -> bytes:
+def _file_key(path: str | os.PathLike[str]) -> Secret:
     try:
         with Path(path).open("rb") as source:
             # 44 base64 characters, optional CRLF, and one byte to detect excess.
-            encoded = source.read(47)
+            encoded = Secret(source.read(47))
     except OSError:
         raise ConfigurationError(field="key", reason="unreadable") from None
-    encoded = encoded[:-2] if encoded.endswith(b"\r\n") else encoded.removesuffix(b"\n")
-    return _decode(encoded)
+    ending = b"\r\n" if encoded.endswith(b"\r\n") else b"\n"
+    return _decode(Secret(encoded.removesuffix(ending)))
 
 
 class FileKey(_LocalKeys):
@@ -144,10 +146,10 @@ class CallerHeld:
             OSError: The file could not be read.
         """
         with Path(path).open("rb") as source:
-            key = source.read(33)
+            key = Secret(source.read(33))
         if len(key) != 32:
             raise UsageError(field="key", reason="caller_key_required")
-        return key
+        return bytes(key)
 
 
 class KeySource(Protocol):

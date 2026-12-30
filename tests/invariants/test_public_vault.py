@@ -76,8 +76,8 @@ def test_public_secret_hygiene(caplog):
             key,
             writer.receipt.key,
             data,
-            schedule.body_key,
-            schedule.nonce_prefix,
+            bytes(schedule.body_key),
+            bytes(schedule.nonce_prefix),
         ):
             assert repr(token) not in rendered
             assert token.hex() not in rendered
