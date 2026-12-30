@@ -181,3 +181,33 @@ for ever, and that source is now bounded. `x_write_all` 36 wrote for ever to the
 shared partial sink, which now fails after 100,000 writes. `x_read_exactly` 26 reads
 for ever at the end of the input. It also fails assertions in the stream tests, and
 in the final run one of them came first.
+
+## Accounting after format version 2
+
+[ADR-0074](../decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header) added the
+context tag to `format.py` and `envelope.py`. We repeated the commands on 2026-12-29 with
+CPython 3.11.17 and mutmut 3.10.0. `stream.py` did not change.
+
+| Input | Git blob |
+| --- | --- |
+| [`format.py`](../../src/aegis/format.py) | `3de2cd0d290a2da433112cfeea2b1cf2871db84b` |
+| [`envelope.py`](../../src/aegis/envelope.py) | `32c1e29d1cd8c6bc1344f1eebaab908da52a5708` |
+| [`context.py`](../../src/aegis/context.py) | `60661bbd4e4116bbb39971d1b4c7c06182fbdb54` |
+| [Header tests](../../tests/unit/test_format.py) | `74daf74410300c012a05b9498151fc0c9142a204` |
+| [Envelope tests](../../tests/unit/test_envelope.py) | `d4437aa3fbe599d9cc5ec5508ab40cc7bef86fab` |
+| [Vector tests](../../tests/unit/test_frozen_vectors.py) | `6885bd1590fed5d5fa98668cb8418b027e4fd2a1` |
+
+| Module | Killed | Explained survivors | Timeout | Total |
+| --- | ---: | ---: | ---: | ---: |
+| `context.py` | 185 | 4 | 0 | 189 |
+| `format.py` | 274 | 5 | 0 | 279 |
+| `envelope.py` | 114 | 3 | 0 | 117 |
+| `stream.py` | 253 | 2 | 1 | 256 |
+| **All** | **826** | **14** | **1** | **841** |
+
+The survivors are the same 14 changes. Two have new numbers in `format.py`:
+`xǁCoreǁto_bytes` 10, which was 9, and `xǁCoreǁfrom_bytes` 24, which was 22. Every
+mutant of the tag, its comparison and its place in the core was killed.
+
+The timeout is `x_read_exactly` 26, described above. It reads for ever at the end of
+the input. In this run no assertion failed before the time limit.

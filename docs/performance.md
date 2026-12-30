@@ -382,6 +382,23 @@ Whole seals did not benefit before the read-ahead change. At 50.0.0 four of them
 **0.92×** (0.84–1.01) the speed of one, against 2.50× (2.20–2.61) for four
 processes timed from a common start. The GIL check at the floor is settled.
 
+### Format version 2
+
+[ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header) derives one more key
+per file. On 2026-12-29 we measured the code before and after it, alternated in ten fresh processes
+each, on an Apple M1 with CPython 3.14 and `cryptography` 51.0.1. Each value is the median of the
+ten.
+
+| | Before | After | Target |
+| --- | ---: | ---: | ---: |
+| P5 seal, p50 / p99, µs | 23.2 / 24.4 | 26.0 / 27.2 | ≤ 50 / 200 |
+| P5 unseal, p50 / p99, µs | 23.5 / 24.9 | 26.6 / 27.6 | ≤ 50 / 200 |
+| P1 seal / unseal | 82.7 % / 83.0 % | 82.5 % / 83.1 % | ≥ 75 % |
+| `rewrap` of a small file, p50, µs | 27.8 | 28.3 | reported |
+
+A seal and an open each cost about 3 µs more. Throughput does not change. The hosted results below
+came before this change.
+
 ### Hosted evidence
 
 Both reference runners measured every objective twice on 2026-12-27, with CPython 3.14.8 and
