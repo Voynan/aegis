@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from . import format as fmt
-from .errors import KeyMismatch
+from .errors import ContextMismatch, KeyMismatch
 
 
 class FileKeys(NamedTuple):
@@ -46,6 +46,12 @@ def check_commitment(actual: bytes, expected: bytes) -> None:
 def context_tag(dek: bytes, salt: bytes, digest: bytes) -> bytes:
     """Bind the file to the hash of its canonical context."""
     return _derive(dek, salt, fmt.INFO_CONTEXT + digest, 32)
+
+
+def check_context(actual: bytes, expected: bytes) -> None:
+    """Verify the header's context tag before opening the body."""
+    if not hmac.compare_digest(actual, expected):
+        raise ContextMismatch
 
 
 def kek_id(kek: bytes) -> bytes:

@@ -5,7 +5,14 @@ from unittest.mock import Mock
 
 import pytest
 
-from aegis import BytesKey, KeyMismatch, UnsealFailed, UsageError, Vault
+from aegis import (
+    BytesKey,
+    ContextMismatch,
+    KeyMismatch,
+    UnsealFailed,
+    UsageError,
+    Vault,
+)
 
 VAULT = Vault(key=BytesKey(bytes(range(32))))
 
@@ -60,11 +67,11 @@ def test_seekable_open(size):
     blob = VAULT.seal_bytes(bytes(size), context={})
     with VAULT.unsealed(BytesIO(blob), context={}) as reader:
         assert reader.size == size
-    with pytest.raises(UnsealFailed) as exc:
+    with pytest.raises(ContextMismatch):
         VAULT.unsealed(BytesIO(blob), context={"wrong": True})
-    assert type(exc.value) is UnsealFailed
-    with pytest.raises(UnsealFailed):
+    with pytest.raises(UnsealFailed) as exc:
         VAULT.unsealed(BytesIO(blob[:-1] + bytes([blob[-1] ^ 1])), context={})
+    assert type(exc.value) is UnsealFailed
 
 
 @pytest.mark.req("US-012.AC3")
@@ -190,7 +197,8 @@ def test_reader_lifetime_chunk_failure():
 @pytest.mark.req("US-012.AC2")
 def test_failed_read_cannot_be_retried_as_eof():
     blob = VAULT.seal_bytes(b"content", context={})
-    with VAULT.unsealed(Pipe(blob), context={"wrong": True}) as reader:
+    damaged = blob[:-1] + bytes([blob[-1] ^ 1])
+    with VAULT.unsealed(Pipe(damaged), context={}) as reader:
         with pytest.raises(UnsealFailed):
             reader.read()
         with pytest.raises(ValueError):  # noqa: PT011 - unusable stream
@@ -234,15 +242,22 @@ def test_abandon_chunks_before_first_read(mode, explicit):
 
 
 @pytest.mark.req("US-012.AC5")
-def test_failed_open_leaves_source_with_caller():
+@pytest.mark.parametrize(
+    ("context", "damage", "error"),
+    [({"wrong": True}, 0, ContextMismatch), ({}, 1, UnsealFailed)],
+)
+def test_failed_open_leaves_source_with_caller(context, damage, error):
     import gc
 
-    blob = VAULT.seal_bytes(b"data", context={})
-    src = BytesIO(blob)
-    with pytest.raises(UnsealFailed):
-        VAULT.unsealed(src, context={"wrong": True})
+    src = BytesIO(VAULT.seal_bytes(b"data", context={}))
+    src.getbuffer()[-1] ^= damage
+    with pytest.raises(error) as exc:
+        VAULT.unsealed(src, context=context)
+    assert type(exc.value) is error
+    del exc
     gc.collect()
     assert not src.closed
+    src.getbuffer()[-1] ^= damage
     src.seek(0)
     with VAULT.unsealed(src, context={}) as reader:
         assert reader.read() == b"data"

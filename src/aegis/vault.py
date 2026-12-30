@@ -188,6 +188,9 @@ class Vault:
         keys = envelope.schedule(dek, header.core.salt)
         envelope.check_commitment(keys.commitment, header.core.commitment)
         digest = context_hash(canonical)
+        # After the commitment, so that a wrong key is never reported as a context.
+        tag = envelope.context_tag(dek, header.core.salt, digest)
+        envelope.check_context(tag, header.core.context_tag)
         return keys.body_key, keys.nonce_prefix, _body_aad(header.core, digest)
 
     def _recover(self, header: fmt.Header, key: bytes | None) -> bytes:
@@ -235,6 +238,7 @@ class Vault:
             FormatError: The input header is invalid or unsupported.
             UnknownKek: The configured source cannot handle the record.
             KeyMismatch: Key recovery or commitment verification failed.
+            ContextMismatch: The file belongs to another context.
             UnsealFailed: The body failed authentication or was truncated.
         """
         _check_streams(src, dst)
