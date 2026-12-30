@@ -24,6 +24,8 @@ TYPED_CONTEXT = [
     ["\uff5e", "int", 1],
     ["bytes", "bytes", "00ff"],
     ["text", "str", "café"],
+    # Decomposed on purpose: a reader that normalizes Unicode gets another hash.
+    ["decomposed", "str", "e\u0301"],
     ["missing", "null", None],
     ["signed", "int", -42],
 ]

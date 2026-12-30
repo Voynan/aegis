@@ -19,7 +19,7 @@ from aegis import context, envelope
 
 TESTS = Path(__file__).resolve().parents[1]
 GENERATOR = TESTS / "candidate" / "generate_v2.py"
-CANDIDATE_SHA256 = "5c55770fef48355f82b21f62d51e6c7b1339d9c5dd78c5afaca743fb1b87536e"
+CANDIDATE_SHA256 = "655f4bb90c88200aa8c5d63ca900a28a4c19fd5e238efbba3f5bff942839a218"
 REFERENCE_V1 = TESTS / "vectors" / "v1.json"
 V1_SHA256 = "d3d0c116cdda7f3c6f65f73c517de42ed607285b7a1c6cabb09ac5c6608edde4"
 MODES = ("caller-held", "local-kek", "external")
