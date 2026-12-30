@@ -25,7 +25,9 @@ from aegis import (
     UsageError,
     Vault,
     envelope,
+    rotate,
 )
+from aegis import format as fmt
 
 PACKAGE = Path(aegis.__file__).parent
 OLD, NEW, DEK, SALT = (sha256(name).digest() for name in (b"old", b"new", b"dek", b"s"))
@@ -40,10 +42,11 @@ TEXT = base64.b64encode(OLD).decode()
 
 
 def _forms(key):
-    # A long prefix also finds a key that was cut or joined to something.
-    size = min(len(key), 31)
+    # A prefix also finds a key that was cut or joined to something.
+    size = min(len(key), 15)
     return (
         repr(key[:size])[2:-1],
+        repr([*key[:size]])[1:-1],
         key[:size].hex(),
         base64.b64encode(key[: size // 3 * 3]).decode(),
     )
@@ -60,7 +63,10 @@ def _rendered(value):
 
 
 def exposed(error, secrets=SECRETS):
-    """Name each exception and each local of an Aegis frame that shows a key."""
+    """Name each exception and each local outside this file that shows a key.
+
+    Trackers also record the frames of the standard library under an Aegis call.
+    """
     forms = [form for key in secrets for form in _forms(key)]
     found, queue, seen = set(), [error], []
     while queue:
@@ -69,10 +75,11 @@ def exposed(error, secrets=SECRETS):
             continue
         seen.append(error)
         queue += [error.__cause__, error.__context__]
-        values = {type(error).__name__: [error, str(error)]}
+        notes = getattr(error, "__notes__", ())
+        values = {type(error).__name__: [error, str(error), *notes]}
         for frame, _ in walk_tb(error.__traceback__):
             path = Path(frame.f_code.co_filename)
-            if PACKAGE in path.parents:
+            if path != Path(__file__):
                 for name, value in frame.f_locals.items():
                     where = f"{path.stem}.{frame.f_code.co_name}.{name}"
                     values.setdefault(where, []).append(value)
@@ -118,6 +125,8 @@ class Kms:
         return self.wrapped
 
     def unwrap(self, key_id, payload, aad):
+        if payload != b"w" * 48:
+            raise KeyMismatch(reason="unwrap")
         return self.unwrapped
 
 
@@ -133,6 +142,13 @@ def _changed(target, **values):
     return target
 
 
+def _wrapping_key(kek, blob):
+    """Derive the key that wraps the data key of this file."""
+    core = fmt.Header.from_bytes(blob[:171]).core
+    info = fmt.INFO_DEK_WRAP + sha256(fmt.L_CUSTODY + core.to_bytes()).digest()
+    return bytes(envelope._derive(kek, core.salt, info, 32))
+
+
 @pytest.fixture
 def world(tmp_path, monkeypatch):
     """Files that all use the known DEK and salt, and one vault per custody mode."""
@@ -141,6 +157,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("GOOD", TEXT)
     monkeypatch.setenv("CUT", TEXT[:-2])
     monkeypatch.setenv("ACCENT", TEXT + "\u00e9")
+    (tmp_path / "good").write_text(TEXT)
     (tmp_path / "extra").write_text(TEXT + "xx")
     (tmp_path / "long").write_bytes(OLD + b"x")
     kms = Kms()
@@ -150,7 +167,9 @@ def world(tmp_path, monkeypatch):
     data = bytes(100_000)
     held = BytesIO()
     caller.seal(BytesIO(data), held, context=CONTEXT)
+    sealed = local.seal_bytes(data, context=CONTEXT)
     return SimpleNamespace(
+        secrets=[*SECRETS, _wrapping_key(OLD, sealed), _wrapping_key(NEW, sealed)],
         path=tmp_path,
         data=data,
         kms=kms,
@@ -158,7 +177,7 @@ def world(tmp_path, monkeypatch):
         caller=caller,
         external=external,
         both=Vault(key=BytesKey(NEW, previous=[OLD])),
-        file=local.seal_bytes(data, context=CONTEXT),
+        file=sealed,
         held=held.getvalue(),
         remote=external.seal_bytes(data, context=CONTEXT),
     )
@@ -173,6 +192,26 @@ def _rotate_damaged(world):
 def _seal_remote(world, wrapped):
     world.kms.wrapped = wrapped
     world.external.seal_bytes(world.data, context=CONTEXT)
+
+
+def _rotate_remote(world, on_disk):
+    """Resolve a journal first, then fail while wrapping under the next key."""
+    path = world.path / "file"
+    path.write_bytes(on_disk)
+    journal = world.path / "file.aegis-rotate"
+    journal.write_bytes(rotate._journal_bytes(world.remote[105:183]))
+    _changed(world.kms, key_id=b"n" * 16, wrapped=None)
+    world.external.rotate(path)
+
+
+def _rewrap_remote(world):
+    _changed(world.kms, key_id=b"n" * 16, wrapped=None)
+    world.external.rewrap(BytesIO(world.remote), BytesIO())
+
+
+def _failing_keys():
+    yield OLD
+    raise OSError("load")
 
 
 def _open_remote(world, **changes):
@@ -204,6 +243,29 @@ CASES = {
         lambda w: BytesKey(OLD, previous=1),
     ),
     "base64 text as a key": (ConfigurationError, lambda w: BytesKey(TEXT)),
+    "previous keys that fail to load": (
+        OSError,
+        lambda w: BytesKey(NEW, previous=_failing_keys()),
+    ),
+    "raw key as a source": (ConfigurationError, lambda w: Vault(key=OLD)),
+    "base64 text as a source": (ConfigurationError, lambda w: Vault(key=TEXT)),
+    "raw key as a ring": (AttributeError, lambda w: BytesKey.from_sources(OLD)),
+    "raw key as a previous ring": (
+        AttributeError,
+        lambda w: BytesKey.from_sources(BytesKey(NEW), [OLD]),
+    ),
+    "EnvKey, value as a name": (ConfigurationError, lambda w: EnvKey(TEXT)),
+    "EnvKey, value as a previous name": (
+        ConfigurationError,
+        lambda w: EnvKey("GOOD", [TEXT]),
+    ),
+    "EnvKey, raw key": (ConfigurationError, lambda w: EnvKey(OLD)),
+    "FileKey, value as a path": (ConfigurationError, lambda w: FileKey(TEXT)),
+    "FileKey, value as a previous path": (
+        ConfigurationError,
+        lambda w: FileKey(w.path / "good", [TEXT]),
+    ),
+    "FileKey, raw key": (ConfigurationError, lambda w: FileKey(OLD)),
     "EnvKey, duplicate": (ConfigurationError, lambda w: EnvKey("GOOD", ["GOOD"])),
     "EnvKey, cut text": (ConfigurationError, lambda w: EnvKey("CUT")),
     "EnvKey, accent": (ConfigurationError, lambda w: EnvKey("ACCENT")),
@@ -247,6 +309,13 @@ CASES = {
     "unsealed, later read of a pipe": (
         UnsealFailed,
         lambda w: w.local.unsealed(Pipe(_damaged(w.file, 200)), context=CONTEXT).read(),
+    ),
+    "unsealed, a buffer that held a key": (
+        # RawIOBase.read passes a buffer that is not cleared: it can hold a freed key.
+        UnsealFailed,
+        lambda w: w.local.unsealed(
+            BytesIO(_damaged(w.file, 200)), context=CONTEXT
+        ).readinto(bytearray(OLD * 2)),
     ),
     "unseal_to_path, damaged body": (
         UnsealFailed,
@@ -302,6 +371,15 @@ CASES = {
         KeyMismatch,
         lambda w: w.both.rewrap(BytesIO(_damaged(w.file, 130)), BytesIO()),
     ),
+    "rewrap, provider fails after the check": (OSError, _rewrap_remote),
+    "rotate, provider fails after the disk record opens": (
+        OSError,
+        lambda w: _rotate_remote(w, w.remote),
+    ),
+    "rotate, provider fails after the saved record opens": (
+        OSError,
+        lambda w: _rotate_remote(w, _damaged(w.remote, 130)),
+    ),
     "provider down": (OSError, lambda w: _seal_remote(w, None)),
     "provider wraps nothing": (UsageError, lambda w: _seal_remote(w, b"")),
     "provider returns another key": (
@@ -327,7 +405,7 @@ def test_failed_call_hides_keys(world, case):
     expected, call = CASES[case]
     with pytest.raises(expected) as caught:
         call(world)
-    assert exposed(caught.value) == set()
+    assert exposed(caught.value, world.secrets) == set()
 
 
 def _planted(function):
@@ -355,13 +433,25 @@ def _outer(key):
     [
         lambda key: key,
         lambda key: b"x" + key + b"x",
+        lambda key: key[:16],
         lambda key: key.hex(),
         base64.b64encode,
+        list,
         lambda key: [(key,)],
         lambda key: {"k": key},
         lambda key: envelope.FileKeys(key, b"", b""),
     ],
-    ids=["bytes", "joined", "hex", "base64", "nested", "mapping", "named tuple"],
+    ids=[
+        "bytes",
+        "joined",
+        "half",
+        "hex",
+        "base64",
+        "integers",
+        "nested",
+        "mapping",
+        "named tuple",
+    ],
 )
 def test_walker_finds_a_plain_key(shape, key):
     with pytest.raises(BufferError) as caught:
@@ -371,9 +461,13 @@ def test_walker_finds_a_plain_key(shape, key):
 
 
 @pytest.mark.req("US-013.AC6")
-def test_walker_finds_a_key_in_an_exception():
+@pytest.mark.parametrize("place", ["message", "note"])
+def test_walker_finds_a_key_in_an_exception(place):
+    error = LookupError(TEXT if place == "message" else "")
+    if place == "note":
+        error.add_note(TEXT)
     with pytest.raises(LookupError) as caught:
-        raise LookupError(TEXT)
+        raise error
     assert exposed(caught.value) == {"LookupError"}
 
 
