@@ -42,8 +42,8 @@ class FileKeys(NamedTuple):
         return "FileKeys(<redacted>)"
 
 
-def _derive(key: bytes, salt: bytes, info: bytes, length: int) -> bytes:
-    return HKDF(hashes.SHA256(), length, salt, info).derive(key)
+def _derive(key: bytes, salt: bytes, info: bytes, length: int) -> Secret:
+    return Secret(HKDF(hashes.SHA256(), length, salt, info).derive(key))
 
 
 def schedule(dek: bytes, salt: bytes) -> FileKeys:
@@ -90,10 +90,10 @@ def wrap_local(kek: bytes, core: fmt.Core, dek: bytes) -> bytes:
     return cipher.encrypt(bytes(12), dek, aad)
 
 
-def unwrap_local(kek: bytes, core: fmt.Core, payload: bytes) -> bytes:
+def unwrap_local(kek: bytes, core: fmt.Core, payload: bytes) -> Secret:
     """Recover the local DEK or report failed custody authentication."""
     cipher, aad = _local_cipher(kek, core)
     try:
-        return cipher.decrypt(bytes(12), payload, aad)
+        return Secret(cipher.decrypt(bytes(12), payload, aad))
     except InvalidTag:
         raise KeyMismatch(reason="unwrap") from None
