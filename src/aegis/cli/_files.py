@@ -135,6 +135,27 @@ def write_key(output: BinaryIO, data: bytes) -> None:
 
 
 @contextmanager
+def place(path: str, standard: str) -> Iterator[None]:
+    """Name the file at fault in an I/O failure, as the user wrote it."""
+    try:
+        yield
+    except OSError as error:
+        error.add_note(standard if path == "-" else ascii(path))
+        raise
+
+
+class _Input:
+    """Name the input in its failures. Hide close, which would close stdin."""
+
+    def __init__(self, src: BinaryIO, path: str) -> None:
+        self._src, self._path = src, path
+
+    def read(self, size: int = -1, /) -> bytes:
+        with place(self._path, "standard input"):
+            return self._src.read(size)
+
+
+@contextmanager
 def data_input(path: str, *, header_only: bool = False) -> Iterator[BinaryIO]:
     """Open a data file, or borrow standard input for a dash."""
     if path == "-":
@@ -147,11 +168,11 @@ def data_input(path: str, *, header_only: bool = False) -> Iterator[BinaryIO]:
         if raw is not None and stdin.seekable() and raw.tell() == stdin.tell():
             yield raw
         else:
-            yield stdin
+            yield stdin if header_only else cast(BinaryIO, _Input(stdin, path))
     else:
         # A buffered reader could fetch body bytes during header inspection.
         with open(path, "rb", buffering=0) as source:
-            yield source
+            yield source if header_only else cast(BinaryIO, _Input(source, path))
 
 
 def _discard_unfinished(path: Path, owned: os.stat_result) -> None:
@@ -187,13 +208,6 @@ def _exclusive(path: Path) -> Iterator[BinaryIO]:
             _discard_unfinished(path, owned)
 
 
-class _Borrowed:
-    """Hide close from the sealed reader, which would close standard input."""
-
-    def __init__(self, src: BinaryIO) -> None:
-        self.read = src.read
-
-
 def _seal_after_key(
     vault: Vault,
     src: BinaryIO,
@@ -207,7 +221,7 @@ def _seal_after_key(
     held = None
     complete = False
     try:
-        with vault.sealed(_Borrowed(src), context=context) as reader:
+        with vault.sealed(src, context=context) as reader:
             with option("--key-out"), _exclusive(key_out) as key_file:
                 part = reader.read(1)
                 # Caller custody always gives the key with the first byte.
@@ -241,7 +255,7 @@ def seal_output(
 ) -> None:
     """Reserve both named outputs before streaming any plaintext."""
     target = nullcontext(binary_stdout()) if dst == "-" else _exclusive(Path(dst))
-    with target as output:
+    with place(dst, "standard output"), target as output:
         if key_out is None:
             vault.seal(src, output, context=context)
             output.flush()

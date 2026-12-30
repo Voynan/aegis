@@ -165,6 +165,10 @@ def _assign(context: Context, kind: str, item: str) -> None:
     if name in context:
         raise UsageError(field="context", reason="duplicate")
     try:
+        item.encode()
+    except UnicodeEncodeError:
+        raise UsageError(field="context", reason="utf8") from None
+    try:
         context[name] = _value(kind, value)
     except ValueError:
         raise UsageError(field="context", reason="value") from None
