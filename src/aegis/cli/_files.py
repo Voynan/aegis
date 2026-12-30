@@ -173,11 +173,14 @@ def _exclusive(path: Path) -> Iterator[BinaryIO]:
     complete = False
     try:
         try:
-            owned = os.fstat(fd)
             with os.fdopen(fd, "wb", closefd=False) as output:
                 yield cast(BinaryIO, output)
         finally:
-            os.close(fd)
+            try:
+                # On macOS, FAT numbers a file at its first write. Ask at the end.
+                owned = os.fstat(fd)
+            finally:
+                os.close(fd)
         complete = True
     finally:
         if not complete and owned is not None:
@@ -201,23 +204,30 @@ def _seal_after_key(
     named: bool,
 ) -> None:
     """Save the caller's key before the first byte of the container leaves."""
-    with vault.sealed(_Borrowed(src), context=context) as reader:
-        with option("--key-out"), _exclusive(key_out) as key_file:
-            part = reader.read(1)
-            # Caller custody always gives the key with the first byte.
-            write_key(key_file, cast(bytes, reader.key))
-            sync(key_file.fileno())
-            sync_directory(key_out.parent)
-            owned = os.fstat(key_file.fileno())
-        complete = False
-        try:
+    held = None
+    complete = False
+    try:
+        with vault.sealed(_Borrowed(src), context=context) as reader:
+            with option("--key-out"), _exclusive(key_out) as key_file:
+                part = reader.read(1)
+                # Caller custody always gives the key with the first byte.
+                write_key(key_file, cast(bytes, reader.key))
+                sync(key_file.fileno())
+                sync_directory(key_out.parent)
+                if named:
+                    # While this is open, no other file can get the same number.
+                    held = os.dup(key_file.fileno())
             while part:
                 _write(output, part)
                 part = reader.read(65_536)
-            complete = True
-        finally:
-            # A named output is removed too. Bytes on standard output are not.
-            if named and not complete:
+            output.flush()
+        complete = True
+    finally:
+        # A named output is removed too. Bytes on standard output are not.
+        if held is not None:
+            owned = os.fstat(held)
+            os.close(held)  # Windows cannot remove an open file.
+            if not complete:
                 with option("--key-out"):
                     _discard_unfinished(key_out, owned)
 
@@ -234,6 +244,6 @@ def seal_output(
     with target as output:
         if key_out is None:
             vault.seal(src, output, context=context)
+            output.flush()
         else:
             _seal_after_key(vault, src, output, context, key_out, named=dst != "-")
-        output.flush()
