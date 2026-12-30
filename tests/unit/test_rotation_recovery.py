@@ -9,9 +9,11 @@ import pytest
 
 from aegis import (
     BytesKey,
+    CallerHeld,
     KeyMismatch,
     MalformedHeader,
     RotationResult,
+    UnknownKek,
     UsageError,
     Vault,
     disk,
@@ -135,6 +137,50 @@ def test_reconcile_preserves_failures(rotation, case, error, reason):
     if case == "neither":
         assert exc.value.field == "payload_len"
     assert path.read_bytes() == original
+    assert journal.read_bytes() == backup
+
+
+def damage(journal, kind):
+    data = journal.read_bytes()
+    cut = data[:30] if kind == "incomplete" else data[:-1] + bytes([data[-1] ^ 1])
+    journal.write_bytes(cut)
+    return cut
+
+
+@pytest.mark.req("US-016.AC3")
+@pytest.mark.parametrize("kind", ["checksum", "incomplete"])
+@pytest.mark.parametrize(
+    ("record", "error"),
+    [("torn", KeyMismatch), ("other key", UnknownKek), ("invalid", MalformedHeader)],
+)
+def test_damaged_journal_is_kept(rotation, kind, record, error):
+    # Nothing on disk opens, so even a damaged journal may help the user.
+    path, journal, vault, before, after = rotation
+    if record == "torn":
+        path.write_bytes(after[:138] + before[138:])
+    elif record == "invalid":
+        path.write_bytes(before[:121] + bytes(2) + before[123:])
+    else:
+        vault = Vault(key=BytesKey(bytes(range(7, 39))))
+    original, backup = path.read_bytes(), damage(journal, kind)
+    with pytest.raises(error) as exc:
+        vault.rotate(path)
+    assert type(exc.value) is error
+    assert path.read_bytes() == original
+    assert journal.read_bytes() == backup
+
+
+@pytest.mark.req("US-016.AC3")
+@pytest.mark.parametrize("kind", ["checksum", "incomplete"])
+def test_damaged_journal_beside_caller_held(rotation, kind):
+    # A caller-held file has no record to verify, so the journal proves nothing.
+    path, journal, vault, _, _ = rotation
+    sealed = BytesIO()
+    Vault(key=CallerHeld()).seal(BytesIO(DATA), sealed, context=CTX)
+    path.write_bytes(sealed.getvalue())
+    backup = damage(journal, kind)
+    assert vault.rotate(path) == RotationResult("skipped_caller_held", False)
+    assert path.read_bytes() == sealed.getvalue()
     assert journal.read_bytes() == backup
 
 
