@@ -254,9 +254,9 @@ sequenceDiagram
 ```
 
 - **CLI output.** Before reading plaintext, `seal` reserves the named
-  ciphertext and any `--key-out` file. It writes the receipt's raw key
-  and closes that file first. A late error flushing the ciphertext leaves
-  a complete key available. [Output failures](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
+  ciphertext and any `--key-out` file. In caller custody it uses the pull form: it reads the first
+  byte, then writes, syncs and closes the key file, and only then sends the container.
+  [Order of the two outputs](decisions.md#adr-0078-save-the-callers-key-before-the-container)
 - **Memory.** At most two segments are in flight at any time, which is what keeps memory constant
   for a file of any size.
 - **Reading ahead.** The writer must know whether a segment is the last before encrypting it, so
@@ -264,7 +264,8 @@ sequenceDiagram
   ([ADR-0070](decisions.md#adr-0070-read-one-block-ahead)).
 - **The pull form.** `vault.sealed(src, context=…)` emits the header on demand. Its receipt
   stays `None` until the reader reaches EOF successfully
-  ([file-format.md § 6.1](file-format.md#61-sealing)).
+  ([file-format.md § 6.1](file-format.md#61-sealing)). In caller custody `reader.key` gives the key
+  with the first byte.
 
 ## 6. Unsealing: every check, in order
 

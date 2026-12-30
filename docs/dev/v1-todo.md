@@ -504,6 +504,10 @@ See [v2-django.md](v2-django.md).
   ([ADR-0076](../decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)).
 - [x] Keep a damaged journal until the record opens, resolve links, refuse directory spellings and
   sync to the medium on macOS ([ADR-0077](../decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)).
+- [x] Save the caller's key before the container leaves
+  ([ADR-0078](../decisions.md#adr-0078-save-the-callers-key-before-the-container)).
+- [x] Name the cause and the option in each diagnostic, and settle the public contract
+  ([ADR-0079](../decisions.md#adr-0079-settle-the-public-contract-of-10)).
 - [ ] Freeze the version 2 vectors after a second review of the changed parts.
 - [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
   finding in writing, and confirm that no open finding, public or private, touches the format.
