@@ -161,9 +161,8 @@ def test_secret_renders_redacted():
     key = envelope.Secret(KEK)
     assert key == KEK
     assert type(bytes(key)) is bytes
-    for text in (repr(key), str(key), f"{key}", repr([key]), repr({"k": key})):
-        assert "<redacted>" in text
-        assert repr(KEK)[2:-1] not in text
+    assert repr(key) == str(key) == f"{key}" == "<redacted>"
+    assert repr([key]) == "[<redacted>]"
 
 
 @pytest.mark.req("US-007.AC8")
