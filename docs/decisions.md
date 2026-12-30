@@ -2316,7 +2316,7 @@ caller's key, in 22 variables. A duplicate key at startup was enough.
   It becomes empty or renders as `<redacted>` before anything can fail.
 - `readinto()` keeps only a view of the caller's buffer. Python hands it memory that is not cleared,
   and a freed key can be in it.
-- A test walks the frames of 54 failing calls, chained exceptions and the standard library included,
+- A test walks the frames of 55 failing calls, chained exceptions and the standard library included,
   and fails if a local variable or an exception shows a key.
 
 **Why.** The redaction travels with the value, so a new function is safe without its author thinking
