@@ -39,7 +39,7 @@ def rotation(tmp_path):
     path = tmp_path / "asset"
     path.write_bytes(before)
     journal = tmp_path / "asset.aegis-rotate"
-    journal.write_bytes(journal_bytes(before[73:139]))
+    journal.write_bytes(journal_bytes(before[105:171]))
     return path, journal, vault, before, dst.getvalue()
 
 
@@ -58,9 +58,9 @@ def rotation(tmp_path):
 def test_reconcile_journal(rotation, monkeypatch, case, writes, syncs, result):
     path, journal, vault, before, after = rotation
     if case == "torn":
-        path.write_bytes(after[:106] + before[106:])
+        path.write_bytes(after[:138] + before[138:])
     elif case == "length":
-        path.write_bytes(before[:89] + bytes(2) + before[91:])
+        path.write_bytes(before[:121] + bytes(2) + before[123:])
     elif case != "old":
         path.write_bytes(after)
     backup = journal.read_bytes()
@@ -86,7 +86,7 @@ def test_reconcile_journal(rotation, monkeypatch, case, writes, syncs, result):
     monkeypatch.setattr(rotate, "_write_record", observe_write)
     monkeypatch.setattr(os, "fsync", observe_sync)
     assert vault.rotate(path) == RotationResult(result, syncs > 0)
-    assert written == [before[73:139], after[73:139]][2 - writes :]
+    assert written == [before[105:171], after[105:171]][2 - writes :]
     assert durable == [before, after][2 - syncs :]
     assert path.read_bytes() == after
     assert Vault(key=BytesKey(NEW)).unseal_bytes(after, context=CTX) == DATA
@@ -108,14 +108,14 @@ def test_reconcile_journal(rotation, monkeypatch, case, writes, syncs, result):
 )
 def test_reconcile_preserves_failures(rotation, case, error, reason):
     path, journal, vault, before, _ = rotation
-    saved = before[73:139]
+    saved = before[105:171]
     if case == "neither":
-        path.write_bytes(before[:89] + bytes(2) + before[91:])
+        path.write_bytes(before[:121] + bytes(2) + before[123:])
         journal.write_bytes(journal_bytes(bytes(16) + saved[16:]))
     elif case == "other_core":
-        path.write_bytes(before[:91] + bytes(48) + before[139:])
+        path.write_bytes(before[:123] + bytes(48) + before[171:])
         other = Vault(key=BytesKey(OLD)).seal_bytes(DATA, context=CTX)
-        journal.write_bytes(journal_bytes(other[73:139]))
+        journal.write_bytes(journal_bytes(other[105:171]))
     elif case == "different_size":
         journal.write_bytes(journal_bytes(saved[:-1]))
     elif case == "declared_size":
@@ -144,9 +144,9 @@ def test_reconcile_external(rotating_kms, tmp_path, fault):
     path = tmp_path / "external"
     journal = Path(str(path) + ".aegis-rotate")
     before = old.seal_bytes(DATA, context=CTX)
-    original = before if fault == "outage" else before[:154] + b"\x01" + before[155:]
+    original = before if fault == "outage" else before[:186] + b"\x01" + before[187:]
     path.write_bytes(original)
-    backup = journal_bytes(before[73:155])
+    backup = journal_bytes(before[105:187])
     journal.write_bytes(backup)
     vault = Vault(key=ring)
     if fault == "padding":
@@ -263,7 +263,7 @@ def test_rotate_io_failure(rotation, monkeypatch, fault):
     if fault in {"target", "unlink"}:
         assert path.read_bytes() == after
     elif fault == "short":
-        assert path.read_bytes() == after[:106] + before[106:]
+        assert path.read_bytes() == after[:138] + before[138:]
     else:
         assert path.read_bytes() == before
     if fault == "conflict":

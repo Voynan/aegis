@@ -45,7 +45,7 @@ def measure_workers(workers: int, size: int) -> tuple[int, int, int]:
         def seal():
             receipt = vault.seal(src, dst, context={})
             assert src.tell() == receipt.size == size
-            assert dst.size == 139 + size + 16 * max(1, (size + 65535) // 65536)
+            assert dst.size == 171 + size + 16 * max(1, (size + 65535) // 65536)
             return receipt.size
 
         return seal

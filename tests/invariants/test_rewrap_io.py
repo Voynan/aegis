@@ -32,7 +32,7 @@ def test_rewrap_io(fragmented_reader, partial_sink, monkeypatch):
     src.read = bounded
     Vault(key=BytesKey(bytes(range(100, 132)), previous=[KEY])).rewrap(src, sink)
     assert eof
-    assert bytes(sink.data)[139:] == damaged[139:]
+    assert bytes(sink.data)[171:] == damaged[171:]
 
 
 @pytest.mark.req("US-015.AC4")
@@ -54,7 +54,7 @@ def test_rewrap_io_errors(fault):
         read = src.read
         src.read = lambda n: (
             read(n)
-            if src.tell() < 139
+            if src.tell() < 171
             else {"text": "x", "none": None, "excess": bytes(n + 1)}[fault]
         )
         reason = "invalid_read"
@@ -79,4 +79,4 @@ def test_rewrap_io_errors(fault):
         with pytest.raises(UsageError) as exc:
             VAULT.rewrap(src, dst)
         assert exc.value.reason == reason
-    assert dst.getvalue() == blob[:139]
+    assert dst.getvalue() == blob[:171]

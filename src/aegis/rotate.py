@@ -1,4 +1,4 @@
-"""Rotate custody while preserving the v1 core and ciphertext."""
+"""Rotate custody while preserving the v2 core and ciphertext."""
 
 import os
 import stat

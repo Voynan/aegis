@@ -1,4 +1,4 @@
-"""Operate on disposable v1 files through the public rotation command."""
+"""Operate on disposable v2 files through the public rotation command."""
 
 import base64
 import os
@@ -50,9 +50,9 @@ def test_rotate_file(tmp_path, run_cli, primary):
     assert not first.stderr
     assert first.stdout.splitlines() == [b"rotated recovered=no path='sealed'"]
     after = path.read_bytes()
-    assert after[:73] == before[:73]
-    assert after[73:139] != before[73:139]
-    assert after[139:] == before[139:]
+    assert after[:105] == before[:105]
+    assert after[105:171] != before[105:171]
+    assert after[171:] == before[171:]
     assert Vault(key=BytesKey(NEW)).unseal_bytes(after, context=CTX) == PAYLOAD
     second = run_cli("rotate", *current, path.name, env=ENV, installed=True)
     assert second.returncode == 0
@@ -69,11 +69,11 @@ def specimen(kind, sources):
         return local()
     if kind == "wrap":
         raw = local(NEW)
-        return raw[:138] + bytes([raw[138] ^ 1]) + raw[139:]
+        return raw[:170] + bytes([raw[170] ^ 1]) + raw[171:]
     return {
         "current": local(NEW),
         "other": b"unrelated",
-        "malformed": b"AEG\x00\x01",
+        "malformed": b"AEG\x00\x02",
         "unsupported": b"AEG\x00\xff",
         "absent": None,
     }[kind]
@@ -150,13 +150,15 @@ def test_rotate_classification_arguments(tmp_path, monkeypatch, args, code):
 
 def interrupted(path, *, different_size=False):
     before = local()
-    record = before[73:139]
+    record = before[105:171]
     if different_size:
         record = record[:-1]
     prefix = b"aegis-rotate-v1\0" + len(record).to_bytes(2, "big") + record
     journal = Path(str(path) + ".aegis-rotate")
     journal.write_bytes(prefix + sha256(prefix).digest())
-    path.write_bytes(before if different_size else before[:89] + bytes(2) + before[91:])
+    path.write_bytes(
+        before if different_size else before[:121] + bytes(2) + before[123:]
+    )
     return before, journal
 
 
@@ -178,8 +180,8 @@ def test_cli_rotation_recovery(tmp_path, run_cli, different_size):
         ]
         assert not journal.exists()
         raw = path.read_bytes()
-        assert raw[:73] == original[:73]
-        assert raw[139:] == original[139:]
+        assert raw[:105] == original[:105]
+        assert raw[171:] == original[171:]
         assert Vault(key=BytesKey(NEW)).unseal_bytes(raw, context=CTX) == PAYLOAD
 
 
@@ -603,4 +605,4 @@ def test_journal_spelling_follows_volume_case_rules(tmp_path, run_cli):
     assert counts["total"] == counts["rotated"] == (1 if same_name else 2)
     assert counts["recovered"] == int(same_name)
     assert alternate.exists() is not same_name
-    assert target.read_bytes()[139:] == original[139:]
+    assert target.read_bytes()[171:] == original[171:]

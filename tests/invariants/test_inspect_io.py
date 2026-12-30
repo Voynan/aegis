@@ -11,7 +11,7 @@ from aegis.errors import UsageError
 
 @pytest.mark.req("US-010.AC3")
 def test_inspect_io(tmp_path, fragmented_reader):
-    raw = fmt.Header(fmt.Core(0, bytes(32), bytes(32), 0), None).to_bytes()
+    raw = fmt.Header(fmt.Core(0, bytes(32), bytes(32), bytes(32), 0), None).to_bytes()
     packed = raw + bytes(65_569)
 
     class Counted:
@@ -51,15 +51,15 @@ def test_inspect_io_rejects_bad_body(bad):
             return False
 
         def read(self, size):
-            return super().read(size) if self.tell() < 73 else bad
+            return super().read(size) if self.tell() < 105 else bad
 
     with pytest.raises(UsageError):
-        info.inspect(Pipe(fmt.Core(0, bytes(32), bytes(32), 0).to_bytes()))
+        info.inspect(Pipe(fmt.Core(0, bytes(32), bytes(32), bytes(32), 0).to_bytes()))
 
 
 @pytest.mark.req("US-018.AC4", "US-010.AC3")
 @pytest.mark.parametrize(
-    ("mode", "expected_header"), [("caller", 73), ("local", 139), ("external", 155)]
+    ("mode", "expected_header"), [("caller", 105), ("local", 171), ("external", 187)]
 )
 @pytest.mark.parametrize("seekable", [True, False])
 def test_cli_inspection_budget(
@@ -109,7 +109,7 @@ def test_cli_inspection_budget(
 
 @pytest.mark.req("US-018.AC4", "US-010.AC3")
 @pytest.mark.parametrize(
-    ("mode", "header_size"), [("caller", 73), ("local", 139), ("external", 155)]
+    ("mode", "header_size"), [("caller", 105), ("local", 171), ("external", 187)]
 )
 def test_cli_inspect_redirected_buffer(
     tmp_path, monkeypatch, custody_source, mode, header_size

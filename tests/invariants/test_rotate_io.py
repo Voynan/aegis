@@ -25,7 +25,7 @@ def test_rotate_order(tmp_path, monkeypatch, rotating_kms, n):
     journal = tmp_path / "asset.bin.aegis-rotate"
     before = old.seal_bytes(bytes(65537), context={})
     path.write_bytes(before)
-    prefix = b"aegis-rotate-v1\0" + n.to_bytes(2, "big") + before[73 : 73 + n]
+    prefix = b"aegis-rotate-v1\0" + n.to_bytes(2, "big") + before[105 : 105 + n]
     expected = prefix + sha256(prefix).digest()
     events = []
     create, sync, unlink = os.open, os.fsync, Path.unlink
@@ -102,7 +102,7 @@ def test_rotate_p7(tmp_path, monkeypatch, rotating_kms, n, positional):
         read, write = file.read, file.write
 
         def observed_read(count):
-            assert 0 < count <= 73 + n - sum(reads)
+            assert 0 < count <= 105 + n - sum(reads)
             data = read(count)
             reads.append(len(data))
             return data
@@ -131,12 +131,12 @@ def test_rotate_p7(tmp_path, monkeypatch, rotating_kms, n, positional):
     else:
         monkeypatch.delattr(os, "pwrite", raising=False)
     assert vault.rotate(path).outcome == "rotated"
-    assert sum(reads) == 73 + n
-    assert writes == [(73, n)]
+    assert sum(reads) == 105 + n
+    assert writes == [(105, n)]
     assert sizes == [50 + n]
     reads.clear()
     assert vault.rotate(path).outcome == "already_current"
-    assert sum(reads) == 73 + n
-    assert writes == [(73, n)]
+    assert sum(reads) == 105 + n
+    assert writes == [(105, n)]
     assert sizes == [50 + n]
     assert not journal.exists()

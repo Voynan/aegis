@@ -18,9 +18,9 @@ def test_rewrap_local():
     result = Vault(key=BytesKey(NEW, previous=[OLD])).rewrap(src, dst)
     after = dst.getvalue()
     assert result == RotationResult("rotated", False)
-    assert after[:73] == before[:73]
-    assert after[139:] == before[139:]
-    assert after[73:139] != before[73:139]
+    assert after[:105] == before[:105]
+    assert after[171:] == before[171:]
+    assert after[105:171] != before[105:171]
     assert Vault(key=BytesKey(NEW)).unseal_bytes(after, context=CTX) == DATA
     with pytest.raises(UnknownKek):
         old.unseal_bytes(after, context=CTX)
@@ -36,13 +36,13 @@ def test_rewrap_external(rotating_kms):
     result = Vault(key=ring).rewrap(BytesIO(before), dst)
     after = dst.getvalue()
     assert result == RotationResult("rotated", False)
-    aad = sha256(b"aegis-custody-v1\0" + before[:73]).digest()
-    assert ring.opened == [(before[73:89], before[91:100], aad)]
-    assert after[:73] == before[:73]
-    assert after[155:] == before[155:]
-    assert after[73:89] == ring.key_id
-    assert after[89:91] == b"\0\t"
-    assert after[100:155] == bytes(55)
+    aad = sha256(b"aegis-custody-v2\0" + before[:105]).digest()
+    assert ring.opened == [(before[105:121], before[123:132], aad)]
+    assert after[:105] == before[:105]
+    assert after[187:] == before[187:]
+    assert after[105:121] == ring.key_id
+    assert after[121:123] == b"\0\t"
+    assert after[132:187] == bytes(55)
     assert current.unseal_bytes(after, context=CTX) == DATA
 
 
@@ -68,9 +68,9 @@ def test_rewrap_rejects_record(rotating_kms, fault, error, reason):
     blob = bytearray(sender.seal_bytes(DATA, context=CTX))
     outage = PermissionError()
     if fault == "id":
-        blob[73] ^= 1
+        blob[105] ^= 1
     elif fault == "current":
-        blob[91] ^= 1
+        blob[123] ^= 1
     elif fault in {"short", "wrong"}:
         ring.unwrap = lambda *_: bytes(31 if fault == "short" else 32)
     elif fault in {"larger", "smaller"}:
@@ -91,7 +91,7 @@ def test_rewrap_rejects_record(rotating_kms, fault, error, reason):
         assert exc.value is outage
     else:
         assert exc.value.reason == reason
-    assert src.tell() == 155
+    assert src.tell() == 187
     assert dst.getvalue() == b""
 
 
@@ -99,12 +99,12 @@ def test_rewrap_rejects_record(rotating_kms, fault, error, reason):
 def test_rewrap_rejects_record_local_tag():
     vault = Vault(key=BytesKey(NEW))
     damaged = bytearray(vault.seal_bytes(DATA, context=CTX))
-    damaged[138] ^= 1
+    damaged[170] ^= 1
     src, dst = BytesIO(damaged), BytesIO()
     with pytest.raises(KeyMismatch) as exc:
         vault.rewrap(src, dst)
     assert exc.value.reason == "unwrap"
-    assert src.tell() == 139
+    assert src.tell() == 171
     assert dst.getvalue() == b""
 
 

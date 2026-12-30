@@ -1,4 +1,4 @@
-"""Independent checks of the v1 canonical context and its digest."""
+"""Independent checks of the v2 canonical context and its digest."""
 
 from hashlib import sha256
 
@@ -13,7 +13,7 @@ from aegis import context as ctx
 @given(canonical=st.binary(max_size=1024))
 def test_labelled_digest(canonical):
     assert (
-        ctx.context_hash(canonical) == sha256(b"aegis-ctx-v1\x00" + canonical).digest()
+        ctx.context_hash(canonical) == sha256(b"aegis-ctx-v2\x00" + canonical).digest()
     )
 
 

@@ -62,14 +62,14 @@ def test_killed_rotation(tmp_path, phase):
     interrupted = path.read_bytes()
     expected_reader = old if phase == "before" else new
     assert expected_reader.unseal_bytes(interrupted, context=ctx) == data
-    assert interrupted[:73] == original[:73]
-    assert interrupted[139:] == original[139:]
+    assert interrupted[:105] == original[:105]
+    assert interrupted[171:] == original[171:]
     expected = "rotated" if phase == "before" else "already_current"
     assert rotating.rotate(path) == RotationResult(expected, True)
     recovered = path.read_bytes()
     assert new.unseal_bytes(recovered, context=ctx) == data
-    assert recovered[:73] == original[:73]
-    assert recovered[139:] == original[139:]
+    assert recovered[:105] == original[:105]
+    assert recovered[171:] == original[171:]
     assert not journal.exists()
 
 

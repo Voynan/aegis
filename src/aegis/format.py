@@ -1,11 +1,11 @@
-"""Pure v1 header parsing and serialization. All offsets are byte offsets."""
+"""Pure v2 header parsing and serialization. All offsets are byte offsets."""
 
 from dataclasses import dataclass
 
 from .errors import MalformedHeader, NotAnAegisFile, UnsupportedVersion
 
 MAGIC = b"AEG\x00"
-VERSION = 1
+VERSION = 2
 SUITE = 1
 
 MAGIC_OFFSET = 0
@@ -14,8 +14,9 @@ SUITE_OFFSET = 5
 CUSTODY_OFFSET = 6
 SALT_OFFSET = 7
 COMMITMENT_OFFSET = 39
-CUSTODY_LEN_OFFSET = 71
-CORE_LEN = 73
+CONTEXT_TAG_OFFSET = 71
+CUSTODY_LEN_OFFSET = 103
+CORE_LEN = 105
 RECORD_OFFSET = CORE_LEN
 
 # Relative to the start of the mutable record.
@@ -26,15 +27,16 @@ LOCAL_PAYLOAD_LEN = 48
 LOCAL_CUSTODY_LEN = PAYLOAD_OFFSET + LOCAL_PAYLOAD_LEN
 MAX_CUSTODY_LEN = 4096
 
-L_HDR = b"aegis-hdr-v1\x00"
-L_CTX = b"aegis-ctx-v1\x00"
-L_CUSTODY = b"aegis-custody-v1\x00"
+L_HDR = b"aegis-hdr-v2\x00"
+L_CTX = b"aegis-ctx-v2\x00"
+L_CUSTODY = b"aegis-custody-v2\x00"
 L_KEK_ID = b"aegis-kek-id\x00"
 
-INFO_BODY_KEY = b"aegis-body-key-v1"
-INFO_NONCE_PREFIX = b"aegis-nonce-prefix-v1"
-INFO_COMMITMENT = b"aegis-commitment-v1"
-INFO_DEK_WRAP = b"aegis-dek-wrap-v1"
+INFO_BODY_KEY = b"aegis-body-key-v2"
+INFO_NONCE_PREFIX = b"aegis-nonce-prefix-v2"
+INFO_COMMITMENT = b"aegis-commitment-v2"
+INFO_CONTEXT = b"aegis-context-v2"
+INFO_DEK_WRAP = b"aegis-dek-wrap-v2"
 
 
 def check_magic(data: bytes) -> None:
@@ -57,7 +59,7 @@ def check_version(data: bytes) -> None:
 
 
 def check_suite(data: bytes) -> None:
-    """Check through the suite before assuming the v1 core layout."""
+    """Check through the suite before assuming the v2 core layout."""
     check_version(data)
     if len(data) <= SUITE_OFFSET:
         raise MalformedHeader(field="suite", reason="short")
@@ -73,11 +75,12 @@ def _check_size(actual: int, expected: int, field: str) -> None:
 
 @dataclass(frozen=True)
 class Core:
-    """Immutable v1 fields covered by the chunk associated data."""
+    """Immutable v2 fields covered by the chunk associated data."""
 
     custody: int
     salt: bytes
     commitment: bytes
+    context_tag: bytes
     custody_len: int
 
     def _validate(self) -> None:
@@ -95,6 +98,8 @@ class Core:
             raise MalformedHeader(field="salt", reason="invalid")
         if len(self.commitment) != 32:
             raise MalformedHeader(field="commitment", reason="invalid")
+        if len(self.context_tag) != 32:
+            raise MalformedHeader(field="context_tag", reason="invalid")
 
     def to_bytes(self) -> bytes:
         """Serialize the core, raising MalformedHeader for invalid fields."""
@@ -104,6 +109,7 @@ class Core:
             + bytes((VERSION, SUITE, self.custody))
             + self.salt
             + self.commitment
+            + self.context_tag
             + self.custody_len.to_bytes(2, "big")
         )
 
@@ -115,7 +121,8 @@ class Core:
         core = cls(
             data[CUSTODY_OFFSET],
             data[SALT_OFFSET:COMMITMENT_OFFSET],
-            data[COMMITMENT_OFFSET:CUSTODY_LEN_OFFSET],
+            data[COMMITMENT_OFFSET:CONTEXT_TAG_OFFSET],
+            data[CONTEXT_TAG_OFFSET:CUSTODY_LEN_OFFSET],
             int.from_bytes(data[CUSTODY_LEN_OFFSET:CORE_LEN], "big"),
         )
         core._validate()
@@ -144,7 +151,7 @@ def _check_key_id(key_id: bytes) -> None:
 
 @dataclass(frozen=True)
 class Header:
-    """A v1 core with its optional custody record."""
+    """A v2 core with its optional custody record."""
 
     core: Core
     record: CustodyRecord | None

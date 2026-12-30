@@ -38,7 +38,7 @@ def test_random_access_cost(monkeypatch):
         if length == 0:
             assert not calls
     damaged = bytearray(blob)
-    damaged[139 + 65552] ^= 1
+    damaged[171 + 65552] ^= 1
     with vault.unsealed(BytesIO(damaged), context={}) as opened:
         opened.seek(65536)
         with pytest.raises(UnsealFailed) as exc:

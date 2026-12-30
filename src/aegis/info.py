@@ -1,4 +1,4 @@
-"""Inspect a v1 container without keys or body decryption."""
+"""Inspect a v2 container without keys or body decryption."""
 
 from dataclasses import dataclass
 from io import SEEK_END

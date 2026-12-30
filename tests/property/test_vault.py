@@ -21,7 +21,7 @@ def test_public_roundtrip(custody_source, size, mode):
     receipt = vault.seal(src, dst, context={"id": 1})
     blob = dst.getvalue()
     assert not src.closed
-    header_len = 73 + int.from_bytes(blob[71:73], "big")
+    header_len = 105 + int.from_bytes(blob[103:105], "big")
     assert len(blob) == header_len + size + 16 * max(1, (size + 65535) // 65536)
     assert vault.unseal_bytes(blob, context={"id": 1}, key=receipt.key) == data
     with pytest.raises(UnsealFailed) as exc:
