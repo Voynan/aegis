@@ -189,6 +189,7 @@ Generated locally or in CI, and listed in `.gitignore`:
 | `.coverage`, `.coverage.*`, `coverage.json`, `htmlcov/` | `coverage`, `tools/coverage_gates.py` |
 | `.benchmarks/` | `pytest-benchmark` |
 | `mutants/` | `mutmut` |
+| `tests/candidate/v2.json` | The version 2 candidate, written by hand from its generator until it is frozen |
 | `.hypothesis/` | Hypothesis — failures are pinned as `@example(...)` instead ([ADR-0037](decisions.md#adr-0037-smaller-resolutions), Q17) |
 | `docs/dev/notes.md`, `docs/dev/diary/` | personal notes — `v1-todo.md` and `v2-django.md` beside them are committed |
 | `docs/dev/superpowers/` | the milestone specs and plans, written with superpowers ([ADR-0039](decisions.md#adr-0039-milestone-specs-and-plans-are-local-working-files)) |

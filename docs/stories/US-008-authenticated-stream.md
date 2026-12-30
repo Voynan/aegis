@@ -1,10 +1,10 @@
 ---
 id: US-008
-title: Authenticate a forward-only v1 body
+title: Authenticate a forward-only v2 body
 prd: PRD-003
 ---
 
-# US-008 — Authenticate a forward-only v1 body
+# US-008 — Authenticate a forward-only v2 body
 
 Use the [chunk format](../file-format.md#4-chunks) and [sequential algorithm](../file-format.md#62-unsealing).
 

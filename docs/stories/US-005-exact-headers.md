@@ -1,6 +1,6 @@
 ---
 id: US-005
-title: Parse and emit exact v1 headers
+title: Parse and emit exact v2 headers
 prd: PRD-002
 ---
 
