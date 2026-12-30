@@ -26,7 +26,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0010](#adr-0010-64-kib-chunks) | 64 KiB chunks | accepted |
 | [0011](#adr-0011-kek_id-is-derived-never-configured) | `kek_id` is derived, never configured | accepted — scoped to local KEKs by 0028 |
 | [0012](#adr-0012-no-legacy-format-reader) | No legacy format reader | accepted |
-| [0013](#adr-0013-freeze-the-format-at-milestone-m4) | Freeze the format at milestone M4 | accepted |
+| [0013](#adr-0013-freeze-the-format-at-milestone-m4) | Freeze the format at milestone M4 | accepted — amended by [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) |
 | [0014](#adr-0014-chunk-aad-covers-the-immutable-header-core-only) | Chunk AAD covers the immutable header core only | superseded by 0028 |
 | [0015](#adr-0015-keks-in-environment-variables-are-base64) | KEKs in environment variables are base64 | accepted — extended by 0029 |
 | [0016](#adr-0016-a-zero-length-plaintext-still-produces-one-chunk) | A zero-length plaintext still produces one chunk | accepted — reader rule added by 0030 |
@@ -41,7 +41,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0025](#adr-0025-the-package-lives-in-src) | The package lives in `src/` | accepted |
 | [0026](#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap) | The library draws every data key; key sources only wrap and unwrap | accepted |
 | [0027](#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key) | A per-file salt drives the key schedule, and the header commits to the key | accepted — local wrap amended by 0043 |
-| [0028](#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block) | A typed, bounded custody record replaces the fixed 80-byte block | accepted |
+| [0028](#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block) | A typed, bounded custody record replaces the fixed 80-byte block | accepted — core amended by [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) |
 | [0029](#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor) | Local key sources: `EnvKey`, `FileKey` and `BytesKey`, with an entropy floor | accepted |
 | [0030](#adr-0030-how-a-reader-classifies-truncation-and-when-a-final-chunk-may-be-empty) | How a reader classifies truncation, and when a final chunk may be empty | accepted |
 | [0031](#adr-0031-the-stream-io-contract-full-segments-full-writes-blocking-streams) | The stream I/O contract: full segments, full writes, blocking streams | accepted |
@@ -64,7 +64,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0048](#adr-0048-keep-input-and-output-streams-independent) | Keep input and output streams independent | accepted |
 | [0049](#adr-0049-verify-the-wrapping-key-identified-by-the-external-record) | Verify the wrapping key identified by the external record | accepted |
 | [0050](#adr-0050-classify-a-short-tail-after-checking-the-preceding-block) | Classify a short tail after checking the preceding block | accepted |
-| [0051](#adr-0051-retain-suite-01-for-the-v1-reference-vectors) | Retain suite 01 for the v1 reference vectors | accepted |
+| [0051](#adr-0051-retain-suite-01-for-the-v1-reference-vectors) | Retain suite 01 for the v1 reference vectors | accepted — amended by [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) |
 | [0052](#adr-0052-accept-the-m4-vector-review) | Accept the M4 vector review | accepted |
 | [0053](#adr-0053-always-emit-a-complete-copy-on-successful-rewrap) | Always emit a complete copy on successful rewrap | accepted |
 | [0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write) | Reconcile interrupted rotation before a new write | accepted |
@@ -87,6 +87,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0071](#adr-0071-measure-p11-against-cryptography) | Measure P11 against `cryptography` | accepted |
 | [0072](#adr-0072-make-each-block-cheaper-without-moving-a-check) | Make each block cheaper without moving a check | accepted |
 | [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) | Release 1.0 on three AI reviews and the maintainer's own | accepted |
+| [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) | Bind each file to its context in the header | accepted |
 
 ---
 
@@ -268,7 +269,8 @@ attack surface and a permanent maintenance obligation.
 
 ## ADR-0013: Freeze the format at milestone M4
 
-**Status:** accepted
+**Status:** accepted; amended by [ADR-0074](#adr-0074-bind-each-file-to-its-context-in-the-header), which
+replaces the frozen version before any release
 
 **Decision.** The frozen vectors are generated once, at M4, after `format`, `context` and
 `stream` are complete and reviewed, and before the CLI, the Django adapter or any public
@@ -729,7 +731,8 @@ nonce prefix (ADR-0028). One new error class. The frozen vectors pin the three d
 **Status:** accepted (2026-10-18) — resolves [Q29](architecture.md#16-open-questions) and
 [Q25](architecture.md#16-open-questions); supersedes [ADR-0004](#adr-0004-a-fixed-size-94-byte-header),
 [ADR-0014](#adr-0014-chunk-aad-covers-the-immutable-header-core-only) (its header core) and
-[ADR-0017](#adr-0017-strict-header-validation-reserved-bits-and-custody-zeros)
+[ADR-0017](#adr-0017-strict-header-validation-reserved-bits-and-custody-zeros); core amended by
+[ADR-0074](#adr-0074-bind-each-file-to-its-context-in-the-header)
 
 **Context.** The header was a fixed 94 bytes, with an 80-byte custody block (`kek_id` 16, `salt`
 16, `wrapped_dek` 48) whose meaning was the local-KEK wrap. Forty-eight bytes hold a 32-byte key
@@ -1503,7 +1506,8 @@ authenticates one chunk. Sequential output may already include an authenticated 
 
 ## ADR-0051: Retain suite 01 for the v1 reference vectors
 
-**Status.** Accepted in M4 review triage, 2026-12-15.
+**Status.** Accepted in M4 review triage, 2026-12-15. Its answer to A4 is amended by
+[ADR-0074](#adr-0074-bind-each-file-to-its-context-in-the-header).
 
 **Context.** A1 changed local key derivation in ADR-0043. ADR-0049 resolved
 external custody (A2), and ADR-0050 resolved EOF classification (A3). The
@@ -2225,6 +2229,57 @@ This one can be met, and its evidence can be checked.
 - *Keep the public review as a blocker.* It has no date and no one committed to it.
 - *Have the engineers review before 1.0.0, or a release candidate.* A format mistake would
   then cost nothing to repair. The maintainer chose to publish first.
+
+---
+
+## ADR-0074: Bind each file to its context in the header
+
+**Status.** Accepted by the maintainer on 2026-12-27. Amends
+[ADR-0013](#adr-0013-freeze-the-format-at-milestone-m4),
+[ADR-0028](#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block) and
+[ADR-0051](#adr-0051-retain-suite-01-for-the-v1-reference-vectors).
+
+**Context.** In version 1 only the chunks authenticated the context, under keys that derive from the
+data key. Nothing in the header named a context. Whoever learned the DEK of one file could keep its
+header, encrypt a body for any other context, and the file opened there. With a leaked old KEK, one
+old copy of a file was enough, even after rotation. [security.md § 2](security.md#2-guarantees)
+promised that a DEK compromises exactly one file, and that was false. ADR-0051 had seen the missing
+context commitment and kept the approved layout. The final review showed the attack.
+
+**Decision.** Format version 2 adds 32 bytes to the immutable core:
+
+```
+context_tag = HKDF-SHA256(ikm=DEK, salt=salt, info=b"aegis-context-v2" ‖ context_hash, length=32)
+```
+
+- The core grows from 73 to 105 bytes. Every versioned label ends in `-v2`. The cipher, the chunks,
+  the custody modes, the suite byte and the rotation journal stay the same.
+- A reader compares the tag in constant time after the commitment and before any chunk. A mismatch
+  raises the new `ContextMismatch`, a subclass of `UnsealFailed`.
+- Version 1 has no reader and raises `UnsupportedVersion`. No release wrote it, and
+  [ADR-0012](#adr-0012-no-legacy-format-reader) already excludes such readers.
+- `tests/vectors/v1.json` stays frozen, as proof that version 1 is refused. The version 2 vectors
+  stay a candidate outside that directory until the second review ends, and are then frozen.
+
+**Why.** The wrap of the DEK already authenticates the core. A tag inside the core therefore gives the
+wrapped key to one context, and rotation, which does not know the context, needs no change. Before
+1.0 the change costs nothing to users. Afterwards it would need a second reader for ever.
+
+**Consequences.**
+- Each file is 32 bytes longer, and each seal and open derives one more key.
+- A wrong context has its own error. In a caller-held file, a damaged tag gives the same error,
+  because nothing wraps the key there.
+- Whoever holds a file's DEK can still replace its content under the same context. A key source
+  that ignores `aad` leaves its files open to the old attack.
+- Every version 1 container that a checkout wrote before this change must be sealed again.
+
+**Alternatives considered.**
+- *Mix the context into the commitment.* It costs no bytes, but rotation could not verify a key
+  without the context, and a wrong key would look like a wrong context.
+- *Authenticate the context only in the wrap.* No stored tag, but rotation would need the context of
+  every file.
+- *Keep the bytes and correct the promise.* The library would keep a known weakness that only a new
+  version could remove.
 
 ---
 
