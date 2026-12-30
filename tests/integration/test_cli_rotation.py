@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from aegis import BytesKey, Vault, disk
+from aegis.cli import _rotation
 from aegis.cli.__main__ import main
 
 OLD = bytes(range(32))
@@ -449,7 +450,9 @@ def test_traversal_error(tmp_path, monkeypatch, capsys, failure, fail_fast):
                 raise OSError("private details")
         return lstat(path, *args, **kwargs)
 
-    monkeypatch.setattr(os, "lstat", watch)
+    # Watch only the walk. The library also looks at each file, for a link.
+    walk_os = SimpleNamespace(**{**vars(os), "lstat": watch})
+    monkeypatch.setattr(_rotation, "os", walk_os)
     for key, value in RING.items():
         monkeypatch.setenv(key, value)
     args = ["rotate", str(tmp_path), "--recursive", "--previous-env", "PREVIOUS"]
