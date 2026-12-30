@@ -117,3 +117,30 @@ def test_random_access(ranges):
             reader.seek(-1)
         with pytest.raises(ValueError):  # noqa: PT011 - check type only
             reader.seek(0, 3)
+
+
+@pytest.mark.req("US-012.AC4")
+@given(st.integers(1, 70000), st.integers(0, 70000), st.integers(0, 140000))
+def test_relative_seek_stops_at_zero(size, position, back):
+    plain = (bytes(range(256)) * 274)[:size]
+    vault = Vault(key=aegis.BytesKey(bytes(range(32))))
+    with vault.unsealed(BytesIO(vault.seal_bytes(plain, context={})), context={}) as r:
+        for start, whence in ((position, 1), (size, 2)):
+            r.seek(position)
+            expected = max(0, start - back)
+            assert r.seek(-back, whence) == r.tell() == expected
+            assert r.read(1) == plain[expected : expected + 1]
+
+
+@pytest.mark.req("US-012.AC4")
+@pytest.mark.parametrize(
+    ("offset", "whence", "expected"),
+    [(-11, 1, 0), (-10, 1, 0), (-9, 1, 1), (-101, 2, 0)],
+)
+def test_seek_before_the_start(offset, whence, expected):
+    plain = bytes(range(100))
+    vault = Vault(key=aegis.BytesKey(bytes(range(32))))
+    with vault.unsealed(BytesIO(vault.seal_bytes(plain, context={})), context={}) as r:
+        r.seek(10)
+        assert r.seek(offset, whence) == r.tell() == expected
+        assert r.read(1) == plain[expected : expected + 1]
