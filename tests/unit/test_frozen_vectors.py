@@ -80,15 +80,18 @@ class ReferenceSource:
         self.capacity = case["capacity"]
         self.dek = bytes.fromhex(case["dek_hex"])
 
-    def wrap(self, dek, aad):
+    def token(self, dek, aad):
         return sha256(b"aegis-kat-external\x00" + dek + aad).digest()
+
+    def wrap(self, dek, aad):
+        return self.key_id, self.token(dek, aad)
 
     def unwrap(self, key_id, payload, aad):
         if key_id != self.key_id:
             raise aegis.UnknownKek(
                 file_key_id=key_id, available_key_ids=(self.key_id,), file_custody=2
             )
-        if payload != self.wrap(self.dek, aad):
+        if payload != self.token(self.dek, aad):
             raise aegis.KeyMismatch(reason="unwrap")
         return self.dek
 

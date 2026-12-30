@@ -82,7 +82,8 @@ def test_rewrap_rejects_record(rotating_kms, fault, error, reason):
 
         ring.unwrap = unavailable
     else:
-        ring.wrap = lambda *_: {"empty": b"", "excess": bytes(65), "text": "x"}[fault]
+        payload = {"empty": b"", "excess": bytes(65), "text": "x"}[fault]
+        ring.wrap = lambda *_: (ring.key_id, payload)
     src, dst = BytesIO(blob), BytesIO()
     with pytest.raises(error) as exc:
         Vault(key=ring).rewrap(src, dst)

@@ -41,7 +41,7 @@ def test_provider_id_size(rotating_kms):
     ("fault", "error", "reason"),
     [
         ("payload", UsageError, "invalid_wrap"),
-        ("key_id", ConfigurationError, "invalid"),
+        ("key_id", UsageError, "invalid_wrap"),
         ("dek", KeyMismatch, "unwrap"),
         ("oversize", UsageError, "invalid_wrap"),
         ("undersize", UsageError, "invalid_wrap"),
@@ -57,9 +57,9 @@ def test_rotation_record_size(
     src, dst = BytesIO(before), BytesIO()
     vault = Vault(key=ring)
     if fault == "payload":
-        ring.wrap = lambda *_: InconsistentBytes(bytes(64))
+        ring.wrap = lambda *_: (ring.key_id, InconsistentBytes(bytes(64)))
     elif fault == "key_id":
-        ring.key_id = InconsistentBytes(b"K" * 17)
+        ring.wrap = lambda *_: (InconsistentBytes(b"K" * 17), b"x")
     elif fault == "dek":
         ring.unwrap = lambda *_: InconsistentBytes(bytes(33))
     else:
@@ -143,7 +143,7 @@ def test_rotate_rejection(protected_path, rotating_kms, fault, error, reason):
     elif fault == "commitment":
         ring.unwrap = lambda *_: bytes(32)
     else:
-        ring.wrap = lambda *_: bytes(65)
+        ring.wrap = lambda *_: (ring.key_id, bytes(65))
     protected_path.write_bytes(blob)
     with pytest.raises(error) as exc:
         Vault(key=ring).rotate(protected_path)

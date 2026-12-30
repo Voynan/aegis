@@ -81,7 +81,7 @@ def fake_kms():
             with self.lock:
                 token = (len(self.records) + 1).to_bytes(8, "big") + b"\0"
                 self.records[token] = (self.key_id, aad, dek)
-            return token
+            return self.key_id, token
 
         def unwrap(self, key_id, payload, aad):
             from aegis import KeyMismatch, UnknownKek

@@ -190,8 +190,8 @@ class KeySource(Protocol):
     key_id: bytes
     capacity: int
 
-    def wrap(self, dek: bytes, aad: bytes) -> bytes:
-        """Protect a library-generated DEK for this header."""
+    def wrap(self, dek: bytes, aad: bytes) -> tuple[bytes, bytes]:
+        """Protect a DEK for this header and return (key ID used, payload)."""
         ...
 
     def unwrap(self, key_id: bytes, payload: bytes, aad: bytes) -> bytes:

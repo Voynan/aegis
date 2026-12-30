@@ -66,11 +66,9 @@ def _caller_key(value: object) -> envelope.Secret | None:
     return None if value is None else envelope.redact(value)
 
 
-def _provider_id(value: object) -> bytes:
+def _provider_id(value: object) -> bytes | None:
     key_id = _provider_bytes(value, 16)
-    if key_id is None or len(key_id) != 16 or not any(key_id):
-        raise ConfigurationError(field="key_id", reason="invalid")
-    return key_id
+    return key_id if key_id and len(key_id) == 16 and any(key_id) else None
 
 
 @dataclass(frozen=True, repr=False)
@@ -87,7 +85,8 @@ class Vault:
     def __init__(self, *, key: _Source) -> None:
         key = without_key(key)
         if not isinstance(key, (_LocalKeys, CallerHeld)):
-            _provider_id(getattr(key, "key_id", None))
+            if _provider_id(getattr(key, "key_id", None)) is None:
+                raise ConfigurationError(field="key_id", reason="invalid")
             capacity = getattr(key, "capacity", None)
             if (
                 type(capacity) is not int
@@ -139,16 +138,15 @@ class Vault:
             raise UsageError(field="key", reason="custody")
         if isinstance(source, _LocalKeys):
             kek = source._primary
-            payload = envelope.wrap_local(kek, core, dek)
-            return fmt.CustodyRecord(envelope.kek_id(kek), payload)
-        key_id = _provider_id(source.key_id)
-        wrapped = _provider_bytes(
-            source.wrap(bytes(dek), _custody_aad(core)),
-            core.custody_len - fmt.PAYLOAD_OFFSET,
-        )
-        if wrapped is None:
-            raise UsageError(field="payload", reason="invalid_wrap")
-        return fmt.CustodyRecord(key_id, wrapped)
+            wrapped = envelope.wrap_local(kek, core, dek)
+            return fmt.CustodyRecord(envelope.kek_id(kek), wrapped)
+        result: object = source.wrap(bytes(dek), _custody_aad(core))
+        if isinstance(result, tuple) and len(result) == 2:
+            key_id = _provider_id(result[0])
+            payload = _provider_bytes(result[1], core.custody_len - fmt.PAYLOAD_OFFSET)
+            if key_id is not None and payload is not None:
+                return fmt.CustodyRecord(key_id, payload)
+        raise UsageError(field="payload", reason="invalid_wrap")
 
     def _seal_parts(
         self, src: BinaryIO, canonical: bytes, dek: bytes, salt: bytes
@@ -280,8 +278,8 @@ class Vault:
             FormatError: Invalid or unsupported header.
             UnknownKek: No configured key for this file.
             KeyMismatch: Failed unwrap or commitment check.
-            UsageError: Incompatible custody, capacity or stream arguments.
-            ConfigurationError: The provider's wrapping key ID became invalid.
+            UsageError: Incompatible custody, capacity, wrapped payload or
+                stream arguments.
         """
         _check_streams(src, dst)
         outcome = self._rotation().rewrap(_read_header(src), src, dst)
@@ -296,8 +294,8 @@ class Vault:
             FormatError: Invalid or unsupported header.
             UnknownKek: No configured key for this file.
             KeyMismatch: Failed unwrap or commitment check.
-            UsageError: Incompatible custody, capacity or journal.
-            ConfigurationError: The provider's wrapping key ID became invalid.
+            UsageError: Incompatible path, custody, capacity, wrapped payload
+                or journal.
             OSError: File access or synchronization failed.
         """
         outcome, recovered = self._rotation().in_place(
