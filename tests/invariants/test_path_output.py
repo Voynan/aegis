@@ -1,6 +1,7 @@
 """Atomic publication, durability and cleanup of decrypted files."""
 
 import os
+import re
 import stat
 from io import BytesIO
 from pathlib import Path
@@ -78,3 +79,20 @@ def test_path_output(tmp_path, monkeypatch, exists, failure):
     if dest.exists():
         assert dest.read_bytes() == (data if published else b"original")
     assert not src.closed
+
+
+@pytest.mark.req("US-011.AC6")
+def test_temporary_name(tmp_path, monkeypatch):
+    # A killed process leaves plaintext behind, under a name the user can find.
+    vault = Vault(key=BytesKey(bytes(range(32))))
+    names, write = [], stream.write_all
+
+    def observe(dst, block):
+        names.extend(path.name for path in tmp_path.iterdir())
+        write(dst, block)
+
+    blob = vault.seal_bytes(b"data", context={})
+    monkeypatch.setattr(stream, "write_all", observe)
+    vault.unseal_to_path(BytesIO(blob), tmp_path / "document", context={})
+    assert len(names) == 1
+    assert re.fullmatch(r"\.aegis-\w+\.tmp", names[0])

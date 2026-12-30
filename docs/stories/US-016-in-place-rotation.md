@@ -16,3 +16,4 @@ Follow [format § 6.4](../file-format.md#64-rotation) and the
 - **US-016.AC5** — Killing a writer immediately before the target write or after its sync leaves a readable file. Retrying resolves the journal and leaves the primary key usable by itself.
 - **US-016.AC6** — On macOS, durability uses `F_FULLFSYNC`, and `fsync` only where the volume does not support it. A real I/O error is never hidden.
 - **US-016.AC7** — Before writing, `rotate` and `rewrap` open the new record and check that it holds the same data key under another key ID. If not, they raise `UsageError`, and the file, the journal and the destination stay as they were.
+- **US-016.AC8** — Through a symbolic link, the journal is beside the real file, so any path to the file recovers it.

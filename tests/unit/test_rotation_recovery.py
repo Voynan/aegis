@@ -140,6 +140,61 @@ def test_reconcile_preserves_failures(rotation, case, error, reason):
     assert journal.read_bytes() == backup
 
 
+@pytest.fixture
+def linked(rotation):
+    """The real file, a link to it and a path through a linked directory."""
+    path, journal, vault, before, after = rotation
+    journal.unlink()
+    file_link = path.with_name("link")
+    parent_link = path.with_name("folder")
+    try:
+        file_link.symlink_to(path)
+        parent_link.symlink_to(path.parent, target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links unavailable")
+    paths = {"real": path, "file": file_link, "parent": parent_link / path.name}
+    return paths, journal, vault, before, after
+
+
+@pytest.mark.req("US-016.AC8")
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("file", "real"), ("parent", "real"), ("real", "file"), ("file", "parent")],
+)
+def test_recovery_across_links(linked, monkeypatch, first, second):
+    paths, journal, vault, _, after = linked
+
+    def torn(target, record):
+        os.lseek(target.fileno(), 105, os.SEEK_SET)
+        os.write(target.fileno(), record[:33])
+        raise PermissionError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(rotate, "_write_record", torn)
+        with pytest.raises(PermissionError):
+            vault.rotate(paths[first])
+    assert [p for p in journal.parent.iterdir() if "rotate" in p.name] == [journal]
+    assert vault.rotate(paths[second]) == RotationResult("rotated", True)
+    assert paths["real"].read_bytes() == after
+    assert paths["file"].is_symlink()
+    assert not journal.exists()
+
+
+@pytest.mark.req("US-016.AC8")
+@pytest.mark.parametrize("kind", ["missing", "dangling", "loop"])
+def test_missing_and_looping_links(tmp_path, kind):
+    path = tmp_path / "asset"
+    if kind != "missing":
+        try:
+            path.symlink_to(path if kind == "loop" else tmp_path / "gone")
+        except OSError:
+            pytest.skip("symbolic links unavailable")
+    entries = list(tmp_path.iterdir())
+    with pytest.raises(OSError):  # noqa: PT011 - the class of a loop varies by system
+        Vault(key=BytesKey(OLD)).rotate(path)
+    assert list(tmp_path.iterdir()) == entries
+
+
 def damage(journal, kind):
     data = journal.read_bytes()
     cut = data[:30] if kind == "incomplete" else data[:-1] + bytes([data[-1] ^ 1])

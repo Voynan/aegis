@@ -298,9 +298,9 @@ class Vault:
                 or journal.
             OSError: File access or synchronization failed.
         """
-        outcome, recovered = self._rotation().in_place(
-            disk.require_file(path), _read_core
-        )
+        # Beside a link, the journal would be out of reach through the real name.
+        real = Path(os.path.realpath(disk.require_file(path), strict=True))
+        outcome, recovered = self._rotation().in_place(real, _read_core)
         return RotationResult(outcome, recovered)
 
     def seal_bytes(self, data: bytes, *, context: _Context) -> bytes:
@@ -345,7 +345,9 @@ class Vault:
         inputs = self._open_body(src, context=context, key=key)
         pending: Path | None = None
         try:
-            with NamedTemporaryFile(dir=destination.parent, delete=False) as temporary:
+            with NamedTemporaryFile(
+                dir=destination.parent, prefix=".aegis-", suffix=".tmp", delete=False
+            ) as temporary:
                 pending = Path(temporary.name)
                 stream.decrypt(*inputs, src, cast(BinaryIO, temporary.file))
                 temporary.flush()

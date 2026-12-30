@@ -11,6 +11,6 @@ prd: PRD-004
 - **US-011.AC3** — External custody preserves opaque payloads and associated data. Pass the file's key ID to the provider on open, including when it advertises a newer primary. New seals use the key ID that `wrap()` returned. A result that is not a pair of a valid ID and a payload that fits raises `UsageError`, and nothing is written. Validate configuration and DEK length, check commitment and propagate provider operational failures.
 - **US-011.AC4** — Round-trip all three custody modes across segment boundaries. Bytes helpers preserve authentication, and caller-held sealing requires a receipt.
 - **US-011.AC5** — Forward-only I/O satisfies P10 under short reads. Only authenticated prefixes can precede a failure.
-- **US-011.AC6** — Sync private temporary output before atomic replacement, then sync the directory on POSIX. Pre-publication failures remove temporary data and preserve any earlier destination.
+- **US-011.AC6** — Sync private temporary output before atomic replacement, then sync the directory on POSIX. Pre-publication failures remove temporary data and preserve any earlier destination. The temporary file is named `.aegis-<random>.tmp`.
 - **US-011.AC7** — A wrong context is refused after the key is verified and before any chunk is read. Holding a file's DEK is not enough to make a file that opens under another context, in any custody mode whose wrap authenticates the core.
 - **US-011.AC8** — `unseal_to_path` and `rotate` refuse a path that names a directory by its spelling, before reading.
