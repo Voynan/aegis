@@ -298,8 +298,10 @@ class Vault:
                 or journal.
             OSError: File access or synchronization failed.
         """
-        # Beside a link, the journal would be out of reach through the real name.
-        real = Path(os.path.realpath(disk.require_file(path), strict=True))
+        real = disk.require_file(path)
+        if real.is_symlink():
+            # Beside a link, the journal would be out of reach through the real name.
+            real = Path(os.path.realpath(real, strict=True))
         outcome, recovered = self._rotation().in_place(real, _read_core)
         return RotationResult(outcome, recovered)
 
@@ -337,6 +339,7 @@ class Vault:
 
         Raises:
             AegisError: Same validation and authentication errors as unseal.
+            UsageError: The path does not name a file.
             OSError: A file operation failed. A directory sync error occurs
                 after the destination has already been replaced.
         """

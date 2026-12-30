@@ -2358,9 +2358,10 @@ between the two, the header named a key that cannot open the file.
   A result that is not such a pair raises `UsageError(field="payload", reason="invalid_wrap")`.
 - `rotate` and `rewrap` open the new record and check the commitment before they write. They refuse
   a record under the key ID of the old one. A record that fails raises the same `UsageError`, and
-  the file stays as it was. An operational error of the source reaches the caller unchanged.
+  the old record stays, after any recovery from a journal. An operational error of the source reaches the caller unchanged.
 - `seal` does not open what it wrapped. [usage.md § 5.2](usage.md#52-your-kms-holds-the-key) has a
-  check that every source should pass at startup.
+  check that every source should pass, at startup or, for a service that may not unwrap, at
+  deployment.
 - A source must authenticate `aad` wherever its service can.
 
 **Why.** The old record is the only one known to open. The DEK is in memory at that point, so the
@@ -2396,7 +2397,8 @@ check needs one call and no new state.
 **Decision.**
 - A damaged journal is deleted only after the record on disk opens. Beside a caller-held file, which
   has no record, it stays.
-- `rotate` resolves links first. The journal is always beside the real file.
+- `rotate` resolves a link in the last part of the path first. The journal is always beside the real
+  file.
 - `rotate` and `unseal_to_path` refuse a path that names a directory by its spelling, before they read.
 - On macOS both use `F_FULLFSYNC`. They use `fsync` where the volume does not support it, and never
   after a real I/O error.
