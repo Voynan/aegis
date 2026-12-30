@@ -258,14 +258,15 @@ matters: with a wrong key both values differ, and the error must name the key.
 derive from the DEK. Without the tag, whoever holds the DEK of one file can keep its header and
 encrypt a body that opens under any other context. The tag is part of the core, and the wrap of the
 DEK authenticates the core. Changing the tag therefore needs the KEK, or the right to wrap with the
-external key.
+external key. With a public-key wrap, such as RSA-OAEP, everyone who has the public key has that
+right.
 
 **What it does not add:**
 
 - Whoever holds the DEK of a file can still replace its content under the **same** context.
 - An external source that ignores `custody_aad` gives no protection against a changed tag (§ 3.4).
-- A caller-held file has no wrap. Whoever chooses the key that the caller supplies also chooses the
-  tag. A damaged tag in such a file raises `ContextMismatch`.
+- A caller-held file has no wrap. Whoever knows its key can also rewrite the tag, and the file then
+  opens under another context with the same key. A damaged tag in such a file raises `ContextMismatch`.
 
 The tag reveals nothing about the context without the DEK. With the DEK, a guess can be checked, as
 it already could against the chunks.
@@ -573,7 +574,8 @@ The algorithm below describes an in-place `rotate` after journal recovery.
 For `rewrap`, steps 1–5 determine which record to emit in the new copy.
 
 ```
-1.  read the header (§ 6.2, steps 2–3); caller-held → nothing to rotate
+1.  read the header (§ 6.2, step 2); caller-held → nothing to rotate, with any key source;
+    then match the custody mode (§ 6.2, step 3)
 2.  dek = unwrap with the configured key that matches key_id         → UnknownKek
 3.  commitment check (§ 3.2)                                         → KeyMismatch
 4.  key_id == the primary key's id → no-op, nothing written

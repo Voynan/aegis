@@ -195,19 +195,20 @@ CPython 3.11.17 and mutmut 3.10.0. `stream.py` did not change.
 | [`context.py`](../../src/aegis/context.py) | `60661bbd4e4116bbb39971d1b4c7c06182fbdb54` |
 | [Header tests](../../tests/unit/test_format.py) | `74daf74410300c012a05b9498151fc0c9142a204` |
 | [Envelope tests](../../tests/unit/test_envelope.py) | `d4437aa3fbe599d9cc5ec5508ab40cc7bef86fab` |
-| [Vector tests](../../tests/unit/test_frozen_vectors.py) | `6885bd1590fed5d5fa98668cb8418b027e4fd2a1` |
+| [Vector tests](../../tests/unit/test_frozen_vectors.py) | `36ffdf16208aea4ba93c3fc795db67754ce5481f` |
 
-| Module | Killed | Explained survivors | Timeout | Total |
-| --- | ---: | ---: | ---: | ---: |
-| `context.py` | 185 | 4 | 0 | 189 |
-| `format.py` | 274 | 5 | 0 | 279 |
-| `envelope.py` | 114 | 3 | 0 | 117 |
-| `stream.py` | 253 | 2 | 1 | 256 |
-| **All** | **826** | **14** | **1** | **841** |
+| Module | Killed | Explained survivors | Total |
+| --- | ---: | ---: | ---: |
+| `context.py` | 185 | 4 | 189 |
+| `format.py` | 274 | 5 | 279 |
+| `envelope.py` | 114 | 3 | 117 |
+| `stream.py` | 254 | 2 | 256 |
+| **All** | **827** | **14** | **841** |
 
 The survivors are the same 14 changes. Two have new numbers in `format.py`:
 `xǁCoreǁto_bytes` 10, which was 9, and `xǁCoreǁfrom_bytes` 24, which was 22. Every
 mutant of the tag, its comparison and its place in the core was killed.
 
-The timeout is `x_read_exactly` 26, described above. It reads for ever at the end of
-the input. In this run no assertion failed before the time limit.
+An earlier run of the same code left `x_read_exactly` 26, described above, as a timeout. It
+reads for ever at the end of the input, and in that run no assertion failed before the time
+limit.

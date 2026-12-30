@@ -360,7 +360,7 @@ class Vault:
     def unsealed(
         self, src: BinaryIO, *, context: _Context, key: bytes | None = None
     ) -> UnsealedReader:
-        """Open a plaintext reader, checking custody and commitment immediately.
+        """Open a plaintext reader, checking the key and the context immediately.
 
         Raises:
             AegisError: Same errors as unseal. Seekable streams authenticate

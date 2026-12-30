@@ -23,7 +23,7 @@ state it plainly:
 | A database dump containing blobs and metadata | Same. Blobs contain no context, no user id, no plaintext-derived value. |
 | Both of the above, plus write access | Cannot forge, alter, reorder or truncate content without detection: every such change raises. **Can** delete files, and can substitute another genuine blob sealed under an equal context — see § 3. |
 | One user's blob, wanting it opened as another user | Fails when the context names the user: the header and every chunk are bound to the context. |
-| The data key of one file, wanting a file for another context | Fails with local and external custody: the wrapped key belongs to one context, and changing that needs the KEK. An external source must authenticate `aad`. |
+| The data key of one file, wanting a file for another context | Fails with local and external custody: the wrapped key belongs to one context, and changing that needs the KEK or the right to wrap. An external source must authenticate `aad`, and with a public-key wrap everyone who has the public key can wrap. A leaked caller-held key gives no such protection: see § 3. |
 | Unlimited files sealed under one key | No degradation: every file has its own 256-bit salt, body key and nonce prefix. |
 | A key source that repeats data keys | Cannot cause nonce reuse. Aegis draws every DEK itself, and the per-file salt would keep body keys distinct even if a DEK repeated. |
 | A ciphertext crafted to decrypt under two keys | Rejected: the header commits to exactly one key, checked before the body. |
@@ -39,11 +39,11 @@ runs.
 | **Confidentiality** at rest | AES-256-GCM under a per-file body key, derived from a per-file DEK and a per-file salt |
 | **Integrity and authenticity** | Each chunk tag binds its content to the immutable core and the caller's context. Aegis checks the custody record's structure. In external custody the provider verifies the identified wrapping key and validates its opaque payload. [Format § 4.4](file-format.md#44-header-integrity-by-custody-mode) |
 | **Key commitment** | A 32-byte HKDF commitment in the header, checked in constant time before any chunk: a header opens under exactly one DEK |
-| **Binding to a record** | A 32-byte context tag in the header, authenticated by the wrap and checked in constant time before any chunk. The context is also in the associated data of every chunk. [Format § 3.6](file-format.md#36-the-context-tag) |
+| **Binding to a record** | A 32-byte context tag in the header, checked in constant time before any chunk. The wrap authenticates it, except in a caller-held file, which has none. The context is also in the associated data of every chunk. [Format § 3.6](file-format.md#36-the-context-tag) |
 | **Order and completeness** | Chunk counter in the nonce; final-chunk flag in the nonce |
 | **Truncation detection** | A body shorter than a tag or a missing final block after an authenticated non-final block raises `TruncatedFile`. Extra bytes after a full final block give `UnsealFailed`. [EOF rules](file-format.md#62-unsealing) |
 | **Key separation** | The KEK only wraps DEKs; a DEK only seeds its file's key schedule |
-| **Blast-radius containment** | Per-file data key, bound to one context: compromising one file's DEK compromises exactly that file. See the two limits in § 3 |
+| **Blast-radius containment** | Per-file data key, bound to one context: compromising one file's DEK compromises exactly that file. The limits, one of them for caller-held files, are in § 3 |
 | **Nonce uniqueness** | Body key and nonce prefix derived per file from the DEK and a 256-bit salt; DEKs are drawn by Aegis, never by a key source |
 | **Forward compatibility** | Magic, version and suite checked first; unknown values raise rather than guess |
 
@@ -69,8 +69,8 @@ none.
   protect. `key_id` and the custody mode are deliberately in cleartext.
 - **A file whose data key leaked.** Whoever holds a file's DEK can read it and can replace its
   content under the same context. An external key source that ignores `aad` also lets them make
-  files for other contexts. A caller-held file has no wrap, so whoever chooses the key chooses the
-  file.
+  files for other contexts. A caller-held file has no wrap, so whoever knows its key
+  can also rewrite the context tag and make the file open under another context.
 - **Origin.** The commitment identifies the DEK. The header and each chunk authenticate the context.
   A caller with the DEK can create a caller-held file. A local KEK holder or a party
   permitted to wrap under the external key can create files in those modes. Authenticating

@@ -119,7 +119,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Open and reproduce the v1 vectors with the installed wheel
+      - name: Replay the format vectors with the installed wheel
         run: uv run --isolated --no-project --with dist/*.whl --with pytest --with hypothesis python -I -m pytest tests/unit/test_frozen_vectors.py
 
   publish:

@@ -148,25 +148,25 @@ exception:
 | a body that authenticates for another context under the original header | `ContextMismatch` |
 | a full final chunk re-encoded as a non-final chunk plus an empty final chunk | `UnsealFailed` |
 
-**How they are generated.** Once, by a standalone script in `tests/vectors/generate.py`, run by
-hand. The [M4 validation record](dev/m4-vector-review.md) identifies the reviewers, the
-accepted digest and the byte offsets checked against [file-format.md](file-format.md).
-The script also builds the deliberately non-canonical case above, which no
-conforming writer can produce. It stays in the repository as documentation of provenance and is
-**not** wired into CI. There is no `--update-vectors` flag, deliberately.
+**How they are generated.** By a standalone script, `tests/candidate/generate_v2.py`, which imports
+no Aegis code and also builds the deliberately non-canonical case above. Until the second review of
+version 2 ends, the vectors are a candidate: the test runs the script and compares the SHA-256 of
+its output with a digest in the test file. Then the output is committed once under `tests/vectors/`
+and never changes. The script for version 1, `tests/vectors/generate.py`, stays as documentation of
+provenance. There is no `--update-vectors` flag, deliberately.
 
 **How they are consumed.** The test injects `dek` and `salt` through the pure seam in `vault.py`
 that the architecture already requires — no monkey-patching — seals, and compares the full
 container to `expected_container_hex`. Then it unseals `expected_container_hex` and compares to
 `plaintext_hex`. Both directions, every case.
 
-Run `uv run pytest tests/unit/test_frozen_vectors.py` to replay the reference.
-The inventory test checks the SHA-256 of the raw JSON against the digest in the
-[review record](dev/m4-vector-review.md). Git checks out the vector JSON with LF on every platform.
+Run `uv run pytest tests/unit/test_frozen_vectors.py` to replay the candidate and to check that
+every container of `v1.json` is refused. The digest of that file must equal the one in the
+[M4 review record](dev/m4-vector-review.md). Git checks out the vector JSON with LF on every platform.
 Each negative entry names the positive case supplying its custody and context inputs.
 The external fixture specifies its public lookup token, ID and 40-byte capacity in the
 JSON. Byte-valued context entries use hexadecimal. The release job runs this same test
-module against the installed wheel. [Reference data](../tests/vectors/v1.json)
+module against the installed wheel. [Version 1 data](../tests/vectors/v1.json)
 
 ## 4. Layer 2 & 3 — Property-based testing
 
