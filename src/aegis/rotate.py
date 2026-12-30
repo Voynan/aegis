@@ -33,6 +33,7 @@ def _journal_bytes(record: bytes) -> bytes:
 
 
 def _load_journal(path: Path) -> bytes | None:
+    """Return the saved record, empty for a damaged journal, or None without one."""
     try:
         meta = os.lstat(path)
     except FileNotFoundError:
@@ -43,8 +44,7 @@ def _load_journal(path: Path) -> bytes | None:
     with path.open("rb") as backup:
         data = backup.read(limit + 1)
     if len(data) < _OVERHEAD or sha256(data[:-32]).digest() != data[-32:]:
-        path.unlink()
-        return None
+        return b""
     size = len(data) - _OVERHEAD
     if not size or not data.startswith(_LABEL + size.to_bytes(2, "big")):
         raise UsageError(field="path", reason="journal")
@@ -173,14 +173,17 @@ class _Rotation:
             raw = self.read(target, core.custody_len)
             journal = Path(str(path) + ".aegis-rotate")
             saved = _load_journal(journal)
-            if saved is None:
-                header = fmt.Header.from_bytes(core.to_bytes() + raw)
-                outcome, selected = self.prepare(header)
-            else:
+            if saved:
                 header, dek = self.reconcile(target, journal, core, raw, saved)
                 outcome, selected = self.replacement(header, dek)
+            else:
+                header = fmt.Header.from_bytes(core.to_bytes() + raw)
+                outcome, selected = self.prepare(header)
+                # The record on disk opened, so a damaged journal has no more use.
+                if saved is not None and header.record is not None:
+                    journal.unlink()
             if outcome == "rotated":
                 old = header.to_bytes()[fmt.RECORD_OFFSET :]
                 new = _encode_header(selected)[fmt.RECORD_OFFSET :]
                 _commit(target, journal, old, new)
-            return outcome, saved is not None
+            return outcome, bool(saved)
