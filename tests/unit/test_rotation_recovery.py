@@ -181,6 +181,29 @@ def test_recovery_across_links(linked, monkeypatch, first, second):
 
 
 @pytest.mark.req("US-016.AC8")
+def test_relative_path_below_a_closed_directory(tmp_path, monkeypatch):
+    # A service can start in a directory whose parents it may not search.
+    closed = tmp_path / "closed"
+    work = closed / "work"
+    work.mkdir(parents=True)
+    path = work / "asset"
+    path.write_bytes(Vault(key=BytesKey(OLD)).seal_bytes(DATA, context=CTX))
+    monkeypatch.chdir(work)
+    closed.chmod(0)
+    try:
+        try:
+            path.stat()
+        except PermissionError:
+            result = Vault(key=BytesKey(NEW, previous=[OLD])).rotate("asset")
+        else:
+            pytest.skip("this account or system ignores directory permissions")
+    finally:
+        closed.chmod(0o700)
+    assert result == RotationResult("rotated", False)
+    assert Vault(key=BytesKey(NEW)).unseal_bytes(path.read_bytes(), context=CTX) == DATA
+
+
+@pytest.mark.req("US-016.AC8")
 @pytest.mark.parametrize("kind", ["missing", "dangling", "loop"])
 def test_missing_and_looping_links(tmp_path, kind):
     path = tmp_path / "asset"

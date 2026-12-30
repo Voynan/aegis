@@ -61,6 +61,7 @@ a test, not by good intentions ([tests.md § 6](tests.md#6-layer-5--rotation-and
 src/aegis/
 ├── __init__.py        # the public API (§ 2.2)
 ├── errors.py
+├── disk.py
 ├── format.py
 ├── context.py
 ├── envelope.py
@@ -245,7 +246,7 @@ file yields `skipped_caller_held`. Only a changed record yields `rotated`.
   or a target write or sync fails. Successful reconciliation sets `recovered`
   even when only cleanup was needed. A journal with a bad checksum is never
   applied. It is deleted once the record on disk opens, and leaves the flag false.
-  Links are resolved first, so the journal is always beside the real file.
+  A link in the last part of the path is resolved first, so the journal is always beside the real file.
   [ADR-0077](decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)
   [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
   Preserve the original disk error when both candidates fail verification.
