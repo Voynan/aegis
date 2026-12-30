@@ -64,6 +64,31 @@ def test_sealed_equivalence_lazy_caller(monkeypatch):
     assert reader.receipt is None
 
 
+@pytest.mark.req("US-012.AC6")
+@pytest.mark.parametrize("mode", ["caller", "local", "external"])
+def test_sealed_key(custody_source, mode):
+    vault = Vault(key=custody_source[mode])
+    reader = vault.sealed(BytesIO(b"data"), context={})
+    assert reader.key is None
+    assert reader.read(0) == b""
+    assert reader.key is None
+    head = reader.read(1)
+    key = reader.key
+    assert reader.receipt is None
+    if mode == "caller":
+        assert type(key) is bytes
+        assert len(key) == 32
+    else:
+        assert key is None
+    blob = head + reader.read()
+    assert reader.receipt.key == key == reader.key
+    assert vault.unseal_bytes(blob, context={}, key=key) == b"data"
+    reader.close()
+    assert reader.key == key
+    with pytest.raises(AttributeError):
+        reader.key = b""
+
+
 @pytest.mark.req("US-012.AC4")
 @given(
     st.lists(

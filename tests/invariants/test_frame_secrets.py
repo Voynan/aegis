@@ -366,6 +366,10 @@ CASES = {
         OSError,
         lambda w: w.local.sealed(BrokenSource(w.data, 65_536), context=CONTEXT).read(),
     ),
+    "sealed, caller key, source fails": (
+        OSError,
+        lambda w: w.caller.sealed(BrokenSource(w.data, 65_536), context=CONTEXT).read(),
+    ),
     "rotate, damaged record": (KeyMismatch, _rotate_damaged),
     "rewrap, damaged record": (
         KeyMismatch,

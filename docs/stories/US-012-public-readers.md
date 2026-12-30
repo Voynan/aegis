@@ -11,3 +11,4 @@ prd: PRD-004
 - **US-012.AC3** — Seekable open validates the last chunk and derives a read-only authenticated size using the exact EOF rules of format §6.3. For a short tail and an otherwise valid prefix, it raises the same exact error at open as a sequential reader raises on read. Reject an excessive chunk count before checking the tail.
 - **US-012.AC4** — Reads match plaintext slices at arbitrary positions. Valid seekable open decrypts one chunk, and bounded reads meet P14.
 - **US-012.AC5** — Both readers own the source after successful open. Bounded chunk iteration closes on exhaustion, failure or abandonment, including before the first read.
+- **US-012.AC6** — In caller custody, the sealed reader gives the data key once the first byte was read. Before that, and in the other custody modes, it is None.
