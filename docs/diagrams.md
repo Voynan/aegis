@@ -366,7 +366,7 @@ sequenceDiagram
 
     App->>R: vault.unsealed(src, context=context)
     R->>Src: read the header
-    Note over R: recover the DEK, check the commitment
+    Note over R: recover the DEK, check the commitment and the context tag
     R->>Src: seek to the final chunk and read it
     Note over R: authenticate it as final — the plaintext size is now proven
     R-->>App: reader, with reader.size set

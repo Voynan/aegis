@@ -202,9 +202,11 @@ bridged with `asyncio.to_thread` at acceptable cost.
 ## ADR-0008: Collapse indistinguishable failures into one error
 
 **Status:** accepted — amended by [ADR-0027](#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key)
-(key commitment makes a wrong key distinguishable: `KeyMismatch`) and
+(key commitment makes a wrong key distinguishable: `KeyMismatch`),
 [ADR-0030](#adr-0030-how-a-reader-classifies-truncation-and-when-a-final-chunk-may-be-empty)
-(when `TruncatedFile` is provable)
+(when `TruncatedFile` is provable) and
+[ADR-0074](#adr-0074-bind-each-file-to-its-context-in-the-header) (the context tag makes a wrong
+context distinguishable: `ContextMismatch`)
 
 **Context.** AES-GCM raises the same `InvalidTag` for a wrong key, a wrong context and a
 flipped bit. A friendlier-looking API would expose `WrongKeyError` and `WrongContextError`.
@@ -2235,6 +2237,7 @@ This one can be met, and its evidence can be checked.
 ## ADR-0074: Bind each file to its context in the header
 
 **Status.** Accepted by the maintainer on 2026-12-27. Amends
+[ADR-0008](#adr-0008-collapse-indistinguishable-failures-into-one-error),
 [ADR-0013](#adr-0013-freeze-the-format-at-milestone-m4),
 [ADR-0028](#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block) and
 [ADR-0051](#adr-0051-retain-suite-01-for-the-v1-reference-vectors).
@@ -2270,7 +2273,8 @@ wrapped key to one context, and rotation, which does not know the context, needs
 - A wrong context has its own error. In a caller-held file, a damaged tag gives the same error,
   because nothing wraps the key there.
 - Whoever holds a file's DEK can still replace its content under the same context. A key source
-  that ignores `aad` leaves its files open to the old attack.
+  that ignores `aad` leaves its files open to the old attack. So does caller-held custody once the
+  file's key leaks, because no wrap authenticates the tag there.
 - Every version 1 container that a checkout wrote before this change must be sealed again.
 
 **Alternatives considered.**

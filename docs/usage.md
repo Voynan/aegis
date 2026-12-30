@@ -139,8 +139,8 @@ receipt = reader.receipt         # available once the reader has been read to th
   while obtaining the next chunk, discard the reader. Further reads raise
   `ValueError` so a failed operation cannot look complete.
 - **Errors come early.** Opening an unsealed reader checks the header, recovers the key and
-  verifies the key commitment. With a seekable source, it also authenticates the final chunk.
-  `UnknownKek`, `KeyMismatch` and a truncated seekable file raise at open, before you read a
+  verifies the key commitment and the context tag. With a seekable source, it also authenticates the final chunk.
+  `UnknownKek`, `KeyMismatch`, `ContextMismatch` and a truncated seekable file raise at open, before you read a
   byte.
 - **A reader owns its source after opening.** Closing the reader closes `src`. If
   opening fails, the caller still owns the stream and its position may have changed.
