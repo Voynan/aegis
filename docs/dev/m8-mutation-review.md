@@ -225,5 +225,5 @@ The other three modules did not change.
 | [Envelope tests](../../tests/unit/test_envelope.py) | `81534d031a5a02453f468e18c26bb020b178753e` |
 
 Tests killed 836 of 851 mutants. One new mutant survived that run: it changed the text of a
-rendered key. The assertion now pins the exact text, and the mutant fails it. The other 14
+rendered key. The assertion now pins the exact text. A second run killed 837, and the 14
 survivors are the ones explained above.
