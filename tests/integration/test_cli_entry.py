@@ -1,6 +1,7 @@
 """Contract for both installed ways of invoking the adapter."""
 
 import base64
+import importlib
 import subprocess
 import sys
 from importlib import metadata
@@ -235,3 +236,18 @@ def test_without_click(tmp_path, start, setup, code, expected, absent):
     assert expected in result.stderr
     assert absent not in result.stderr
     assert bool(result.stderr) == bool(expected)
+
+
+@pytest.mark.req("US-018.AC6")
+@pytest.mark.parametrize("stderr", [True, False])
+def test_missing_extra_in_this_process(monkeypatch, capsys, stderr):
+    monkeypatch.delitem(sys.modules, "aegis.cli.__main__")
+    monkeypatch.setitem(sys.modules, "click", None)
+    if not stderr:
+        monkeypatch.setattr(sys, "stderr", None)
+    with pytest.raises(SystemExit) as stopped:
+        importlib.import_module("aegis.cli.__main__")
+    assert stopped.value.code == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert ("aegis-voynan[cli]" in err) is stderr
