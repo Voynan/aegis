@@ -1,4 +1,4 @@
-"""Canonical v1 context encoding and its labelled digest."""
+"""Canonical v2 context encoding and its labelled digest."""
 
 from collections.abc import Mapping
 from hashlib import sha256
@@ -51,7 +51,7 @@ def _encode_value(value: object) -> tuple[int, bytes]:
 
 
 def canonicalize(context: object) -> bytes:
-    """Return the type-tagged v1 encoding of a context mapping."""
+    """Return the type-tagged v2 encoding of a context mapping."""
     if not isinstance(context, Mapping):
         raise _type_error(context, "context")
     entries = []
@@ -74,7 +74,7 @@ def canonicalize(context: object) -> bytes:
 
 
 def context_hash(canonical: bytes) -> bytes:
-    """Hash the context bytes with the v1 domain separator."""
+    """Hash the context bytes with the v2 domain separator."""
     digest = sha256(L_CTX)
     digest.update(canonical)
     return digest.digest()

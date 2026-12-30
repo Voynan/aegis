@@ -25,7 +25,7 @@ def test_pipe_reader(fragmented_reader):
     src = fragmented_reader(blob, [7, 113])
     reader = VAULT.unsealed(src, context={})
     assert reader is not None
-    assert src.position == 139
+    assert src.position == 171
     assert not reader.seekable()
     assert reader.size is None
     with pytest.raises(UnsupportedOperation):
@@ -48,10 +48,10 @@ def test_pipe_reader_validates_at_open():
     with pytest.raises(UsageError):
         VAULT.unsealed(src, context={"invalid": 0.5})
     assert src.tell() == 0
-    src = Pipe(blob[:138] + bytes([blob[138] ^ 1]) + blob[139:])
+    src = Pipe(blob[:170] + bytes([blob[170] ^ 1]) + blob[171:])
     with pytest.raises(KeyMismatch):
         VAULT.unsealed(src, context={})
-    assert src.tell() == 139
+    assert src.tell() == 171
 
 
 @pytest.mark.req("US-012.AC3")
@@ -72,7 +72,7 @@ def test_seekable_open_truncation():
     from aegis import TruncatedFile
 
     blob = VAULT.seal_bytes(bytes(65537), context={})
-    for bad in [blob[:139], blob[:140], blob[:154], blob[:-17]]:
+    for bad in [blob[:171], blob[:172], blob[:186], blob[:-17]]:
         with pytest.raises(TruncatedFile):
             VAULT.unsealed(BytesIO(bad), context={})
 
@@ -84,11 +84,11 @@ def test_short_tail_diagnosis(tail):
 
     full = VAULT.seal_bytes(bytes(2 * 65536), context={})
     longer = VAULT.seal_bytes(bytes(2 * 65536 + 1), context={})
-    cut = longer[: 139 + 2 * 65552 + tail]
+    cut = longer[: 171 + 2 * 65552 + tail]
     damaged = bytearray(cut)
-    damaged[139 + 2 * 65552 - 1] ^= 1
+    damaged[171 + 2 * 65552 - 1] ^= 1
     for data, error in [
-        (full[: 139 + tail], TruncatedFile),
+        (full[: 171 + tail], TruncatedFile),
         (cut, TruncatedFile),
         (full + bytes(tail), UnsealFailed),
         (damaged, UnsealFailed),
@@ -113,8 +113,8 @@ def test_seekable_open_limit_and_empty_final():
 
         def seek(self, offset, whence=0):
             if whence == 2:
-                return 139 + 65552 * 2**32 + self.tail
-            if offset >= 139:
+                return 171 + 65552 * 2**32 + self.tail
+            if offset >= 171:
                 pytest.fail("Oversized input must fail before reading body blocks")
             return super().seek(offset, whence)
 
@@ -253,7 +253,7 @@ def test_failed_open_leaves_source_with_caller():
 @pytest.mark.parametrize("stream_type", [Pipe, BytesIO])
 def test_readinto_releases_buffer_even_on_failure(stream_type):
     blob = bytearray(VAULT.seal_bytes(b"d" * 131073, context={}))
-    blob[139 + 65552] ^= 1
+    blob[171 + 65552] ^= 1
     with VAULT.unsealed(stream_type(blob), context={}) as reader:
         buf = bytearray(100000)
         with pytest.raises(UnsealFailed) as failure:

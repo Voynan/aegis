@@ -200,10 +200,10 @@ def test_distinct_bindings(left, right):
 @pytest.mark.parametrize(
     ("canonical_hex", "expected_hex"),
     [
-        ("", "742832077924da00f77ca662e4726bfbfa286e506f33817e64fd35de13304130"),
+        ("", "12260ab78065270c4e420513bacac81a9a6fb89eca33445699d3515ee0a92fca"),
         (
             "0000000161040000000101",
-            "cfd1cab31f83d297b5b57f1a755282a71bb02d63bf9b299de494e1b7a0ae344c",
+            "36e602d5d09b94e5c049da570c86c8b457ed946ba122ba2d0b40e2d5ec3399e6",
         ),
     ],
 )

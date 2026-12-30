@@ -1,4 +1,4 @@
-"""v1 header I/O and unauthenticated size geometry."""
+"""v2 header I/O and unauthenticated size geometry."""
 
 from io import BytesIO
 
@@ -15,7 +15,7 @@ def header(mode=0):
         if not mode
         else fmt.CustodyRecord(b"K" * 16, bytes(48 if mode == 1 else 2))
     )
-    return fmt.Header(fmt.Core(mode, bytes(32), bytes(32), length), record)
+    return fmt.Header(fmt.Core(mode, bytes(32), bytes(32), bytes(32), length), record)
 
 
 @pytest.mark.req("US-010.AC1")
@@ -35,12 +35,12 @@ def test_staged_header(mode, fragmented_reader):
         (b"", errors.NotAnAegisFile, 0),
         (b"wrong", errors.NotAnAegisFile, 1),
         (b"AE", errors.MalformedHeader, 2),
-        (b"AEG\0\2test", errors.UnsupportedVersion, 5),
-        (b"AEG\0\1\2x", errors.UnsupportedVersion, 6),
+        (b"AEG\0\3test", errors.UnsupportedVersion, 5),
+        (b"AEG\0\2\2x", errors.UnsupportedVersion, 6),
         (header().to_bytes()[:60], errors.MalformedHeader, 60),
-        (header().to_bytes()[:71] + b"\xff\xffmore", errors.MalformedHeader, 73),
-        (header(1).to_bytes()[:-1], errors.MalformedHeader, 138),
-        (header(2).to_bytes()[:-1] + b"\1", errors.MalformedHeader, 99),
+        (header().to_bytes()[:103] + b"\xff\xffmore", errors.MalformedHeader, 105),
+        (header(1).to_bytes()[:-1], errors.MalformedHeader, 170),
+        (header(2).to_bytes()[:-1] + b"\1", errors.MalformedHeader, 131),
     ],
 )
 def test_staged_header_errors(data, error, consumed, fragmented_reader):
@@ -84,7 +84,7 @@ def test_info_geometry(mode, length, counts):
     raw = header(mode).to_bytes()
     result = info.inspect(BytesIO(raw + bytes(length)))
     assert result is not None
-    assert (result.version, result.suite, result.custody) == (1, 1, mode)
+    assert (result.version, result.suite, result.custody) == (2, 1, mode)
     assert result.key_id == (b"K" * 16 if mode else None)
     assert (result.header_size, result.container_size) == (len(raw), len(raw) + length)
     assert result.size_consistent == (counts is not None)

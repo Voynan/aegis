@@ -36,8 +36,8 @@ def _check_streams(src: BinaryIO, dst: BinaryIO) -> None:
         raise UsageError(field="dst", reason="same_stream")
 
 
-def _body_aad(core: fmt.Core, canonical: bytes) -> bytes:
-    return sha256(fmt.L_HDR + core.to_bytes()).digest() + context_hash(canonical)
+def _body_aad(core: fmt.Core, digest: bytes) -> bytes:
+    return sha256(fmt.L_HDR + core.to_bytes()).digest() + digest
 
 
 def _custody_aad(core: fmt.Core) -> bytes:
@@ -107,14 +107,17 @@ class Vault:
             else:
                 return key
 
-    def _header(self, dek: bytes, salt: bytes, commitment: bytes) -> fmt.Header:
+    def _header(
+        self, dek: bytes, salt: bytes, commitment: bytes, tag: bytes
+    ) -> fmt.Header:
         source = self._source
         if isinstance(source, CallerHeld):
-            return fmt.Header(fmt.Core(0, salt, commitment, 0), None)
+            return fmt.Header(fmt.Core(0, salt, commitment, tag, 0), None)
         if isinstance(source, _LocalKeys):
-            core = fmt.Core(1, salt, commitment, fmt.LOCAL_CUSTODY_LEN)
+            core = fmt.Core(1, salt, commitment, tag, fmt.LOCAL_CUSTODY_LEN)
         else:
-            core = fmt.Core(2, salt, commitment, fmt.PAYLOAD_OFFSET + source.capacity)
+            size = fmt.PAYLOAD_OFFSET + source.capacity
+            core = fmt.Core(2, salt, commitment, tag, size)
         return fmt.Header(core, self._wrap_record(core, dek))
 
     def _wrap_record(self, core: fmt.Core, dek: bytes) -> fmt.CustodyRecord:
@@ -137,10 +140,12 @@ class Vault:
         self, src: BinaryIO, canonical: bytes, dek: bytes, salt: bytes
     ) -> Generator[bytes, None, Receipt]:
         keys = envelope.schedule(dek, salt)
-        header = self._header(dek, salt, keys.commitment)
+        digest = context_hash(canonical)
+        tag = envelope.context_tag(dek, salt, digest)
+        header = self._header(dek, salt, keys.commitment, tag)
         yield header.to_bytes()
         size = 0
-        aad = _body_aad(header.core, canonical)
+        aad = _body_aad(header.core, digest)
         for block in stream.iter_encrypt(keys.body_key, keys.nonce_prefix, aad, src):
             size += len(block) - stream.TAG_SIZE
             yield block
@@ -182,7 +187,8 @@ class Vault:
         dek = self._recover(header, key)
         keys = envelope.schedule(dek, header.core.salt)
         envelope.check_commitment(keys.commitment, header.core.commitment)
-        return keys.body_key, keys.nonce_prefix, _body_aad(header.core, canonical)
+        digest = context_hash(canonical)
+        return keys.body_key, keys.nonce_prefix, _body_aad(header.core, digest)
 
     def _recover(self, header: fmt.Header, key: bytes | None) -> bytes:
         source, record = self._source, header.record

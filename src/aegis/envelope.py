@@ -1,4 +1,4 @@
-"""Deterministic v1 file-key derivation and local custody."""
+"""Deterministic v2 file-key derivation and local custody."""
 
 import hmac
 from hashlib import sha256
@@ -14,7 +14,7 @@ from .errors import KeyMismatch
 
 
 class FileKeys(NamedTuple):
-    """Per-file outputs in v1 schedule order."""
+    """Per-file outputs in v2 schedule order."""
 
     body_key: bytes
     nonce_prefix: bytes
@@ -43,8 +43,13 @@ def check_commitment(actual: bytes, expected: bytes) -> None:
         raise KeyMismatch(reason="commitment")
 
 
+def context_tag(dek: bytes, salt: bytes, digest: bytes) -> bytes:
+    """Bind the file to the hash of its canonical context."""
+    return _derive(dek, salt, fmt.INFO_CONTEXT + digest, 32)
+
+
 def kek_id(kek: bytes) -> bytes:
-    """Return the v1 identifier of a local KEK."""
+    """Return the identifier of a local KEK."""
     return sha256(fmt.L_KEK_ID + kek).digest()[:16]
 
 

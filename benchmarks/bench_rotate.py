@@ -33,8 +33,8 @@ def test_rotation_cpu(benchmark):
     vault = Vault(key=BytesKey(primary, previous=[previous]))
     new_only = Vault(key=BytesKey(primary))
     original = Vault(key=BytesKey(previous)).seal_bytes(data, context={})
-    old = original[:139]
-    expected_journal = rotate._journal_bytes(old[73:])
+    old = original[:171]
+    expected_journal = rotate._journal_bytes(old[105:])
     outcome, header, journal = benchmark.pedantic(
         _rotate_header,
         args=(vault._rotation(), old),
@@ -43,13 +43,13 @@ def test_rotation_cpu(benchmark):
         warmup_rounds=100,
     )
     assert outcome == "rotated"
-    assert len(header) == 139
-    assert header[:73] == old[:73]
-    assert header[73:] != old[73:]
+    assert len(header) == 171
+    assert header[:105] == old[:105]
+    assert header[105:] != old[105:]
     assert len(journal) == 116
     assert journal == expected_journal
-    assert old == original[:139]
-    assert new_only.unseal_bytes(header + original[139:], context={}) == data
+    assert old == original[:171]
+    assert new_only.unseal_bytes(header + original[171:], context={}) == data
     if not benchmark.disabled:
         samples = benchmark.stats.stats.data
         assert len(samples) >= 20_000

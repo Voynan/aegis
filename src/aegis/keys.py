@@ -151,7 +151,7 @@ class CallerHeld:
 
 
 class KeySource(Protocol):
-    """External custody over opaque wrapped keys and v1 associated data."""
+    """External custody over opaque wrapped keys and v2 associated data."""
 
     key_id: bytes
     capacity: int

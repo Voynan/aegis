@@ -33,14 +33,14 @@ def test_seal_material(mode, custody_source, monkeypatch, partial_sink):
         receipt = vault.seal(BytesIO(DATA), dst, context=CTX)
         assert receipt is not None
         raw = bytes(dst.data)
-        core = fmt.Core.from_bytes(raw[:73])
-        header_len = 73 + core.custody_len
+        core = fmt.Core.from_bytes(raw[:105])
+        header_len = 105 + core.custody_len
         header = fmt.Header.from_bytes(raw[:header_len])
         filekeys = envelope.schedule(dek, salt)
         assert (core.salt, core.commitment) == (salt, filekeys.commitment)
-        aad = sha256(fmt.L_HDR + raw[:73]).digest() + context.context_hash(
-            context.canonicalize(CTX)
-        )
+        digest = context.context_hash(context.canonicalize(CTX))
+        assert core.context_tag == envelope.context_tag(dek, salt, digest)
+        aad = sha256(fmt.L_HDR + raw[:105]).digest() + digest
         assert (
             stream.decrypt_chunk(
                 stream.body_cipher(filekeys.body_key),
@@ -55,7 +55,7 @@ def test_seal_material(mode, custody_source, monkeypatch, partial_sink):
         assert (receipt.size, receipt.algorithm, receipt.version) == (
             len(DATA),
             "AES-256-GCM/STREAM",
-            1,
+            2,
         )
         assert receipt.key == (dek if mode == "caller" else None)
         assert receipt.key_id == (header.record.key_id if header.record else None)
@@ -69,7 +69,7 @@ def test_seal_material(mode, custody_source, monkeypatch, partial_sink):
                 source.unwrap(
                     header.record.key_id,
                     header.record.payload,
-                    sha256(fmt.L_CUSTODY + raw[:73]).digest(),
+                    sha256(fmt.L_CUSTODY + raw[:105]).digest(),
                 )
                 == dek
             )
@@ -124,7 +124,7 @@ def test_open_order_header(custody_source, sealed, opened, expected):
     dst = BytesIO()
     Vault(key=custody_source[sealed]).seal(BytesIO(DATA), dst, context=CTX)
     raw = bytearray(dst.getvalue())
-    header_len = 73 + int.from_bytes(raw[71:73], "big")
+    header_len = 105 + int.from_bytes(raw[103:105], "big")
     if opened == "damaged":
         raw[header_len - 1] ^= 1
         source = custody_source["local"]
@@ -220,7 +220,7 @@ def test_external_contract_recovery(fake_kms, result):
             assert exc.value.reason == (
                 "commitment" if result == bytes(32) else "unwrap"
             )
-        assert blob.tell() == 73 + 18 + fake_kms.capacity
+        assert blob.tell() == 105 + 18 + fake_kms.capacity
         assert not dst.getvalue()
 
 
@@ -271,7 +271,7 @@ def test_previous_key_opens_old_files_but_never_wraps_new_files():
 
 @pytest.mark.req("US-011.AC3")
 @pytest.mark.parametrize(
-    ("offset", "error"), [(73, errors.UnknownKek), (91, errors.KeyMismatch)]
+    ("offset", "error"), [(105, errors.UnknownKek), (123, errors.KeyMismatch)]
 )
 def test_external_rejected_record(fake_kms, offset, error):
     vault = aegis.Vault(key=fake_kms)
@@ -281,7 +281,7 @@ def test_external_rejected_record(fake_kms, offset, error):
     with pytest.raises(error) as exc:
         vault.unseal(src, dst, context=CTX)
     assert type(exc.value) is error
-    assert src.tell() == 73 + 18 + fake_kms.capacity
+    assert src.tell() == 105 + 18 + fake_kms.capacity
     assert not dst.getvalue()
 
 

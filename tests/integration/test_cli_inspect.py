@@ -18,9 +18,9 @@ def fields(output):
 @pytest.mark.parametrize(
     ("mode", "label", "header"),
     [
-        ("caller", "caller-held", 73),
-        ("local", "local KEK", 139),
-        ("external", "external", 155),
+        ("caller", "caller-held", 105),
+        ("local", "local KEK", 171),
+        ("external", "external", 187),
     ],
 )
 def test_inspect_without_key(run_cli, tmp_path, custody_source, mode, label, header):
@@ -40,7 +40,7 @@ def test_inspect_without_key(run_cli, tmp_path, custody_source, mode, label, hea
         assert result.returncode == 0
         assert not result.stderr
         info = fields(result.stdout.decode())
-        assert info["version"] == "1"
+        assert info["version"] == "2"
         assert info["suite"].startswith("1 ")
         assert "AES-256-GCM" in info["suite"]
         assert info["custody"] == label
@@ -59,7 +59,7 @@ def test_inspect_without_key(run_cli, tmp_path, custody_source, mode, label, hea
 )
 def test_inspect_sizes(tmp_path, capsys, body, consistent, chunks, plaintext):
     path = tmp_path / "empty"
-    path.write_bytes(b"AEG\x00\x01\x01" + bytes(67 + body))
+    path.write_bytes(b"AEG\x00\x02\x01" + bytes(99 + body))
     assert main(["inspect", str(path)]) == 0
     info = fields(capsys.readouterr().out)
     assert info["size consistent"] == consistent
@@ -70,7 +70,7 @@ def test_inspect_sizes(tmp_path, capsys, body, consistent, chunks, plaintext):
 @pytest.mark.req("US-018.AC5")
 @pytest.mark.parametrize(
     ("args", "payload", "code"),
-    [([], b"", 3), ([], b"AEG\x00\x02", 3), ([], b"AE", 3), (["missing"], b"", 6)],
+    [([], b"", 3), ([], b"AEG\x00\x03", 3), ([], b"AE", 3), (["missing"], b"", 6)],
 )
 def test_cli_status(run_cli, args, payload, code):
     result = run_cli("inspect", *args, data=payload)
@@ -90,7 +90,7 @@ def test_cli_status(run_cli, args, payload, code):
         (aegis.UsageError(field="key", reason="custody"), 2),
         (aegis.MalformedHeader(field="core", reason="short"), 3),
         (aegis.NotAnAegisFile(reason="empty"), 3),
-        (aegis.UnsupportedVersion(version=2), 3),
+        (aegis.UnsupportedVersion(version=3), 3),
         (aegis.UnknownKek(file_key_id=bytes(16), available_key_ids=()), 4),
         (aegis.ConfigurationError(field="key", reason="missing"), 5),
         (OSError(), 6),
@@ -104,7 +104,7 @@ def test_cli_status_mapping(error, code):
 def test_inspect_ascii_pipe(run_cli):
     result = run_cli(
         "inspect",
-        data=b"AEG\x00\x01\x01" + bytes(67 + 16),
+        data=b"AEG\x00\x02\x01" + bytes(99 + 16),
         env={"PYTHONIOENCODING": "ascii"},
     )
     assert result.returncode == 0

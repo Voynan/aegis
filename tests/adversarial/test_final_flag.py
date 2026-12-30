@@ -235,5 +235,5 @@ def test_every_public_reader_reports_a_boundary_cut(operation, kept, tmp_path):
     vault = Vault(key=BytesKey(KEY))
     blob = vault.seal_bytes(bytes(3 * SEGMENT), context={})
     with pytest.raises(TruncatedFile) as caught:
-        operation(vault, blob[: 139 + kept * BLOCK], tmp_path)
+        operation(vault, blob[: 171 + kept * BLOCK], tmp_path)
     assert type(caught.value) is TruncatedFile

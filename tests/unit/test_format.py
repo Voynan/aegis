@@ -1,4 +1,4 @@
-"""Literal v1 layouts and rejection order, independent of serializer output."""
+"""Literal v2 layouts and rejection order, independent of serializer output."""
 
 from dataclasses import FrozenInstanceError, replace
 
@@ -9,7 +9,7 @@ from aegis.errors import MalformedHeader, NotAnAegisFile, UnsupportedVersion
 
 LAYOUT = {
     "MAGIC": b"AEG\x00",
-    "VERSION": 1,
+    "VERSION": 2,
     "SUITE": 1,
     "MAGIC_OFFSET": 0,
     "VERSION_OFFSET": 4,
@@ -17,23 +17,25 @@ LAYOUT = {
     "CUSTODY_OFFSET": 6,
     "SALT_OFFSET": 7,
     "COMMITMENT_OFFSET": 39,
-    "CUSTODY_LEN_OFFSET": 71,
-    "RECORD_OFFSET": 73,
+    "CONTEXT_TAG_OFFSET": 71,
+    "CUSTODY_LEN_OFFSET": 103,
+    "RECORD_OFFSET": 105,
     "KEY_ID_OFFSET": 0,
     "PAYLOAD_LEN_OFFSET": 16,
     "PAYLOAD_OFFSET": 18,
-    "CORE_LEN": 73,
+    "CORE_LEN": 105,
     "LOCAL_CUSTODY_LEN": 66,
     "LOCAL_PAYLOAD_LEN": 48,
     "MAX_CUSTODY_LEN": 4096,
-    "L_HDR": b"aegis-hdr-v1\x00",
-    "L_CTX": b"aegis-ctx-v1\x00",
-    "L_CUSTODY": b"aegis-custody-v1\x00",
+    "L_HDR": b"aegis-hdr-v2\x00",
+    "L_CTX": b"aegis-ctx-v2\x00",
+    "L_CUSTODY": b"aegis-custody-v2\x00",
     "L_KEK_ID": b"aegis-kek-id\x00",
-    "INFO_BODY_KEY": b"aegis-body-key-v1",
-    "INFO_NONCE_PREFIX": b"aegis-nonce-prefix-v1",
-    "INFO_COMMITMENT": b"aegis-commitment-v1",
-    "INFO_DEK_WRAP": b"aegis-dek-wrap-v1",
+    "INFO_BODY_KEY": b"aegis-body-key-v2",
+    "INFO_NONCE_PREFIX": b"aegis-nonce-prefix-v2",
+    "INFO_COMMITMENT": b"aegis-commitment-v2",
+    "INFO_CONTEXT": b"aegis-context-v2",
+    "INFO_DEK_WRAP": b"aegis-dek-wrap-v2",
 }
 
 
@@ -47,7 +49,7 @@ def test_layout_constants(name, literal):
 
 
 M = b"AEG\x00"
-PREFIX = M + b"\x01\x01"
+PREFIX = M + b"\x02\x01"
 
 PREFIX_ERRORS = [
     (b"", NotAnAegisFile, {"reason": "empty"}),
@@ -57,16 +59,21 @@ PREFIX_ERRORS = [
         for n in (1, 2, 3)
     ),
     (M, MalformedHeader, {"reason": "short", "field": "version"}),
-    (M + b"\x01", MalformedHeader, {"reason": "short", "field": "suite"}),
+    (M + b"\x02", MalformedHeader, {"reason": "short", "field": "suite"}),
     *(
-        (M + b"\x02" + tail, UnsupportedVersion, {"version": 2, "suite": None})
-        for tail in (b"", b"\xff" * 80)
+        (
+            M + bytes([version]) + tail,
+            UnsupportedVersion,
+            {"version": version, "suite": None},
+        )
+        for version in (0, 1, 3)
+        for tail in (b"", b"\xff" * 112)
     ),
     *(
         (
-            M + b"\x01" + bytes([suite]),
+            M + b"\x02" + bytes([suite]),
             UnsupportedVersion,
-            {"version": 1, "suite": suite},
+            {"version": 2, "suite": suite},
         )
         for suite in (0, 2)
     ),
@@ -76,7 +83,7 @@ PREFIX_ERRORS = [
 @pytest.mark.req("US-005.AC2")
 def test_prefix_boundary():
     assert fmt.check_magic(M) is None
-    assert fmt.check_version(M + b"\x01") is None
+    assert fmt.check_version(M + b"\x02") is None
     assert fmt.check_suite(PREFIX) is None
 
 
@@ -95,11 +102,12 @@ def test_prefix_failure(data, expected, attrs):
 
 S = bytes(range(32))
 C = bytes(range(32, 64))
+T = bytes(range(64, 96))
 K = b"k" * 16
 
 
 def core_bytes(mode, size):
-    return PREFIX + bytes([mode]) + S + C + size.to_bytes(2, "big")
+    return PREFIX + bytes([mode]) + S + C + T + size.to_bytes(2, "big")
 
 
 BAD_PAIRS = [
@@ -120,7 +128,7 @@ BAD_PAIRS = [
 )
 def test_core_bytes(mode, size):
     raw = core_bytes(mode, size)
-    core = fmt.Core(mode, S, C, size)
+    core = fmt.Core(mode, S, C, T, size)
     assert core.to_bytes() == raw
     assert fmt.Core.from_bytes(raw) == core
     with pytest.raises(FrozenInstanceError):
@@ -142,11 +150,11 @@ def test_core_prefix(data, expected, attrs):
 
 
 @pytest.mark.req("US-005.AC3")
-@pytest.mark.parametrize("length", [*range(6, 73), 74])
+@pytest.mark.parametrize("length", [*range(6, 105), 106])
 def test_core_length(length):
     raw = (core_bytes(0, 0) + b"x")[:length]
     check_malformed(
-        lambda: fmt.Core.from_bytes(raw), "core", "short" if length < 73 else "excess"
+        lambda: fmt.Core.from_bytes(raw), "core", "short" if length < 105 else "excess"
     )
 
 
@@ -155,7 +163,7 @@ def test_core_length(length):
 def test_invalid_core(mode, size):
     field = "custody" if mode == 3 else "custody_len"
     check_malformed(lambda: fmt.Core.from_bytes(core_bytes(mode, size)), field)
-    check_malformed(fmt.Core(mode, S, C, size).to_bytes, field)
+    check_malformed(fmt.Core(mode, S, C, T, size).to_bytes, field)
 
 
 @pytest.mark.req("US-005.AC3")
@@ -164,7 +172,7 @@ def test_invalid_core(mode, size):
     [
         *(
             (key, bytes(length))
-            for key in ("salt", "commitment")
+            for key in ("salt", "commitment", "context_tag")
             for length in (31, 33)
         ),
         ("custody_len", -1),
@@ -172,27 +180,27 @@ def test_invalid_core(mode, size):
     ],
 )
 def test_invalid_core_write(field, value):
-    bad = replace(fmt.Core(2, S, C, 19), **{field: value})
+    bad = replace(fmt.Core(2, S, C, T, 19), **{field: value})
     check_malformed(bad.to_bytes, field)
 
 
 def valid_headers():
     return [
-        (fmt.Header(fmt.Core(0, S, C, 0), None), core_bytes(0, 0)),
+        (fmt.Header(fmt.Core(0, S, C, T, 0), None), core_bytes(0, 0)),
         (
-            fmt.Header(fmt.Core(1, S, C, 66), fmt.CustodyRecord(K, b"w" * 48)),
+            fmt.Header(fmt.Core(1, S, C, T, 66), fmt.CustodyRecord(K, b"w" * 48)),
             core_bytes(1, 66) + K + b"\x00\x30" + b"w" * 48,
         ),
         (
-            fmt.Header(fmt.Core(2, S, C, 19), fmt.CustodyRecord(K, b"\x00")),
+            fmt.Header(fmt.Core(2, S, C, T, 19), fmt.CustodyRecord(K, b"\x00")),
             core_bytes(2, 19) + K + b"\x00\x01\x00",
         ),
         (
-            fmt.Header(fmt.Core(2, S, C, 22), fmt.CustodyRecord(K, b"x\x00")),
+            fmt.Header(fmt.Core(2, S, C, T, 22), fmt.CustodyRecord(K, b"x\x00")),
             core_bytes(2, 22) + K + b"\x00\x02x\x00\x00\x00",
         ),
         (
-            fmt.Header(fmt.Core(2, S, C, 4096), fmt.CustodyRecord(K, b"w" * 4078)),
+            fmt.Header(fmt.Core(2, S, C, T, 4096), fmt.CustodyRecord(K, b"w" * 4078)),
             core_bytes(2, 4096) + K + b"\x0f\xee" + b"w" * 4078,
         ),
     ]
@@ -205,7 +213,7 @@ def valid_headers():
 def test_exact_header(header, raw):
     assert header.to_bytes() == raw
     assert fmt.Header.from_bytes(raw) == header
-    assert len(raw) == 73 + header.core.custody_len
+    assert len(raw) == 105 + header.core.custody_len
     with pytest.raises(FrozenInstanceError):
         header.record = None
     if header.record is not None:
@@ -240,8 +248,8 @@ def test_header_bad_declaration(mode, size):
     check_malformed(lambda: fmt.Header.from_bytes(core_bytes(mode, size)), field)
 
 
-LOCAL = fmt.Core(1, S, C, 66)
-EXTERNAL = fmt.Core(2, S, C, 22)
+LOCAL = fmt.Core(1, S, C, T, 66)
+EXTERNAL = fmt.Core(2, S, C, T, 22)
 RECORD = fmt.CustodyRecord(K, b"w" * 48)
 
 
@@ -249,7 +257,7 @@ RECORD = fmt.CustodyRecord(K, b"w" * 48)
 @pytest.mark.parametrize(
     ("core", "record", "field"),
     [
-        (fmt.Core(0, S, C, 0), RECORD, "record"),
+        (fmt.Core(0, S, C, T, 0), RECORD, "record"),
         (LOCAL, None, "record"),
         (EXTERNAL, None, "record"),
         (LOCAL, fmt.CustodyRecord(K, bytes(47)), "payload_len"),

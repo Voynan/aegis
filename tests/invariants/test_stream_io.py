@@ -10,9 +10,14 @@ from aegis.format import Core, CustodyRecord, Header
 
 ARGS = bytes(range(32)), bytes(range(7)), bytes(range(64))
 HEADERS = (
-    Header(Core(0, bytes(32), bytes(32), 0), None),
-    Header(Core(1, bytes(32), bytes(32), 66), CustodyRecord(b"k" * 16, bytes(48))),
-    Header(Core(2, bytes(32), bytes(32), 100), CustodyRecord(b"k" * 16, b"wrap")),
+    Header(Core(0, bytes(32), bytes(32), bytes(32), 0), None),
+    Header(
+        Core(1, bytes(32), bytes(32), bytes(32), 66),
+        CustodyRecord(b"k" * 16, bytes(48)),
+    ),
+    Header(
+        Core(2, bytes(32), bytes(32), bytes(32), 100), CustodyRecord(b"k" * 16, b"wrap")
+    ),
 )
 
 
@@ -33,7 +38,7 @@ def test_overhead(n):
     length = sum(map(len, stream.iter_encrypt(*ARGS, BytesIO(bytes(n)))))
     for header in HEADERS:
         assert len(header.to_bytes()) + length - n == (
-            73 + header.core.custody_len + 16 * max(1, (n + 65535) // 65536)
+            105 + header.core.custody_len + 16 * max(1, (n + 65535) // 65536)
         )
 
 

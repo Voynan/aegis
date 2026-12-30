@@ -131,13 +131,13 @@ def test_rotate_rejection(protected_path, rotating_kms, fault, error, reason):
     if fault == "core":
         blob[6] = 3
     elif fault == "short":
-        del blob[154:]
+        del blob[186:]
     elif fault == "id":
-        blob[73] ^= 1
+        blob[105] ^= 1
     elif fault == "forged":
-        blob[73:89] = ring.key_id
+        blob[105:121] = ring.key_id
     elif fault == "tag":
-        blob[91] ^= 1
+        blob[123] ^= 1
     elif fault == "capacity":
         ring.capacity += 1
     elif fault == "commitment":
@@ -168,9 +168,9 @@ def test_rotate_replaces_record(tmp_path, rotating_kms, n):
     path.write_bytes(before)
     assert vault.rotate(path) == RotationResult("rotated", False)
     after = path.read_bytes()
-    assert after[:73] == before[:73]
-    assert after[73 : 73 + n] != before[73 : 73 + n]
-    assert after[73 + n :] == before[73 + n :]
+    assert after[:105] == before[:105]
+    assert after[105 : 105 + n] != before[105 : 105 + n]
+    assert after[105 + n :] == before[105 + n :]
     assert current.unseal_bytes(after, context=CTX) == DATA
     with pytest.raises(UnknownKek):
         old.unseal_bytes(after, context=CTX)

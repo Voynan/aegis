@@ -33,7 +33,7 @@ def test_vault_first_byte(fragmented_reader):
         vault.unseal(src, dst, context={})
     assert type(exc.value) is UnsealFailed
     assert dst.getvalue() == data[: 2 * 65536]
-    assert dst.positions[0] == 139 + 2 * 65552
+    assert dst.positions[0] == 171 + 2 * 65552
 
 
 @pytest.mark.req("US-011.AC5")

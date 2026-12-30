@@ -46,7 +46,7 @@ def _raw_case(operation, data):
 
 def _public_case(vault, operation, data):
     size = len(data)
-    encoded_size = 139 + size + 16 * (size // _SEGMENT)
+    encoded_size = 171 + size + 16 * (size // _SEGMENT)
     if operation == "unseal":
         prepared = BytesIO()
         receipt = vault.seal(BytesIO(data), prepared, context={})
