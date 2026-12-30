@@ -5,6 +5,7 @@ import logging
 from .errors import (
     AegisError,
     ConfigurationError,
+    ContextMismatch,
     FormatError,
     KeyMismatch,
     MalformedHeader,
@@ -25,6 +26,7 @@ __all__ = [
     "BytesKey",
     "CallerHeld",
     "ConfigurationError",
+    "ContextMismatch",
     "EnvKey",
     "FileInfo",
     "FileKey",

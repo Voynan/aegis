@@ -20,6 +20,7 @@ from aegis import errors
         (errors.UnknownKek, errors.AegisError),
         (errors.UnsealFailed, errors.AegisError),
         (errors.KeyMismatch, errors.UnsealFailed),
+        (errors.ContextMismatch, errors.UnsealFailed),
         (errors.TruncatedFile, errors.UnsealFailed),
         (errors.UsageError, errors.AegisError),
     ],
@@ -62,6 +63,16 @@ def test_unsupported_format_metadata(args, expected):
     assert (error.version, error.suite, error.reason) == expected
 
 
+@pytest.mark.req("US-004.AC2")
+@pytest.mark.parametrize(
+    ("version", "suite", "advised"),
+    [(0, None, False), (1, None, False), (3, None, True), (2, 9, True)],
+)
+def test_upgrade_advice(version, suite, advised):
+    error = errors.UnsupportedVersion(version=version, suite=suite)
+    assert ("upgrade" in str(error)) is advised
+
+
 @pytest.mark.req("US-004.AC3")
 @pytest.mark.parametrize(
     ("ids", "mode"), [((b"a" * 16,), None), ((), 1), ((b"a" * 16, b"b" * 16), 2)]
@@ -82,6 +93,7 @@ def test_unknown_kek(ids, mode):
     ("error", "expected"),
     [
         (errors.UnsealFailed(), "authentication"),
+        (errors.ContextMismatch(), "context"),
         (errors.TruncatedFile(), "truncated"),
         (errors.KeyMismatch(reason="unwrap"), "unwrap"),
         (errors.KeyMismatch(reason="commitment"), "commitment"),
@@ -133,6 +145,7 @@ def test_safe_rendering():
         errors.NotAnAegisFile(reason="magic"),
         errors.UnsealFailed(),
         errors.KeyMismatch(reason="unwrap"),
+        errors.ContextMismatch(),
         errors.TruncatedFile(),
     ):
         for text in (str(error), repr(error)):
@@ -155,6 +168,7 @@ def test_safe_rendering():
         ),
         errors.UnsealFailed(),
         errors.KeyMismatch(reason="unwrap"),
+        errors.ContextMismatch(),
         errors.TruncatedFile(),
         errors.UsageError(
             field="value", reason="type", type_name="IntEnum", hint="int(v)"

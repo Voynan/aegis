@@ -51,6 +51,8 @@ class UnsupportedVersion(FormatError):  # noqa: N818 - public name in architectu
     def __init__(self, *, version: int, suite: int | None = None) -> None:
         self.version = version
         self.suite = suite
+        if version < 2:
+            self._message = "Unsupported file version. No Aegis release wrote it."
         super().__init__(reason="version" if suite is None else "suite")
 
 
@@ -82,9 +84,11 @@ class UnknownKek(AegisError):  # noqa: N818 - public name in architecture § 9
 
 
 class UnsealFailed(AegisError):  # noqa: N818 - public name in architecture § 9
-    """Authentication failed, due to a context mismatch or damaged data."""
+    """The encrypted data is damaged, was changed, or cannot be opened as given."""
 
-    _message = "Body authentication failed. Check the context and file integrity."
+    _message = (
+        "Body authentication failed. The encrypted data is damaged or was changed."
+    )
 
     def __init__(self) -> None:
         super().__init__(reason="authentication")
@@ -99,6 +103,18 @@ class KeyMismatch(UnsealFailed):
         if reason not in ("unwrap", "commitment"):
             raise ValueError("Invalid key mismatch reason")
         AegisError.__init__(self, reason=reason)
+
+
+class ContextMismatch(UnsealFailed):
+    """The key is right, but the file belongs to another context."""
+
+    _message = (
+        "The context does not match this file. In a caller-held file, "
+        "a damaged header gives the same error."
+    )
+
+    def __init__(self) -> None:
+        AegisError.__init__(self, reason="context")
 
 
 class TruncatedFile(UnsealFailed):
