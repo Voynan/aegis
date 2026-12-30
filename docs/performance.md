@@ -117,8 +117,8 @@ Notes:
   [Streaming outcomes](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
 - P6 is already implied by [file-format.md § 4.1](file-format.md#41-framing); listing it here
   makes size accounting a named promise.
-- **Rotation is `fsync`-bound, not CPU-bound.** P8 bounds the CPU; the wall-clock cost of
-  rotating a tree is dominated by a few `fsync`s per file (the journal of
+- **Rotation is bound by syncs, not by CPU.** P8 bounds the CPU; the wall-clock cost of
+  rotating a tree is dominated by a few syncs per file (the journal of
   [ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)),
   so it scales with the number of files, never with their size. That is deliberately not a
   throughput objective: it measures the disk.
@@ -207,6 +207,20 @@ each of 20,000 samples parsed the same old local header, verified and replaced
 its record, and encoded the new header and journal. The timed section excludes
 fixture creation, body copying, filesystem operations and provider calls.
 Release checks still require both reference runners.
+
+### Cost of a full sync on macOS
+
+macOS keeps data in the drive's cache after `fsync`, so `rotate` and `unseal_to_path` use
+`F_FULLFSYNC` there ([ADR-0077](decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)).
+On 2026-12-29, on an Apple M1 with its internal drive, macOS 27.2.1 and CPython 3.11.17, two rounds of
+60 files of 1 KB each gave these medians per file:
+
+| Call | `fsync` | `F_FULLFSYNC` |
+| --- | --- | --- |
+| `rotate`, local KEK | 0.42 and 0.70 ms | 10.8 and 12.4 ms |
+| `unseal_to_path` | 0.31 and 0.38 ms | 8.9 and 9.0 ms |
+
+The host was not idle. Other systems use `fsync` as before.
 
 ### M8 measurements
 

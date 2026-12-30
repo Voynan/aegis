@@ -47,7 +47,7 @@ directly and will find Aegis' opinions constraining. That is the intended trade.
 | **Mandatory context binding** | Every blob is cryptographically bound to its record. User 42's ciphertext will not open as user 99. |
 | **Key commitment** | A file opens under exactly one key, checked before its contents are read. A wrong key is reported as a wrong key. |
 | **Key rotation without re-encrypting file bodies** | In-place rotation rewrites a small custody record per file, 66 bytes for a local key, without reading the body. On object stores, `rewrap` streams a complete copy and preserves every encrypted body byte. |
-| **Bring your own KMS** | Two methods over AWS KMS, Google Cloud KMS, Vault or an HSM, and the master key never enters your process. The format stores whatever they return, up to 4 KiB. |
+| **Bring your own KMS** | Two methods over AWS KMS, Google Cloud KMS, Vault or an HSM, and the master key never enters your process. The format stores whatever they return, up to 4,078 bytes. |
 | **Truncation detection** | Cutting a file short is detected, not silently accepted as a shorter file. |
 | **A precise error hierarchy** | Actionable exceptions. No blanket `except Exception`, ever, anywhere in the library. |
 | **Secrets that resist logging** | `repr()` of every object that touches key material is redacted. No exception message contains a key or plaintext. |

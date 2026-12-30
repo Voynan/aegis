@@ -215,16 +215,17 @@ fails to unwrap, and so does a record whose core was changed.
 
 ```
 custody_aad = SHA256(b"aegis-custody-v2\x00" ‖ header_core)
-payload     = source.wrap(DEK, custody_aad)          # 1 … source.capacity bytes
-record      = source.key_id ‖ u16be(len(payload)) ‖ payload ‖ zeros(source.capacity − len(payload))
+key_id, payload = source.wrap(DEK, custody_aad)      # payload: 1 … source.capacity bytes
+record      = key_id ‖ u16be(len(payload)) ‖ payload ‖ zeros(source.capacity − len(payload))
 custody_len = 18 + source.capacity
 ```
 
 The payload's format belongs to the key source: a KMS ciphertext blob, an RSA-OAEP wrap, a Vault
-Transit token. Sources **SHOULD** bind `custody_aad` when their backend can — as an AWS KMS
-encryption context, Google Cloud KMS additional authenticated data, or Vault Transit associated
-data. Without that binding, whoever holds the DEK of a file can change its context tag, and the
-protection of § 3.6 is lost.
+Transit token. `key_id` names the key that made this payload. A source whose backend can
+authenticate associated data **MUST** bind `custody_aad` — as an AWS KMS encryption context,
+Google Cloud KMS additional authenticated data, or Vault Transit associated data. With a backend
+that cannot, whoever holds the DEK of a file can change its context tag, and the protection of
+§ 3.6 is lost for the files of that source.
 
 A reader passes the file's `key_id`, exactly `payload_len` payload bytes and `custody_aad`
 to `source.unwrap`. The source **MUST** unwrap under the key identified by that ID or verify
@@ -579,8 +580,9 @@ For `rewrap`, steps 1–5 determine which record to emit in the new copy.
 2.  dek = unwrap with the configured key that matches key_id         → UnknownKek
 3.  commitment check (§ 3.2)                                         → KeyMismatch
 4.  key_id == the primary key's id → no-op, nothing written
-5.  record' = wrap(dek) under the primary key, with the same custody_len
-                                                                     → UsageError if it cannot fit
+5.  record' = wrap(dek) under the primary key, with the same custody_len;
+    open record' and repeat step 3 before writing anything           → UsageError if it cannot fit,
+                                                                       does not open, or keeps the key_id
 6.  overwrite bytes 105 … 105 + custody_len − 1 with record'           # journaled, ADR-0035
 ```
 
@@ -588,8 +590,8 @@ For external custody, step 2 includes the provider's wrapping-key identity check
 Step 4 can report the record as current only after that check and the DEK commitment check
 in step 3 succeed.
 
-The capacity fixed at seal limits future wraps for this file. Coordinate readers with
-in-place rotation. A concurrent reader may observe a partially written record and fail.
+The capacity fixed at seal limits future wraps for this file: rotation needs a source with the same
+capacity. Coordinate readers with in-place rotation. A concurrent reader may observe a partially written record and fail.
 The journal covers crash recovery. Use a separately written replacement where readers
 require a consistent snapshot.
 
@@ -611,7 +613,10 @@ journal = b"aegis-rotate-v1\x00" ‖ u16be(custody_len) ‖ record ‖ SHA256(ev
 
 It is 50 + `custody_len` bytes long, 116 for a local KEK. The label names the version of the
 journal, not of the container. A record in the journal is used only if it recovers a DEK that
-matches the commitment.
+matches the commitment. A journal that is incomplete or fails its checksum is never used, and is
+deleted only after the record in the file opens. If `<path>` is a symbolic link, the journal is
+beside the file that it points to.
+[ADR-0077](decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)
 
 The [M5 test contract](tests.md#6-layer-5--rotation-and-dogfood) requires a
 byte-for-byte comparison of the body before and after both operations.
@@ -633,7 +638,7 @@ does not have; see [security.md § 5.2](security.md#52-what-rotation-does-and-do
 - **Truncation resistance** — the final chunk is marked in its own nonce.
 - **Rotation without touching contents** — an immutable core and a rewritable custody record of
   fixed length.
-- **Bring-your-own KMS** — external custody holds any wrap up to 4 KiB.
+- **Bring-your-own KMS** — external custody holds any wrap of up to 4,078 bytes.
 - **~0.024 % overhead** — 16 bytes per 64 KiB, plus a header of 171 bytes for a local KEK or
   105 for caller-held custody. 100 MB → 100.025 MB, against ~133 MB for base64.
 - **Constant memory** — at most two 64 KiB segments in flight, regardless of file size.

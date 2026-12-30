@@ -39,7 +39,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0023](#adr-0023-python-floor-follows-cpythons-support-window) | Python floor follows CPython's support window | accepted |
 | [0024](#adr-0024-uv-for-development-and-ci) | `uv` for development and CI | accepted — floor job amended by 0040 |
 | [0025](#adr-0025-the-package-lives-in-src) | The package lives in `src/` | accepted |
-| [0026](#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap) | The library draws every data key; key sources only wrap and unwrap | accepted |
+| [0026](#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap) | The library draws every data key; key sources only wrap and unwrap | accepted — amended by [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) |
 | [0027](#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key) | A per-file salt drives the key schedule, and the header commits to the key | accepted — local wrap amended by 0043 |
 | [0028](#adr-0028-a-typed-bounded-custody-record-replaces-the-fixed-80-byte-block) | A typed, bounded custody record replaces the fixed 80-byte block | accepted — core amended by [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) |
 | [0029](#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor) | Local key sources: `EnvKey`, `FileKey` and `BytesKey`, with an entropy floor | accepted |
@@ -48,7 +48,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0032](#adr-0032-pull-style-readers-vaultsealed-and-vaultunsealed-seekable-when-the-source-is) | Pull-style readers: `Vault.sealed` and `Vault.unsealed`, seekable when the source is | accepted — amended by 0070 |
 | [0033](#adr-0033-context-values-must-have-an-exactly-accepted-type) | Context values must have an exactly accepted type | accepted |
 | [0034](#adr-0034-the-django-adapter-moves-to-v2) | The Django adapter moves to V2 | accepted |
-| [0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs) | Rotation: write path, torn-write journal, public calls, recursive runs | accepted |
+| [0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs) | Rotation: write path, torn-write journal, public calls, recursive runs | accepted — amended by [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) |
 | [0036](#adr-0036-inspect-and-the-cli-contract) | `inspect` and the CLI contract | accepted |
 | [0037](#adr-0037-smaller-resolutions) | Smaller resolutions | accepted |
 | [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted — M2 review amended by [0067](#adr-0067-accept-the-m2-implementation-review), M4 by [0052](#adr-0052-accept-the-m4-vector-review), M8 by [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) |
@@ -60,16 +60,16 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0044](#adr-0044-defer-further-public-format-review-requests) | Defer further public format review requests | accepted |
 | [0045](#adr-0045-reject-invalid-write-counts) | Reject invalid write counts | accepted |
 | [0046](#adr-0046-export-rotationresult-at-m3) | Export `RotationResult` at M3 | accepted |
-| [0047](#adr-0047-define-inspection-provider-and-reader-results) | Define inspection, provider and reader results | accepted |
+| [0047](#adr-0047-define-inspection-provider-and-reader-results) | Define inspection, provider and reader results | accepted — amended by [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) |
 | [0048](#adr-0048-keep-input-and-output-streams-independent) | Keep input and output streams independent | accepted |
-| [0049](#adr-0049-verify-the-wrapping-key-identified-by-the-external-record) | Verify the wrapping key identified by the external record | accepted |
+| [0049](#adr-0049-verify-the-wrapping-key-identified-by-the-external-record) | Verify the wrapping key identified by the external record | accepted — amended by [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) |
 | [0050](#adr-0050-classify-a-short-tail-after-checking-the-preceding-block) | Classify a short tail after checking the preceding block | accepted |
 | [0051](#adr-0051-retain-suite-01-for-the-v1-reference-vectors) | Retain suite 01 for the v1 reference vectors | accepted — amended by [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) |
 | [0052](#adr-0052-accept-the-m4-vector-review) | Accept the M4 vector review | accepted |
 | [0053](#adr-0053-always-emit-a-complete-copy-on-successful-rewrap) | Always emit a complete copy on successful rewrap | accepted |
-| [0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write) | Reconcile interrupted rotation before a new write | accepted |
+| [0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write) | Reconcile interrupted rotation before a new write | accepted — amended by [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) |
 | [0055](#adr-0055-place-rotation-below-the-vault) | Place rotation below the vault | accepted |
-| [0056](#adr-0056-diagnose-an-unusable-rotation-journal) | Diagnose an unusable rotation journal | accepted |
+| [0056](#adr-0056-diagnose-an-unusable-rotation-journal) | Diagnose an unusable rotation journal | accepted — amended by [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) |
 | [0057](#adr-0057-assess-m5-on-its-own-acceptance-criteria) | Assess M5 on its own acceptance criteria | accepted |
 | [0058](#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria) | Develop and assess M6 on its own acceptance criteria | accepted |
 | [0059](#adr-0059-keep-cli-key-operations-on-public-classes) | Keep CLI key operations on public classes | accepted |
@@ -89,6 +89,8 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) | Release 1.0 on three AI reviews and the maintainer's own | accepted |
 | [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) | Bind each file to its context in the header | accepted |
 | [0075](#adr-0075-redact-keys-in-every-frame) | Redact keys in every frame | accepted |
+| [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) | Check a new wrap before it replaces the old one | accepted |
+| [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) | Keep recovery evidence and sync to the medium | accepted |
 
 ---
 
@@ -623,7 +625,8 @@ against the built wheel, not only the source tree, and performance P12 and P13 m
 ## ADR-0026: The library draws every data key; key sources only wrap and unwrap
 
 **Status:** accepted (2026-10-18) — resolves [Q27](architecture.md#16-open-questions) and
-[Q12](architecture.md#16-open-questions); amends [ADR-0002](#adr-0002-one-custody-seam-two-modes)
+[Q12](architecture.md#16-open-questions); amends [ADR-0002](#adr-0002-one-custody-seam-two-modes);
+amended by [ADR-0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)
 
 **Context.** The custody seam was `provision() -> (dek, CustodyBlock)` and
 `recover(block, caller_key) -> dek`: the key source chose the data key. Nonce uniqueness rested
@@ -1022,7 +1025,8 @@ ship as a 1.x minor release.
 
 ## ADR-0035: Rotation: write path, torn-write journal, public calls, recursive runs
 
-**Status:** accepted (2026-10-18) — resolves [Q8, Q9, Q11, Q15 and Q43](architecture.md#16-open-questions)
+**Status:** accepted (2026-10-18) — resolves [Q8, Q9, Q11, Q15 and Q43](architecture.md#16-open-questions);
+amended by [ADR-0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)
 
 **Context.** Rotation was specified as one 80-byte `pwrite` per file. That left five gaps:
 - `pwrite` does not exist on Windows (Q8).
@@ -1389,7 +1393,8 @@ the M4 format freeze. [Roadmap](roadmap.md)
 
 ## ADR-0047: Define inspection, provider and reader results
 
-**Status:** accepted (2026-12-13) during M3 plan review.
+**Status:** accepted (2026-12-13) during M3 plan review; amended by
+[ADR-0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)
 
 **Context.** The v1 format defines possible file lengths, the external record and
 how to verify a key. The Python interface also needs to represent missing results
@@ -1453,7 +1458,8 @@ open, but the caller may need to reposition it. See [usage](usage.md#34-the-read
 
 ## ADR-0049: Verify the wrapping key identified by the external record
 
-**Status.** Accepted 2026-12-15 during M4 triage of finding A2.
+**Status.** Accepted 2026-12-15 during M4 triage of finding A2. Amended by
+[ADR-0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one).
 
 **Context.** An external source advertises its current wrapping key through
 `source.key_id`. Existing files may name an earlier key that the same provider
@@ -1588,6 +1594,7 @@ behaviour of a fresh in-place no-op are unchanged. [Usage](usage.md#8-rotating-y
 
 **Status.** Accepted during M5 design review, 2026-12-19. Clarifies
 [ADR-0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs).
+Amended by [ADR-0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium).
 
 **Context.** A crash can leave a journal alongside an intact old record, a torn
 record or an already durable replacement. In the last case both records may open.
@@ -1638,7 +1645,8 @@ and [dependency diagram](diagrams.md#2-inside-the-package)
 ## ADR-0056: Diagnose an unusable rotation journal
 
 **Status.** Accepted for M5, 2026-12-19. Clarifies
-[ADR-0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write).
+[ADR-0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write). Amended by
+[ADR-0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium).
 
 **Context.** A crash can leave a partial journal. A complete journal can also
 conflict with the core, or the two candidate records can fail in different ways.
@@ -2330,6 +2338,85 @@ of it. The cipher, HKDF and constant-time comparison accept the subclass unchang
 - *Raise only from frames that hold no key.* It must be repeated on every failing path, and any
   later edit can undo it.
 - *Only document the setting of the error tracker.* The default would stay unsafe.
+
+---
+
+## ADR-0076: Check a new wrap before it replaces the old one
+
+**Status.** Accepted by the maintainer on 2026-12-27. Amends
+[ADR-0026](#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap),
+[ADR-0047](#adr-0047-define-inspection-provider-and-reader-results) and
+[ADR-0049](#adr-0049-verify-the-wrapping-key-identified-by-the-external-record).
+
+**Context.** Rotation wrote the answer of `wrap()` over the old record after a check of its length
+only. A source that answered with a payload that does not open destroyed the file. The header named
+the key that `source.key_id` showed just before the call. If the service changed its current key
+between the two, the header named a key that cannot open the file.
+
+**Decision.**
+- `KeySource.wrap(dek, aad)` returns `(key_id, payload)`, where `key_id` names the key it used.
+  A result that is not such a pair raises `UsageError(field="payload", reason="invalid_wrap")`.
+- `rotate` and `rewrap` open the new record and check the commitment before they write. They refuse
+  a record under the key ID of the old one. A record that fails raises the same `UsageError`, and
+  the file stays as it was. An operational error of the source reaches the caller unchanged.
+- `seal` does not open what it wrapped. [usage.md § 5.2](usage.md#52-your-kms-holds-the-key) has a
+  check that every source should pass at startup.
+- A source must authenticate `aad` wherever its service can.
+
+**Why.** The old record is the only one known to open. The DEK is in memory at that point, so the
+check needs one call and no new state.
+
+**Consequences.**
+- The protocol changes. No release had the old one.
+- Rotation needs the permission to unwrap with the new key, and makes one more call per rotated file.
+- A sealing service can work without the permission to unwrap.
+
+**Alternatives considered.**
+- *Read `key_id` again after `wrap()`.* It misses a service that changes the key behind a fixed ID.
+- *Forbid a change of key during the life of a source.* Nothing can enforce it.
+- *Check every seal too.* A service that only seals may lack the permission, and the source of the
+  data still exists.
+
+---
+
+## ADR-0077: Keep recovery evidence and sync to the medium
+
+**Status.** Accepted by the maintainer on 2026-12-27. Amends
+[ADR-0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs),
+[ADR-0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write) and
+[ADR-0056](#adr-0056-diagnose-an-unusable-rotation-journal).
+
+**Context.** Four paths could lose data or recovery evidence:
+- `rotate` deleted a damaged journal before it looked at the record on disk.
+- Through a symbolic link, the journal was beside the link, and a retry through the real path did not
+  find it.
+- `Path()` drops a final `/` or `/.`, so `rotate("t/")` changed the file `t`.
+- On macOS, `fsync` leaves data in the drive's cache, which a power cut can lose.
+
+**Decision.**
+- A damaged journal is deleted only after the record on disk opens. Beside a caller-held file, which
+  has no record, it stays.
+- `rotate` resolves links first. The journal is always beside the real file.
+- `rotate` and `unseal_to_path` refuse a path that names a directory by its spelling, before they read.
+- On macOS both use `F_FULLFSYNC`. They use `fsync` where the volume does not support it, and never
+  after a real I/O error.
+- The temporary file of `unseal_to_path` is named `.aegis-<random>.tmp`, so that a leftover can be
+  recognized.
+
+**Why.** Each rule removes a way to lose data and costs nothing on the usual path, except the sync on
+macOS, which is the price of durability there.
+
+**Consequences.**
+- On macOS each rotated file and each `unseal_to_path` takes longer.
+  [performance.md § 5](performance.md#5-how-it-is-measured) has the measurement.
+- A killed process can still leave a temporary file with plaintext. Nothing can prevent it, so the
+  documents tell the user to look for it.
+- `unseal_to_path` still replaces a link instead of following it. Following it would let whoever can
+  write in the directory choose where the plaintext goes.
+
+**Alternatives considered.**
+- *Keep `fsync` on macOS and document it.* The call promises a file that survives a power cut.
+- *Delete leftovers automatically.* Aegis cannot tell them from the files of another live process.
 
 ---
 

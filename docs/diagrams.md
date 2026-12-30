@@ -399,28 +399,32 @@ flowchart TD
     untouched["file left untouched"]
     current{"already under<br/>the primary key?"}
     noop(["already_current<br/>no new write"])
-    step1["1 · journal the old record and fsync it<br/>also fsync the directory on POSIX"]
-    step2["2 · write the new record<br/>at offset 105 · fsync"]
+    opens{"new record opens,<br/>under another key ID?"}
+    step1["1 · journal the old record and sync it<br/>also sync the directory on POSIX"]
+    step2["2 · write the new record<br/>at offset 105 · sync"]
     step3["3 · delete the journal"]
     rotated(["rotated —<br/>core and body unchanged"])
 
     start --> header["validate core and read declared record"] --> leftover
     leftover -- yes --> recover
     recover -- "neither verifies or journal conflicts" --> stop(["fail and retain both files"])
-    recover -- "resolved or bad checksum discarded" --> held
+    recover -- "resolved, or damaged and not applied" --> held
     leftover -- no --> held
     held -- yes --> skip
     held -- no --> check
     check -- "UnknownKek or KeyMismatch" --> untouched
     check -- ok --> current
     current -- yes --> noop
-    current -- no --> step1 --> step2 --> step3 --> rotated
+    current -- "no: wrap again" --> opens
+    opens -- "UsageError, or an error of the source" --> untouched
+    opens -- yes --> step1 --> step2 --> step3 --> rotated
 ```
 
 - **Recovery.** Serialize writers per file. Resolving a valid journal sets
-  `recovered=True`. Discarding a bad checksum alone leaves the flag false.
+  `recovered=True`. A journal with a bad checksum is never applied. It is deleted once the
+  record on disk opens, and the flag stays false.
   [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
-- **Cost.** In-place rotation costs a few `fsync`s per changed file.
+- **Cost.** In-place rotation costs a few syncs per changed file.
 - **Recursive CLI runs (M6).** The CLI visits regular files in name order,
   depth first. It leaves journals to the vault and reports skipped links,
   special files, non-Aegis files and caller or external custody. Its summary

@@ -101,11 +101,18 @@ carries a mark that reveals a cut file. A source that pauses holds back that blo
 vault.unseal_to_path(src_stream, "out.pdf", context={...})
 ```
 
-The temporary file is private (mode `0600` on POSIX). Authentication and file
-sync finish before replacement. An earlier failure preserves any existing
+The temporary file is private (mode `0600` on POSIX), and the result keeps that mode. Authentication
+and file sync finish before replacement. An earlier failure preserves any existing
 destination. If syncing the directory fails on POSIX, the new file is already
 visible and durability is uncertain. Windows has no directory sync here, so
 rename durability depends on the filesystem. See § 7 for the streaming trust boundary.
+
+Three details to know:
+- **A killed process can leave plaintext behind**, in a file named `.aegis-<random>.tmp` beside the
+  destination. Look for such files after a crash and delete them.
+- **A link is replaced, not followed.** If the path is a symbolic link, the new file takes its place
+  and the old target stays as it was. Other hard links to the old file keep the old content.
+- **The path must name a file.** `out/` and `out/.` raise `UsageError` before anything is read.
 
 ### 3.3 The receipt
 
@@ -285,7 +292,7 @@ class MyKms:                 # satisfies aegis.KeySource; no import needed at ru
     key_id: bytes            # 16 bytes identifying the KMS key in use
     capacity: int            # the most bytes wrap() ever returns
 
-    def wrap(self, dek: bytes, aad: bytes) -> bytes: ...
+    def wrap(self, dek: bytes, aad: bytes) -> tuple[bytes, bytes]: ...   # (key_id, payload)
     def unwrap(self, key_id: bytes, payload: bytes, aad: bytes) -> bytes: ...
 
 vault = Vault(key=MyKms(...))
@@ -293,19 +300,45 @@ vault = Vault(key=MyKms(...))
 
 - **Aegis draws the data key.** Your source only wraps and unwraps it, and stores up to
   `capacity` bytes in the header.
+- **Name the key you used.** `wrap` returns the 16-byte ID of the key that made the payload. Take it
+  from the answer of your KMS where it has one, so that a change of key cannot mislabel a file.
 - **Open with the file's key.** Advertise the current wrapping key in `source.key_id`.
   In `unwrap`, resolve the supplied ID to its backend key, including an earlier key you
   still manage. Request that key explicitly or verify the key the backend used before
   returning the DEK. Aegis checks the recovered DEK against the file's commitment.
 - **Check your provider.** Use a nonzero 16-byte ID and integer capacity of
   1 through 4,078. Invalid configuration raises `ConfigurationError`. A wrap
-  must return 1 through `capacity` bytes or sealing raises `UsageError` before
-  writing the header. Return exactly 32 bytes from `unwrap` or Aegis raises
+  must return such an ID and 1 through `capacity` bytes, or sealing raises
+  `UsageError` before writing the header. Return exactly 32 bytes from `unwrap` or Aegis raises
   `KeyMismatch`. Operational failures propagate unchanged.
-- **Bind `aad`.** Pass it as the encryption context or additional authenticated data when your
-  KMS supports one.
+- **Bind `aad`.** You must pass it as the encryption context or additional authenticated data when
+  your KMS supports one. Without it, a leaked data key can make files for other contexts
+  ([security.md § 3](security.md#3-what-aegis-does-not-defend-against)).
+- **Keep the capacity.** Rotation needs a source with the capacity of the one that sealed the file.
+  Choose it with room for later keys. The maximum is 4,078 bytes.
+- **Permissions.** Sealing only wraps. Rotation also unwraps, with the old key and with the new one,
+  because it opens each new record before it replaces the old one.
 - **Errors from `unwrap`.** Raise `UnknownKek` for a key id you do not manage, and
   `KeyMismatch` when your KMS rejects the payload as an invalid ciphertext.
+
+Run this check once at startup. It finds a source that cannot open what it wraps, or that ignores
+`aad`:
+
+```python
+import os
+from aegis import KeyMismatch, KeySource
+
+def check_source(source: KeySource) -> None:
+    dek, aad = os.urandom(32), os.urandom(32)
+    key_id, payload = source.wrap(dek, aad)
+    if source.unwrap(key_id, payload, aad) != dek:
+        raise RuntimeError("the key source does not return the key it wrapped")
+    try:
+        source.unwrap(key_id, payload, os.urandom(32))
+    except KeyMismatch:
+        return
+    raise RuntimeError("the key source ignores aad")
+```
 
 The master key never enters your process. A worked sketch over AWS KMS is in
 [architecture.md § 6](architecture.md#6-the-custody-seam).
@@ -475,11 +508,15 @@ An I/O failure can leave partial output. A successful copy does not verify
 body integrity. [Streaming outcomes](decisions.md#adr-0053-always-emit-a-complete-copy-on-successful-rewrap)
 
 For `rotate`, serialize writers to the same file and reserve the name
-`<file>.aegis-rotate`. If interrupted, keep the journal and retry with the
-relevant keys available. The next call prefers a verified on-disk record
+`<file>.aegis-rotate`. Through a symbolic link, this name is beside the real file. A hard link has
+its own journal name, so retry an interrupted rotation through the same name. A file name longer
+than 242 bytes leaves no room for the journal's name: `rotate` then fails and changes nothing.
+
+If interrupted, keep the journal and retry with the relevant keys available. The next call prefers a verified on-disk record
 and restores the saved record if needed. A successful call reports
 `recovered=True` when it resolved a valid journal, even if only cleanup
-remained. Discarding a journal with a bad checksum leaves the flag false.
+remained. A journal with a bad checksum is never applied. Aegis deletes it once the
+record on disk opens, and the flag stays false.
 [Recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 
 If neither record verifies, you get the original error for the file on disk.
@@ -487,7 +524,7 @@ For `UsageError` with reason `journal`, keep both files and check that the
 sibling is a regular journal of the right length for this file. Provider
 outages propagate. [Recovery errors](decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
 
-**Plan by file count, not by size.** Each file costs a few `fsync`s on a filesystem, or one object
+**Plan by file count, not by size.** Each file costs a few syncs on a filesystem, or one object
 copy on an object store, whatever its size.
 
 During step 2, keep the previous and current keys available. A reader racing
@@ -815,7 +852,7 @@ download through `vault.unsealed(...)` (§ 10.5). Rotation there uses `vault.rew
 object cannot be edited in place (§ 8).
 
 **Does it work with a KMS?** Yes: implement `KeySource` (§ 5.2). The header stores whatever your
-KMS returns, up to 4 KiB.
+KMS returns, up to 4,078 bytes.
 
 **How much larger are my files?** 16 bytes per 64 KiB — about 0.024 % — plus the header: 171
 bytes for a local KEK, 105 for caller-held, 123 plus your source's capacity for a KMS.

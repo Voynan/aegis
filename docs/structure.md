@@ -38,6 +38,7 @@ else exists before it is needed.
 │       ├── __init__.py            # the public API; lazy __version__
 │       ├── py.typed
 │       ├── errors.py              # M1
+│       ├── disk.py                # M8
 │       ├── format.py              # M1
 │       ├── context.py             # M1
 │       ├── envelope.py            # M2

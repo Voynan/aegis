@@ -212,6 +212,9 @@ never reads the body. Streaming `rewrap` copies it without authenticating it,
 including when the header is unchanged. To verify the body, unseal through EOF
 with the original context.
 
+Rotation opens the new record before it writes, so a faulty key source cannot destroy a file
+([ADR-0076](decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)).
+
 Serialize changes to the same file and reserve the sibling journal name.
 The journal contains the previous wrapped record. Protect it alongside the
 file. Its checksum detects an incomplete journal. Recovery still requires
@@ -241,8 +244,9 @@ convenient one:
 - `unsealed()` over a **seekable** source authenticates the final chunk before returning any byte
   ([file-format.md § 6.3](file-format.md#63-random-access)). Truncation cannot reach your code;
   corruption in the middle still raises when that chunk is read.
-- `unseal_to_path()` writes to a temporary file, `fsync`s, and `os.replace`s only after a clean
-  return, then syncs the directory on POSIX. Until replacement, a failure leaves the
+- `unseal_to_path()` writes to a temporary file, syncs it, and `os.replace`s only after a clean
+  return, then syncs the directory on POSIX. A process that is killed can leave that file, named
+  `.aegis-<random>.tmp`, with plaintext in it. Until replacement, a failure leaves the
   destination unchanged. If the directory sync fails, the authenticated file is
   already visible and its durability is uncertain.
 - `unseal_bytes()` is all-or-nothing by construction.
