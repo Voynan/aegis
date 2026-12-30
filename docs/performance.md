@@ -396,7 +396,9 @@ ten.
 | P1 seal / unseal | 82.7 % / 83.0 % | 82.5 % / 83.1 % | ≥ 75 % |
 | `rewrap` of a small file, p50, µs | 27.8 | 28.3 | reported |
 
-A seal and an open each cost about 3 µs more. Throughput does not change. The hosted results below
+A seal and an open each cost about 3 µs more. Throughput does not change.
+[Redacted keys](decisions.md#adr-0075-redact-keys-in-every-frame) then added about 1 µs to each,
+measured the same way: 27.1 µs to seal and 27.8 µs to open at the median. The hosted results below
 came before this change.
 
 ### Hosted evidence

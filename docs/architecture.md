@@ -459,7 +459,11 @@ production leaks:
    render key bytes as `key=<redacted 32 bytes>`. Every developer logs objects; in caller-held
    mode the `Receipt` carries the only copy of the user's key. No exception message, no log
    record and no `str()` ever contains a key, a DEK, a derived key or plaintext. Enforced by a
-   test that asserts secrets never appear in `repr()` or in any raised message.
+   test that asserts secrets never appear in `repr()` or in any raised message. Inside the library
+   every key is an `envelope.Secret`, a `bytes` subclass that renders as `<redacted>`, because error
+   trackers record local variables too
+   ([ADR-0075](decisions.md#adr-0075-redact-keys-in-every-frame)). Keys become plain `bytes` again
+   only where they leave: receipts, `read_key()`, `generate_kek()` and `KeySource.wrap()`.
 2. **`unseal_to_path()` writes atomically and durably.** In streaming mode, if authentication
    fails at the last chunk, partial plaintext has already been written to the destination — and
    the low-level API cannot clean up a stream the caller owns. So the safe path is offered as

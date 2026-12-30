@@ -212,3 +212,18 @@ mutant of the tag, its comparison and its place in the core was killed.
 An earlier run of the same code left `x_read_exactly` 26, described above, as a timeout. It
 reads for ever at the end of the input, and in that run no assertion failed before the time
 limit.
+
+## Accounting after the redacted keys
+
+[ADR-0075](../decisions.md#adr-0075-redact-keys-in-every-frame) added the key type to
+`envelope.py`. We repeated the commands on 2026-12-29 with CPython 3.11.17 and mutmut 3.10.0.
+The other three modules did not change.
+
+| Input | Git blob |
+| --- | --- |
+| [`envelope.py`](../../src/aegis/envelope.py) | `f203e9eb29bad36442b87092fa204ea3c626ba3b` |
+| [Envelope tests](../../tests/unit/test_envelope.py) | `81534d031a5a02453f468e18c26bb020b178753e` |
+
+Tests killed 836 of 851 mutants. One new mutant survived that run: it changed the text of a
+rendered key. The assertion now pins the exact text, and the mutant fails it. The other 14
+survivors are the ones explained above.
