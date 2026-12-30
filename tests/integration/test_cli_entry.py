@@ -1,6 +1,7 @@
 """Contract for both installed ways of invoking the adapter."""
 
 import base64
+import subprocess
 import sys
 from importlib import metadata
 from io import BytesIO, TextIOWrapper
@@ -197,3 +198,40 @@ def test_missing_stderr_preserves_original_status(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "stderr", None)
     assert main(["--invalid"]) == 2
     assert main(["inspect", str(tmp_path / "missing")]) == 6
+
+
+@pytest.mark.req("US-018.AC6")
+@pytest.mark.parametrize(
+    "start",
+    [
+        "import runpy; runpy.run_module('aegis.cli', run_name='__main__')",
+        "from aegis.cli.__main__ import main; sys.exit(main())",
+    ],
+    ids=["module", "installed"],
+)
+@pytest.mark.parametrize(
+    ("setup", "code", "expected", "absent"),
+    [
+        ("sys.modules['click'] = None", 2, "aegis-voynan[cli]", "Traceback"),
+        ("sys.modules['click'] = None; sys.stderr = None", 2, "", "Traceback"),
+        # A click that is installed but broken is another problem.
+        ("sys.path.insert(0, 'broken')", 1, "No module named 'its_part'", "[cli]"),
+    ],
+    ids=["missing", "no stderr", "broken"],
+)
+def test_without_click(tmp_path, start, setup, code, expected, absent):
+    (tmp_path / "broken").mkdir()
+    (tmp_path / "broken" / "click.py").write_text("import its_part\n")
+    result = subprocess.run(  # noqa: S603 - this interpreter and literal programs
+        [sys.executable, "-c", f"import sys; {setup}; {start}", "--help"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    assert result.returncode == code
+    assert result.stdout == ""
+    assert expected in result.stderr
+    assert absent not in result.stderr
+    assert bool(result.stderr) == bool(expected)
