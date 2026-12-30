@@ -11,6 +11,7 @@ from aegis import (
     UnknownKek,
     UsageError,
     Vault,
+    envelope,
     rotate,
 )
 from aegis import format as fmt
@@ -81,6 +82,88 @@ def test_rotation_record_size(
     assert exc.value.reason == reason
     assert dst.getvalue() == b""
     assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def change(vault, operation, path, dst):
+    if operation == "rotate":
+        return vault.rotate(path)
+    return vault.rewrap(BytesIO(path.read_bytes()), dst)
+
+
+def broken_wrap(monkeypatch, ring, fault, outage):
+    """Make the source, or the local wrap, return a record that does not open."""
+    wrap, unwrap, wrap_local = ring.wrap, ring.unwrap, envelope.wrap_local
+    results = {
+        "lost byte": lambda dek, aad: (ring.key_id, wrap(dek, aad)[1][:-1]),
+        "another key": lambda dek, aad: wrap(bytes(32), aad),
+        "unknown id": lambda dek, aad: (b"?" * 16, wrap(dek, aad)[1]),
+        "outage": wrap,
+    }
+    if fault == "local":
+        monkeypatch.setattr(
+            envelope, "wrap_local", lambda *args: wrap_local(*args)[:-1] + b"?"
+        )
+        return
+
+    def refuse_new(key_id, payload, aad):
+        if key_id == ring.key_id:
+            raise outage
+        return unwrap(key_id, payload, aad)
+
+    ring.wrap = results[fault]
+    if fault == "outage":
+        ring.unwrap = refuse_new
+
+
+@pytest.mark.req("US-016.AC7", "US-015.AC2")
+@pytest.mark.parametrize("operation", ["rotate", "rewrap"])
+@pytest.mark.parametrize(
+    "fault", ["lost byte", "another key", "unknown id", "outage", "local"]
+)
+def test_new_record_is_opened_first(
+    tmp_path, rotating_kms, monkeypatch, operation, fault
+):
+    old, ring, _ = rotating_kms
+    vault = Vault(key=ring)
+    if fault == "local":
+        old = Vault(key=BytesKey(OLD))
+        vault = Vault(key=BytesKey(NEW, previous=[OLD]))
+    before = old.seal_bytes(DATA, context=CTX)
+    path, dst = tmp_path / "sealed", BytesIO()
+    path.write_bytes(before)
+    outage = PermissionError()
+    broken_wrap(monkeypatch, ring, fault, outage)
+    with pytest.raises(PermissionError if fault == "outage" else UsageError) as exc:
+        change(vault, operation, path, dst)
+    if fault == "outage":
+        assert exc.value is outage
+    else:
+        assert (exc.value.field, exc.value.reason) == ("payload", "invalid_wrap")
+    assert path.read_bytes() == before
+    assert dst.getvalue() == b""
+    assert list(tmp_path.iterdir()) == [path]
+    assert old.unseal_bytes(before, context=CTX) == DATA
+
+
+@pytest.mark.req("US-016.AC7", "US-015.AC2")
+@pytest.mark.parametrize("operation", ["rotate", "rewrap"])
+def test_old_key_id_is_refused(tmp_path, fake_kms, operation):
+    # "rotated" would invite the user to delete a key that the file still needs.
+    old = Vault(key=fake_kms)
+
+    class Stuck(type(fake_kms)):
+        key_id = b"C" * 16
+        wrap, unwrap = fake_kms.wrap, fake_kms.unwrap
+
+    before = old.seal_bytes(DATA, context=CTX)
+    path, dst = tmp_path / "sealed", BytesIO()
+    path.write_bytes(before)
+    with pytest.raises(UsageError) as exc:
+        change(Vault(key=Stuck()), operation, path, dst)
+    assert (exc.value.field, exc.value.reason) == ("payload", "invalid_wrap")
+    assert path.read_bytes() == before
+    assert dst.getvalue() == b""
     assert list(tmp_path.iterdir()) == [path]
 
 

@@ -37,7 +37,11 @@ def test_rewrap_external(rotating_kms):
     after = dst.getvalue()
     assert result == RotationResult("rotated", False)
     aad = sha256(b"aegis-custody-v2\0" + before[:105]).digest()
-    assert ring.opened == [(before[105:121], before[123:132], aad)]
+    # The old record, and then the new one before anything is written.
+    assert ring.opened == [
+        (before[105:121], before[123:132], aad),
+        (after[105:121], after[123:132], aad),
+    ]
     assert after[:105] == before[:105]
     assert after[187:] == before[187:]
     assert after[105:121] == ring.key_id

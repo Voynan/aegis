@@ -102,7 +102,7 @@ class _Rotation:
         return dek
 
     def replacement(self, header: fmt.Header, dek: bytes) -> tuple[Outcome, fmt.Header]:
-        """Rewrap the verified data key only if the primary changed."""
+        """Rewrap the verified data key if the primary changed, and open the result."""
         if header.record is None or isinstance(self.source, CallerHeld):
             raise UsageError(field="key", reason="custody")
         primary = (
@@ -112,7 +112,17 @@ class _Rotation:
         )
         if header.record.key_id == primary:
             return "already_current", header
-        return "rotated", fmt.Header(header.core, self.wrap(header.core, dek))
+        record = self.wrap(header.core, dek)
+        # Under the old key, "rotated" would tell the user that it can be deleted.
+        if record.key_id == header.record.key_id:
+            raise UsageError(field="payload", reason="invalid_wrap")
+        renewed = fmt.Header(header.core, record)
+        try:
+            # A record that works is replaced only by one that opens (ADR-0076).
+            self.verify(renewed)
+        except (UnknownKek, KeyMismatch) as error:
+            raise UsageError(field="payload", reason="invalid_wrap") from error
+        return "rotated", renewed
 
     def prepare(self, header: fmt.Header) -> tuple[Outcome, fmt.Header]:
         """Verify wrapped custody or pass a caller-held header through."""
