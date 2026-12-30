@@ -6,7 +6,7 @@ prd: PRD-004
 
 # US-013 — Use the typed public API across threads
 
-- **US-013.AC1** — All documented top-level names, including frozen RotationResult, import and type-check. Import keeps the CLI and metadata lookup lazy.
+- **US-013.AC1** — All documented top-level names, including frozen RotationResult, import and type-check. Import keeps the CLI and metadata lookup lazy. The public methods accept any object with the `read` or `write` that Aegis uses, so an unsealed reader can be sealed again under `mypy --strict`. Result classes accept keyword arguments only.
 - **US-013.AC2** — Independent operations may share a vault when its source is thread-safe.
 - **US-013.AC3** — Aegis rendering, exceptions and logging protect key material and plaintext. The package leaves host logging configuration to the application.
 - **US-013.AC4** — Aegis module dependencies follow the architecture. Randomness and environment reads stay at their designated edges, and the test provider uses only public Aegis imports.

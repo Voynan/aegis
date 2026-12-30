@@ -20,7 +20,7 @@ else:
     WriteableBuffer = getattr(abc, "Buffer", object)
 
 
-@dataclass(frozen=True, repr=False)
+@dataclass(frozen=True, repr=False, kw_only=True)
 class Receipt:
     """Result of a completed seal, including the DEK only in caller custody."""
 

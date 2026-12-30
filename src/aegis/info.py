@@ -2,10 +2,26 @@
 
 from dataclasses import dataclass
 from io import SEEK_END
-from typing import BinaryIO
+from typing import BinaryIO, Protocol, cast
 
 from . import format as fmt
 from .errors import UsageError
+
+
+class Readable(Protocol):
+    """All that Aegis needs from a source."""
+
+    def read(self, size: int, /) -> bytes | None:
+        """Return at most size bytes, and no bytes only at the end."""
+        ...
+
+
+class Writable(Protocol):
+    """All that Aegis needs from a destination."""
+
+    def write(self, data: bytes | memoryview, /) -> int | None:
+        """Accept data and return the number of bytes taken."""
+        ...
 
 
 def _read(src: BinaryIO, size: int) -> bytes:
@@ -44,7 +60,7 @@ def _read_header(src: BinaryIO) -> fmt.Header:
     return fmt.Header.from_bytes(core.to_bytes() + _fill(src, core.custody_len))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class FileInfo:
     """Header metadata and unauthenticated size-derived counts."""
 
@@ -69,7 +85,7 @@ def _size_fields(body_len: int) -> tuple[int | None, int | None]:
     return preceding + 1, preceding * 65_536 + last_len - 16
 
 
-def inspect(src: BinaryIO) -> FileInfo:
+def inspect(src: Readable) -> FileInfo:
     """Read the header and measure the remaining stream without authentication.
 
     A non-seekable source is consumed to EOF. Impossible body lengths leave
@@ -79,24 +95,25 @@ def inspect(src: BinaryIO) -> FileInfo:
         FormatError: The header is invalid or unsupported.
         UsageError: The source did not return blocking binary data.
     """
-    header = _read_header(src)
+    source = cast(BinaryIO, src)
+    header = _read_header(source)
     size = fmt.CORE_LEN + header.core.custody_len
     body_len = 0
     if getattr(src, "seekable", lambda: False)():
-        body_start = src.tell()
-        body_len = src.seek(0, SEEK_END) - body_start
+        body_start = source.tell()
+        body_len = source.seek(0, SEEK_END) - body_start
     else:
-        while part := _read(src, 65_536):
+        while part := _read(source, 65_536):
             body_len += len(part)
     chunks, plaintext = _size_fields(body_len)
     return FileInfo(
-        fmt.VERSION,
-        fmt.SUITE,
-        header.core.custody,
-        header.record.key_id if header.record else None,
-        size,
-        size + body_len,
-        chunks,
-        plaintext,
-        chunks is not None,
+        version=fmt.VERSION,
+        suite=fmt.SUITE,
+        custody=header.core.custody,
+        key_id=header.record.key_id if header.record else None,
+        header_size=size,
+        container_size=size + body_len,
+        chunks=chunks,
+        plaintext_size=plaintext,
+        size_consistent=chunks is not None,
     )

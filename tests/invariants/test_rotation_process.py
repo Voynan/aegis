@@ -65,7 +65,7 @@ def test_killed_rotation(tmp_path, phase):
     assert interrupted[:105] == original[:105]
     assert interrupted[171:] == original[171:]
     expected = "rotated" if phase == "before" else "already_current"
-    assert rotating.rotate(path) == RotationResult(expected, True)
+    assert rotating.rotate(path) == RotationResult(outcome=expected, recovered=True)
     recovered = path.read_bytes()
     assert new.unseal_bytes(recovered, context=ctx) == data
     assert recovered[:105] == original[:105]

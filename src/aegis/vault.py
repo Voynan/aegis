@@ -15,7 +15,7 @@ from . import format as fmt
 from . import rotate as rotation
 from .context import canonicalize, context_hash
 from .errors import ConfigurationError, KeyMismatch, UnknownKek, UsageError
-from .info import _read_core, _read_header
+from .info import Readable, Writable, _read_core, _read_header
 from .keys import (
     BytesKey,
     CallerHeld,
@@ -31,7 +31,7 @@ _Context = Mapping[str, str | bytes | int | bool | None]
 _Source = EnvKey | FileKey | BytesKey | CallerHeld | KeySource
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class RotationResult:
     """Custody rotation outcome and whether a journal was recovered."""
 
@@ -39,9 +39,16 @@ class RotationResult:
     recovered: bool
 
 
-def _check_streams(src: BinaryIO, dst: BinaryIO) -> None:
-    if src is dst:
+def _binary(stream: Readable | Writable) -> BinaryIO:
+    """Aegis reads or writes only what the public signature asks for."""
+    return cast(BinaryIO, stream)
+
+
+def _streams(src: Readable, dst: Writable) -> tuple[BinaryIO, BinaryIO]:
+    source, target = _binary(src), _binary(dst)
+    if source is target:
         raise UsageError(field="dst", reason="same_stream")
+    return source, target
 
 
 def _body_aad(core: fmt.Core, digest: bytes) -> bytes:
@@ -163,27 +170,27 @@ class Vault:
             yield block
             del block
         return Receipt(
-            size,
-            "AES-256-GCM/STREAM",
-            fmt.VERSION,
-            bytes(dek) if header.record is None else None,
-            header.record.key_id if header.record else None,
+            size=size,
+            algorithm="AES-256-GCM/STREAM",
+            version=fmt.VERSION,
+            key=bytes(dek) if header.record is None else None,
+            key_id=header.record.key_id if header.record else None,
         )
 
-    def seal(self, src: BinaryIO, dst: BinaryIO, *, context: _Context) -> Receipt:
+    def seal(self, src: Readable, dst: Writable, *, context: _Context) -> Receipt:
         """Seal a blocking binary stream into a separate dst and return a receipt.
 
         Raises:
             UsageError: Invalid context, stream I/O or wrapped payload.
         """
-        _check_streams(src, dst)
-        parts = self._start_seal(src, canonicalize(context), [])
+        source, target = _streams(src, dst)
+        parts = self._start_seal(source, canonicalize(context), [])
         while True:
             try:
                 part = next(parts)
             except StopIteration as finished:
                 return cast(Receipt, finished.value)
-            stream.write_all(dst, part)
+            stream.write_all(target, part)
             del part
 
     def _open_body(
@@ -239,8 +246,8 @@ class Vault:
 
     def unseal(
         self,
-        src: BinaryIO,
-        dst: BinaryIO,
+        src: Readable,
+        dst: Writable,
         *,
         context: _Context,
         key: bytes | None = None,
@@ -253,11 +260,13 @@ class Vault:
             UnknownKek: The configured source cannot handle the record.
             KeyMismatch: Key recovery or commitment verification failed.
             ContextMismatch: The file belongs to another context.
-            UnsealFailed: The body failed authentication or was truncated.
+            TruncatedFile: The body ends early.
+            UnsealFailed: A chunk failed authentication.
         """
         key = _caller_key(key)
-        _check_streams(src, dst)
-        stream.decrypt(*self._open_body(src, context=context, key=key), src, dst)
+        source, target = _streams(src, dst)
+        inputs = self._open_body(source, context=context, key=key)
+        stream.decrypt(*inputs, source, target)
 
     def _rotation(self) -> rotation._Rotation:
         return rotation._Rotation(
@@ -268,7 +277,7 @@ class Vault:
             stream.write_all,
         )
 
-    def rewrap(self, src: BinaryIO, dst: BinaryIO) -> RotationResult:
+    def rewrap(self, src: Readable, dst: Writable) -> RotationResult:
         """Copy to an independent stream, rewrapping only the custody record.
 
         The encrypted body is copied without authentication. Both streams
@@ -281,9 +290,9 @@ class Vault:
             UsageError: Incompatible custody, capacity, wrapped payload or
                 stream arguments.
         """
-        _check_streams(src, dst)
-        outcome = self._rotation().rewrap(_read_header(src), src, dst)
-        return RotationResult(outcome, False)
+        source, target = _streams(src, dst)
+        outcome = self._rotation().rewrap(_read_header(source), source, target)
+        return RotationResult(outcome=outcome, recovered=False)
 
     def rotate(self, path: str | os.PathLike[str]) -> RotationResult:
         """Rotate custody in place without reading the encrypted body.
@@ -303,7 +312,7 @@ class Vault:
             # Beside a link, the journal would be out of reach through the real name.
             real = Path(os.path.realpath(real, strict=True))
         outcome, recovered = self._rotation().in_place(real, _read_core)
-        return RotationResult(outcome, recovered)
+        return RotationResult(outcome=outcome, recovered=recovered)
 
     def seal_bytes(self, data: bytes, *, context: _Context) -> bytes:
         """Seal an in-memory value with local or external custody.
@@ -329,7 +338,7 @@ class Vault:
 
     def unseal_to_path(
         self,
-        src: BinaryIO,
+        src: Readable,
         path: str | os.PathLike[str],
         *,
         context: _Context,
@@ -345,14 +354,15 @@ class Vault:
         """
         key = _caller_key(key)
         destination = disk.require_file(path)
-        inputs = self._open_body(src, context=context, key=key)
+        source = _binary(src)
+        inputs = self._open_body(source, context=context, key=key)
         pending: Path | None = None
         try:
             with NamedTemporaryFile(
                 dir=destination.parent, prefix=".aegis-", suffix=".tmp", delete=False
             ) as temporary:
                 pending = Path(temporary.name)
-                stream.decrypt(*inputs, src, cast(BinaryIO, temporary.file))
+                stream.decrypt(*inputs, source, _binary(temporary.file))
                 temporary.flush()
                 disk.sync(temporary.fileno())
             os.replace(pending, destination)
@@ -370,7 +380,7 @@ class Vault:
             held.append(dek)
         return (yield from self._seal_parts(src, canonical, dek, salt))
 
-    def sealed(self, src: BinaryIO, *, context: _Context) -> SealedReader:
+    def sealed(self, src: Readable, *, context: _Context) -> SealedReader:
         """Return a lazy container reader that owns src.
 
         Raises:
@@ -378,11 +388,12 @@ class Vault:
                 surface when the caller reads.
         """
         held: list[bytes] = []
-        parts = self._start_seal(src, canonicalize(context), held)
-        return SealedReader(src, parts, held)
+        source = _binary(src)
+        parts = self._start_seal(source, canonicalize(context), held)
+        return SealedReader(source, parts, held)
 
     def unsealed(
-        self, src: BinaryIO, *, context: _Context, key: bytes | None = None
+        self, src: Readable, *, context: _Context, key: bytes | None = None
     ) -> UnsealedReader:
         """Open a plaintext reader, checking the key and the context immediately.
 
@@ -391,5 +402,6 @@ class Vault:
                 the final chunk at open. Other chunks are checked on read.
         """
         key = _caller_key(key)
-        inputs = self._open_body(src, context=context, key=key)
-        return UnsealedReader(src, inputs)
+        source = _binary(src)
+        inputs = self._open_body(source, context=context, key=key)
+        return UnsealedReader(source, inputs)

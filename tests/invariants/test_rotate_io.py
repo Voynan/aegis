@@ -66,7 +66,7 @@ def test_rotate_order(tmp_path, monkeypatch, rotating_kms, n):
     monkeypatch.setattr(disk, "sync", observe_sync)
     monkeypatch.setattr(rotate, "_write_record", observe_write)
     monkeypatch.setattr(Path, "unlink", observe_unlink)
-    assert vault.rotate(path) == RotationResult("rotated", False)
+    assert vault.rotate(path) == RotationResult(outcome="rotated", recovered=False)
     assert events == [
         "create",
         "journal",
