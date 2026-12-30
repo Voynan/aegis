@@ -7,7 +7,18 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-import click
+try:
+    import click
+except ModuleNotFoundError as error:
+    # Only a missing click has this cure. A broken one keeps its own error.
+    if error.name != "click":
+        raise
+    if sys.stderr is not None:
+        sys.stderr.write(
+            "The aegis command needs an extra package. "
+            'Install it with: pip install "aegis-voynan[cli]"\n'
+        )
+    raise SystemExit(2) from None
 
 from aegis import AegisError, CallerHeld, UsageError, Vault, inspect
 
