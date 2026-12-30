@@ -15,3 +15,4 @@ The [v2 key hierarchy](../file-format.md#3-key-hierarchy) governs these operatio
 - **US-007.AC5** — Envelope imports only format and errors within Aegis and draws no randomness.
 - **US-007.AC6** — The context tag is HKDF-SHA256 over the DEK, with the salt, and `aegis-context-v2` followed by the context hash. It matches values computed without Aegis.
 - **US-007.AC7** — The comparison of the context tag uses constant time, and a mismatch raises `ContextMismatch`.
+- **US-007.AC8** — Keys inside Aegis render as redacted and behave as the same bytes.

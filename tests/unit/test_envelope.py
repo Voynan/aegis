@@ -154,3 +154,37 @@ def test_unwrap_local_rejection(case, transplant):
     for secret in (dek, KEK):
         assert secret.hex() not in str(caught.value)
         assert repr(secret) not in repr(caught.value)
+
+
+@pytest.mark.req("US-007.AC8")
+def test_secret_renders_redacted():
+    key = envelope.Secret(KEK)
+    assert key == KEK
+    assert type(bytes(key)) is bytes
+    for text in (repr(key), str(key), f"{key}", repr([key]), repr({"k": key})):
+        assert "<redacted>" in text
+        assert repr(KEK)[2:-1] not in text
+
+
+@pytest.mark.req("US-007.AC8")
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "x" * 32,
+        bytearray(32),
+        memoryview(bytes(32)),
+        type("Other", (bytes,), {})(bytes(32)),
+    ],
+    ids=["none", "str", "bytearray", "memoryview", "subclass"],
+)
+def test_redact_refuses_other_types(value):
+    assert envelope.redact(value) == b""
+
+
+@pytest.mark.req("US-007.AC8")
+def test_redact_keeps_bytes():
+    for value in (KEK, envelope.Secret(KEK)):
+        result = envelope.redact(value)
+        assert result == KEK
+        assert type(result) is envelope.Secret
