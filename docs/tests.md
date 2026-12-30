@@ -442,7 +442,7 @@ criterion to the pytest assertion that verifies it and how to generate the matri
 
 - It does not prove the cryptography is correct. It proves this implementation matches a
   frozen specification and resists the attacks we enumerated.
-- It does not replace review. The public review of `stream.py`, `envelope.py` and the format
+- It does not replace review. The final review of `stream.py`, `envelope.py` and the format
   before 1.0 is a release blocker ([security.md § 4.1](security.md#41-the-accepted-risk)).
 - It does not test `cryptography` or OpenSSL. Their correctness is an assumption, stated in
   [security.md § 1](security.md#1-threat-model).
