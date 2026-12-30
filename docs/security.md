@@ -260,7 +260,8 @@ convenient one:
 - **Error trackers.** Sentry and similar tools record the local variables of every frame by default.
   Keys inside Aegis show there as `<redacted>`, in every failing call that a test walks
   ([ADR-0075](decisions.md#adr-0075-redact-keys-in-every-frame)). Three things stay visible: your
-  plaintext, the variables of your own code, and the frames of a custom key source. To record no
+  plaintext, the variables of your own code, and a custom key source. Its `repr()` also appears in
+  frames of Aegis, so hide its secrets there: a plain `@dataclass` shows every field. To record no
   variables at all, use `include_local_variables=False` in `sentry_sdk.init()` with `sentry-sdk` 2,
   or `data_collection={"stack_frame_variables": False}` with `sentry-sdk` 3.
 - Logging goes through `logging.getLogger("aegis")` with a `NullHandler`. The library never

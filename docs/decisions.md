@@ -2304,8 +2304,12 @@ caller's key, in 22 variables. A duplicate key at startup was enough.
   variables, results of `unwrap()`, derived keys and random draws.
 - It becomes plain `bytes` again where it leaves: `Receipt.key`, `CallerHeld.read_key()`,
   `Vault.generate_kek()` and the `dek` that a key source receives.
-- A test walks the frames of every failing call, chained exceptions included, and fails if a local
-  variable or an exception shows a key.
+- A value passed where Aegis expects a key source, a variable name or a path may be the key itself.
+  It becomes empty or renders as `<redacted>` before anything can fail.
+- `readinto()` keeps only a view of the caller's buffer. Python hands it memory that is not cleared,
+  and a freed key can be in it.
+- A test walks the frames of 54 failing calls, chained exceptions and the standard library included,
+  and fails if a local variable or an exception shows a key.
 
 **Why.** The redaction travels with the value, so a new function is safe without its author thinking
 of it. The cipher, HKDF and constant-time comparison accept the subclass unchanged.
@@ -2315,9 +2319,12 @@ of it. The cipher, HKDF and constant-time comparison accept the subclass unchang
   result again, and the test covers the places that do.
 - Anything that reads the memory of the process still finds the keys. This protects reports, not
   the host.
-- Plaintext, the caller's own variables and the frames of a custom key source stay visible.
+- Plaintext, the caller's own variables and a custom key source stay visible: its frames, and its
+  `repr()` in frames of Aegis. `CallerHeld.read_key()` reports the path that it could not open.
   [security.md § 7](security.md#7-secret-hygiene-in-the-library) shows how to turn off captured
   variables.
+- The error for a missing variable or an unreadable key file does not show the name in Aegis's
+  frames. The line of the caller's code in the report does.
 
 **Alternatives considered.**
 - *Raise only from frames that hold no key.* It must be repeated on every failing path, and any
