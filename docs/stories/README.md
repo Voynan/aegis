@@ -10,7 +10,7 @@ wording to the pytest functions that exercise it.
 | [US-002 — Select a Hypothesis profile](US-002-hypothesis-profiles.md) | Contributors running the suite locally or in CI |
 | [US-003 — Check coverage evidence](US-003-coverage-gates.md) | Maintainers reviewing a change |
 | [US-004 — Structured exceptions](US-004-structured-errors.md) | Library callers and key source authors |
-| [US-005 — Exact headers](US-005-exact-headers.md) | Readers and writers of the v1 format |
+| [US-005 — Exact headers](US-005-exact-headers.md) | Readers and writers of the v2 format |
 | [US-006 — Canonical context](US-006-canonical-context.md) | Callers reproducing context for an existing file |
 | [US-007 — Local envelope](US-007-local-envelope.md) | Key custody and rotation callers |
 | [US-008 — Authenticated stream](US-008-authenticated-stream.md) | Forward-only consumers and indexed readers |
@@ -19,7 +19,7 @@ wording to the pytest functions that exercise it.
 | [US-011 — Seal and open files with a shared vault](US-011-vault.md) | Python library users and maintainers |
 | [US-012 — Read sealed containers and authenticated plaintext](US-012-public-readers.md) | Python library users and maintainers |
 | [US-013 — Use the typed public API across threads](US-013-public-contract.md) | Python library users and maintainers |
-| [US-014 — Reproduce and open v1 reference containers](US-014-frozen-vectors.md) | Independent implementers and release maintainers |
+| [US-014 — Reproduce and open the reference containers](US-014-frozen-vectors.md) | Independent implementers and release maintainers |
 | [US-015 — Stream a replacement container](US-015-streaming-rewrap.md) | Object storage callers |
 | [US-016 — Rotate a file in place](US-016-in-place-rotation.md) | Filesystem callers |
 | [US-017 — Prepare keys through the public API](US-017-cli-key-methods.md) | Python and CLI callers |
