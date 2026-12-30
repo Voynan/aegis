@@ -460,7 +460,7 @@ production leaks:
    mode the `Receipt` carries the only copy of the user's key. No exception message, no log
    record and no `str()` ever contains a key, a DEK, a derived key or plaintext. Enforced by a
    test that asserts secrets never appear in `repr()` or in any raised message. Inside the library
-   every key is an `envelope.Secret`, a `bytes` subclass that renders as `<redacted>`, because error
+   a key is an `envelope.Secret`, a `bytes` subclass that renders as `<redacted>`, because error
    trackers record local variables too
    ([ADR-0075](decisions.md#adr-0075-redact-keys-in-every-frame)). Keys become plain `bytes` again
    only where they leave: receipts, `read_key()`, `generate_kek()` and `KeySource.wrap()`.
