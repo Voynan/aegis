@@ -113,7 +113,7 @@ rename durability depends on the filesystem. See § 7 for the streaming trust bo
 receipt = vault.seal(src, dst, context={...})
 receipt.size        # plaintext bytes processed
 receipt.algorithm   # "AES-256-GCM/STREAM"
-receipt.version     # 1
+receipt.version     # 2
 receipt.key_id      # the 16-byte id of the key that wrapped the DEK; None when caller-held
 receipt.key         # bytes, in CallerHeld mode only; None otherwise
 repr(receipt)       # "Receipt(size=1024, …, key=<redacted 32 bytes>)" — never the key
@@ -354,34 +354,38 @@ AegisError
 ├── ConfigurationError    → your startup is wrong. Fix the key or its source; never happens at runtime.
 ├── FormatError
 │   ├── NotAnAegisFile    → this is not an Aegis file. Wrong path, or a double-decrypt.
-│   ├── UnsupportedVersion→ written by a newer Aegis. Upgrade the library.
+│   ├── UnsupportedVersion→ written by a newer Aegis: upgrade the library. Version 0 or 1: no release
+│   │                       wrote it.
 │   └── MalformedHeader   → the header is truncated or inconsistent.
 ├── UnknownKek            → you are missing a key, not looking at a broken file.
 │                           "sealed with key a3f1… (local KEK); you have b7c2…"
-├── UnsealFailed          → "wrong context, or corrupted data" — the key is already verified.
+├── UnsealFailed          → damaged or changed data. The key and the context are already verified.
 │   ├── KeyMismatch       → the key does not belong to this file: a wrong caller key,
 │   │                       or a custody record copied from another file.
+│   ├── ContextMismatch   → the key is right, but this is not the context the file was sealed with.
 │   └── TruncatedFile     → the file is provably incomplete. A failed upload, a partial copy.
 └── UsageError            → your call is wrong. A float in context, CallerHeld without a key.
 ```
 
-**Why `UnsealFailed` no longer says "wrong key".** AES-GCM alone cannot tell a wrong key from a
-wrong context from a flipped bit. Aegis checks the key first, against the commitment stored in
-the header, so a wrong key gets its own error, `KeyMismatch`. Once the body is being read the
-key is known to be right, and two causes remain: the context, or the data. A library that
-offered `WrongContextError` would still be guessing between those two.
+**How Aegis tells them apart.** AES-GCM alone cannot tell a wrong key from a wrong context from a
+flipped bit. Aegis checks the key first, against the commitment in the header, and then the
+context, against the context tag. Once the body is being read both are known to be right, and only
+the data can be at fault. `except UnsealFailed` still catches all of them.
 
 **Truncation.** A body shorter than a tag raises `TruncatedFile`. So does an authenticated
 non-final chunk followed by zero to 15 bytes. Extra bytes after a full final chunk raise
 `UnsealFailed`, as does a cut inside a chunk that leaves at least 16 bytes of that chunk.
 Seekable open checks the ending immediately. A pipe detects the error as it is read.
 
+**Debugging a `ContextMismatch`.** Compare the context with the one you sealed with: the same keys,
+the same types, `42` and not `"42"`. Text must have the same code points. "é" can be one or two, and
+Aegis does not normalize it. In a caller-held file, a damaged header gives this error too.
+
 **Debugging an `UnsealFailed`, in order:**
-1. Is the context byte-identical to what you sealed with — same keys, same types, `42` not `"42"`?
-2. Is the file complete? `inspect(src).size_consistent` is false for impossible sizes. A
+1. Is the file complete? `inspect(src).size_consistent` is false for impossible sizes. A
    complete file is exactly `header + n + 16 × max(1, ceil(n / 65536))` bytes, where the header is
-   139 bytes for a local KEK and 73 for caller-held.
-3. Has the file been through anything text-oriented — a `TextIOWrapper`, a JSON round-trip, git
+   171 bytes for a local KEK and 105 for caller-held.
+2. Has the file been through anything text-oriented — a `TextIOWrapper`, a JSON round-trip, git
    without `-b`?
 
 **Custody mismatches** raise before any decryption:
@@ -471,7 +475,7 @@ remained. Discarding a journal with a bad checksum leaves the flag false.
 
 If neither record verifies, you get the original error for the file on disk.
 For `UsageError` with reason `journal`, keep both files and check that the
-sibling is a regular v1 journal of the right length for this file. Provider
+sibling is a regular journal of the right length for this file. Provider
 outages propagate. [Recovery errors](decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
 
 **Plan by file count, not by size.** Each file costs a few `fsync`s on a filesystem, or one object
@@ -588,19 +592,19 @@ the name from the value. For example, `--context token=a=b` gives the
 string `a=b`. Invalid values or conflicting custody options exit 2.
 [ADR-0064](decisions.md#adr-0064-interpret-cli-paths-and-context)
 
-Mixing up `--context` and `--context-int` is the most likely cause of an `UnsealFailed` from
-the command line.
+Mixing up `--context` and `--context-int` is the most likely cause of a `ContextMismatch`
+from the command line.
 
 `aegis inspect` is the fastest way to understand the format before writing any code:
 
 ```
 $ aegis inspect contract.aegis
 file              contract.aegis
-version           1
+version           2
 suite             1  (AES-256-GCM / HKDF-SHA256 / STREAM / 64 KiB)
 custody           local KEK
 key_id            a3f1c0de9b7742e1cf06372430b74d6b
-header            139 bytes
+header            171 bytes
 size consistent   yes
 chunks            1632  (from the file size, not authenticated)
 plaintext         106954752 bytes  (from the file size, not authenticated)
@@ -804,8 +808,8 @@ object cannot be edited in place (§ 8).
 **Does it work with a KMS?** Yes: implement `KeySource` (§ 5.2). The header stores whatever your
 KMS returns, up to 4 KiB.
 
-**How much larger are my files?** 16 bytes per 64 KiB — about 0.024 % — plus the header: 139
-bytes for a local KEK, 73 for caller-held, 91 plus your source's capacity for a KMS.
+**How much larger are my files?** 16 bytes per 64 KiB — about 0.024 % — plus the header: 171
+bytes for a local KEK, 105 for caller-held, 123 plus your source's capacity for a KMS.
 
 **Why not just use Fernet?** It loads the whole file into memory, has no envelope
 encryption, no associated data, no rotation story, and base64-encodes its output (+33 %).

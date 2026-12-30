@@ -31,7 +31,7 @@ defines the measurements.
 | `errors.py` | The exception hierarchy | — (leaf) | — |
 | `format.py` | Header ↔ dataclasses: the core, the custody record, offsets and labels. No crypto, no I/O | `errors` | raw bytes, fuzzing |
 | `context.py` | Canonical serialization → labelled SHA-256 | `format`, `errors` | a table of cases |
-| `envelope.py` | Key schedule (body key, nonce prefix, commitment), `kek_id`, local DEK wrap. **Crypto, pure** | `cryptography`, `format`, `errors` | frozen vectors |
+| `envelope.py` | Key schedule (body key, nonce prefix, commitment), context tag, `kek_id`, local DEK wrap. **Crypto, pure** | `cryptography`, `format`, `errors` | frozen vectors |
 | `stream.py` | STREAM: chunking, nonces, the final-chunk flag, truncation classification. **Crypto, pure** | `cryptography`, `errors` | `BytesIO`, frozen vectors |
 | `keys.py` | Key configuration: `EnvKey`, `FileKey`, `BytesKey`, `CallerHeld`, the `KeySource` protocol | `envelope`, `errors` | a fake environment, temp files |
 | `readers.py` | Pull-style readers over `stream.py`, seekable when the source is | `stream`, `format`, `errors` | `BytesIO`, properties |
@@ -170,7 +170,8 @@ Vault.seal(src, dst, context)
   ├─ context.canonicalize(context) ──────────────▶ canonical            [pure]   UsageError first
   ├─ os.urandom(32) twice ───────────────────────▶ dek, salt            [random]
   ├─ envelope.schedule(dek, salt) ───────────────▶ body_key, nonce_prefix, commitment   [pure]
-  ├─ format.Core(custody, salt, commitment, custody_len).to_bytes() ─▶ 73 bytes        [pure]
+  ├─ envelope.context_tag(dek, salt, context_hash) ─▶ context_tag                       [pure]
+  ├─ format.Core(…, commitment, context_tag, custody_len).to_bytes() ─▶ 105 bytes       [pure]
   ├─ custody record ─────────────────────────────▶ envelope.wrap_local · source.wrap · none
   ├─ dst.write(core ‖ record)
   ├─ stream.iter_encrypt(body_key, nonce_prefix, aad, src) ──▶ stream.write_all(dst, block)
@@ -189,12 +190,13 @@ Vault.unseal(src, dst, context, key=None)
   ├─ recover the DEK ─────────────────────────────▶ caller key · envelope.unwrap_local · source.unwrap
   │     └─ raises UnknownKek before any decryption; KeyMismatch if the record does not authenticate
   ├─ envelope.schedule(dek, salt); compare commitment ─▶ KeyMismatch before the body
+  ├─ envelope.context_tag(…); compare the tag ────▶ ContextMismatch before the body
   └─ stream.decrypt(body_key, nonce_prefix, aad, src, dst)
         └─ raises UnsealFailed / TruncatedFile (file-format.md § 6.2)
 ```
 
 The caller owns the stream. The header reader checks magic, version and suite as their bytes arrive
-using the pure validators in `format.py`, then validates the 73-byte core before reading
+using the pure validators in `format.py`, then validates the 105-byte core before reading
 exactly `custody_len` more bytes. `Header.from_bytes` takes only that header. A buffer
 containing even one byte of the body raises `MalformedHeader`
 ([ADR-0042](decisions.md#adr-0042-parse-exactly-one-header)).
@@ -277,10 +279,11 @@ class KeySource(Protocol):
   identified by that ID or verify the identity of the key the backend used before returning
   the DEK. This lets a source open files sealed under a previous key it still manages.
   [ADR-0049](decisions.md#adr-0049-verify-the-wrapping-key-identified-by-the-external-record)
-- **Bind the associated data.** `aad` is `SHA256("aegis-custody-v1\x00" ‖ header core)`. Bind it
+- **Bind the associated data.** `aad` is `SHA256("aegis-custody-v2\x00" ‖ header core)`. Bind it
   when your backend can: an AWS KMS encryption context, Google Cloud KMS additional
   authenticated data, Vault Transit associated data. The key commitment detects a wrong DEK
-  either way.
+  either way, but without this binding a leaked DEK can make files for other contexts
+  ([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)).
 - **Failures.** `unwrap` raises `UnknownKek` for a key id it does not manage, and
   `KeyMismatch` when the payload does not authenticate — translate your KMS's "invalid
   ciphertext" answer into it. Operational failures (network, permissions) propagate unchanged;
@@ -293,7 +296,7 @@ and that both methods are callable. Invalid configuration raises
 `ConfigurationError`. A wrap outside the byte-length contract raises `UsageError`
 before output. Provider byte counts must match the underlying buffers.
 Before writing either output, rotation verifies that the encoded header
-occupies exactly `73 + custody_len` bytes. An unwrap result other than exactly 32 bytes raises
+occupies exactly `105 + custody_len` bytes. An unwrap result other than exactly 32 bytes raises
 `KeyMismatch(reason="unwrap")` before the commitment check.
 [ADR-0047](decisions.md#adr-0047-define-inspection-provider-and-reader-results)
 
@@ -351,7 +354,7 @@ FileKey(primary="/run/secrets/aegis_key_v2", previous=["/run/secrets/aegis_key_v
 ## 7. Memory and performance model
 
 **Peak memory is O(chunk size), not O(file size)** — two input blocks and one output block of
-about 64 KiB each, a header of at most 4 169 bytes, and Python's own overhead. Nothing
+about 64 KiB each, a header of at most 4 201 bytes, and Python's own overhead. Nothing
 accumulates. This holds for `seal`, `unseal`, `unseal_to_path`, and both readers, seekable or
 not. A 512 MB run must stay under a fixed ceiling measured by `tracemalloc`, and that ceiling is
 a test, not a README claim ([tests.md § 5](tests.md#5-layer-4--constant-memory-as-a-tested-invariant)).
@@ -406,9 +409,10 @@ AegisError
 ├── UnknownKek            key_id matches no configured key, or the file's custody
 │                         kind needs another kind of source
 │                         "sealed with key a3f1… (local KEK); you have b7c2…"
-├── UnsealFailed          "the body does not authenticate: wrong context, or corrupted data"
+├── UnsealFailed          "the body does not authenticate: damaged or changed data"
 │   ├── KeyMismatch         the key does not match the file's commitment, or the
 │   │                       custody record does not authenticate
+│   ├── ContextMismatch     the key is right, but the file belongs to another context
 │   └── TruncatedFile       the body ends early — proven, not guessed
 └── UsageError            a float in context, CallerHeld without a key,
                           a non-blocking stream, …
@@ -418,22 +422,24 @@ The principle: **diagnose everything possible before touching the body, and past
 honest about not knowing.**
 
 AES-GCM alone cannot distinguish a wrong key from a wrong context from a corrupted byte — all
-three raise the same `InvalidTag`. Exposing `WrongContextError` would be inventing information
-and would send the developer to debug the wrong thing. The header's key commitment
+three raise the same `InvalidTag`. The header's key commitment
 ([ADR-0027](decisions.md#adr-0027-a-per-file-salt-drives-the-key-schedule-and-the-header-commits-to-the-key))
-changes what *is* distinguishable, and three failures get classes of their own:
+and context tag ([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header))
+change what *is* distinguishable, and four failures get classes of their own:
 
 - `UnknownKek` — decided by comparing `key_id` against the configured keys, before any
   decryption. It answers "you are missing a key", not "your file is broken", which is the single
   most valuable disambiguation in operations.
 - `KeyMismatch` — decided by the commitment, before the body. It means a wrong caller key, a
   custody record copied from another file, or a damaged header — never a wrong context.
+- `ContextMismatch` — decided by the context tag, after the commitment and before the body. In a
+  caller-held file a damaged tag gives the same error, and the message says so.
 - `TruncatedFile` — a body shorter than one tag, or an authenticated non-final block
   with fewer than 16 bytes remaining
   ([file-format.md § 6.2](file-format.md#62-unsealing)).
 
-Past the commitment the key is known to be right, so `UnsealFailed` on a chunk names the two
-causes that remain: a wrong context, or damaged data.
+Past both checks the key and the context are known to be right, so `UnsealFailed` on a chunk names
+the one cause that remains: damaged or changed data.
 
 Every error class carries structured attributes — for example `UnknownKek.file_key_id`,
 `UnknownKek.file_custody`, `UnknownKek.available_key_ids`, `KeyMismatch.reason`
@@ -520,7 +526,7 @@ Exit codes are part of the contract, so the CLI is usable in a shell script:
 | Code | Meaning |
 |---:|---|
 | 0 | success |
-| 1 | `UnsealFailed` (including `KeyMismatch` and `TruncatedFile`) |
+| 1 | `UnsealFailed` (including `KeyMismatch`, `ContextMismatch` and `TruncatedFile`) |
 | 2 | `UsageError` — bad invocation |
 | 3 | `FormatError` — not an Aegis file, unsupported version, malformed header |
 | 4 | `UnknownKek` |

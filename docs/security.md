@@ -22,7 +22,8 @@ state it plainly:
 | The storage bucket / disk / backup of sealed files | Learns file sizes (± 0.03 %), file count, and each file's custody mode and key id — nothing about content. |
 | A database dump containing blobs and metadata | Same. Blobs contain no context, no user id, no plaintext-derived value. |
 | Both of the above, plus write access | Cannot forge, alter, reorder or truncate content without detection: every such change raises. **Can** delete files, and can substitute another genuine blob sealed under an equal context — see § 3. |
-| One user's blob, wanting it opened as another user | Fails when the context names the user: the context is bound into every chunk. |
+| One user's blob, wanting it opened as another user | Fails when the context names the user: the header and every chunk are bound to the context. |
+| The data key of one file, wanting a file for another context | Fails with local and external custody: the wrapped key belongs to one context, and changing that needs the KEK. An external source must authenticate `aad`. |
 | Unlimited files sealed under one key | No degradation: every file has its own 256-bit salt, body key and nonce prefix. |
 | A key source that repeats data keys | Cannot cause nonce reuse. Aegis draws every DEK itself, and the per-file salt would keep body keys distinct even if a DEK repeated. |
 | A ciphertext crafted to decrypt under two keys | Rejected: the header commits to exactly one key, checked before the body. |
@@ -38,11 +39,11 @@ runs.
 | **Confidentiality** at rest | AES-256-GCM under a per-file body key, derived from a per-file DEK and a per-file salt |
 | **Integrity and authenticity** | Each chunk tag binds its content to the immutable core and the caller's context. Aegis checks the custody record's structure. In external custody the provider verifies the identified wrapping key and validates its opaque payload. [Format § 4.4](file-format.md#44-header-integrity-by-custody-mode) |
 | **Key commitment** | A 32-byte HKDF commitment in the header, checked in constant time before any chunk: a header opens under exactly one DEK |
-| **Binding to a record** | The caller's `context` is in the associated data of every chunk |
+| **Binding to a record** | A 32-byte context tag in the header, authenticated by the wrap and checked in constant time before any chunk. The context is also in the associated data of every chunk. [Format § 3.6](file-format.md#36-the-context-tag) |
 | **Order and completeness** | Chunk counter in the nonce; final-chunk flag in the nonce |
 | **Truncation detection** | A body shorter than a tag or a missing final block after an authenticated non-final block raises `TruncatedFile`. Extra bytes after a full final block give `UnsealFailed`. [EOF rules](file-format.md#62-unsealing) |
 | **Key separation** | The KEK only wraps DEKs; a DEK only seeds its file's key schedule |
-| **Blast-radius containment** | Per-file data key: compromising one file's DEK compromises exactly that file |
+| **Blast-radius containment** | Per-file data key, bound to one context: compromising one file's DEK compromises exactly that file. See the two limits in § 3 |
 | **Nonce uniqueness** | Body key and nonce prefix derived per file from the DEK and a 256-bit salt; DEKs are drawn by Aegis, never by a key source |
 | **Forward compatibility** | Magic, version and suite checked first; unknown values raise rather than guess |
 
@@ -66,7 +67,11 @@ none.
   file size is sensitive, pad before sealing.
 - **Metadata.** Filenames, paths, timestamps, row counts and access patterns are yours to
   protect. `key_id` and the custody mode are deliberately in cleartext.
-- **Origin.** The commitment identifies the DEK. Each chunk authenticates the context.
+- **A file whose data key leaked.** Whoever holds a file's DEK can read it and can replace its
+  content under the same context. An external key source that ignores `aad` also lets them make
+  files for other contexts. A caller-held file has no wrap, so whoever chooses the key chooses the
+  file.
+- **Origin.** The commitment identifies the DEK. The header and each chunk authenticate the context.
   A caller with the DEK can create a caller-held file. A local KEK holder or a party
   permitted to wrap under the external key can create files in those modes. Authenticating
   a file supplies no individual sender identity.
@@ -83,7 +88,7 @@ none.
 - **Key loss.** There is no recovery, no escrow, no backdoor. In caller-held mode a lost key is a
   lost file.
 - **Side channels.** We rely on `cryptography`/OpenSSL for constant-time AES-GCM. Aegis adds no
-  secret-dependent branching of its own and compares the commitment in constant time, but makes
+  secret-dependent branching of its own and compares the commitment and the context tag in constant time, but makes
   no timing claim about the host.
 - **Denial of service.** A caller who unseals a hostile 256 TiB file spends 256 TiB of I/O.
   Enforce your own size limits before calling; `aegis.inspect` reads the size without a key.
@@ -101,9 +106,10 @@ published, deployed designs.
 | Segmented encryption | STREAM, Tink's segment nonce layout | Hoang, Reyhanitabar, Rogaway, Vizár (CRYPTO 2015) |
 | Per-file key schedule | HKDF-SHA256 from the DEK and a 256-bit salt: body key and nonce prefix | RFC 5869; the pattern of age's payload key and Tink's AES-GCM-HKDF streaming |
 | Key commitment | HKDF-SHA256 output stored in the header, compared in constant time | the AWS Encryption SDK's committing suites; Albertini et al., *How to Abuse and Fix Authenticated Encryption Without Key Commitment* (USENIX Security 2022) |
+| Context tag | HKDF-SHA256 output over the DEK, salt and context hash, stored in the header, compared in constant time | RFC 5869, [ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header) |
 | Local DEK wrap | AES-256-GCM with a zero nonce. HKDF-SHA256 derives the key from the KEK and salt with the labelled core digest in `info`. | RFC 5869, NIST SP 800-38D, [ADR-0043](decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core) |
 | Key fingerprint | SHA-256, truncated to 128 bits | FIPS 180-4 |
-| AAD hashes | SHA-256 with domain-separation labels `aegis-hdr-v1\x00`, `aegis-ctx-v1\x00`, `aegis-custody-v1\x00` | FIPS 180-4 |
+| AAD hashes | SHA-256 with domain-separation labels `aegis-hdr-v2\x00`, `aegis-ctx-v2\x00`, `aegis-custody-v2\x00` | FIPS 180-4 |
 | Randomness | `os.urandom`, drawn in `vault.py` only | OS CSPRNG |
 | Primitive implementation | `cryptography` (OpenSSL) | — |
 
