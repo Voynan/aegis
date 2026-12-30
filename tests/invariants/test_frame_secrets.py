@@ -204,8 +204,8 @@ def _rotate_remote(world, on_disk):
     world.external.rotate(path)
 
 
-def _rewrap_remote(world):
-    _changed(world.kms, key_id=b"n" * 16, wrapped=None)
+def _rewrap_remote(world, wrapped):
+    _changed(world.kms, key_id=b"n" * 16, wrapped=wrapped)
     world.external.rewrap(BytesIO(world.remote), BytesIO())
 
 
@@ -371,7 +371,14 @@ CASES = {
         KeyMismatch,
         lambda w: w.both.rewrap(BytesIO(_damaged(w.file, 130)), BytesIO()),
     ),
-    "rewrap, provider fails after the check": (OSError, _rewrap_remote),
+    "rewrap, provider fails after the check": (
+        OSError,
+        lambda w: _rewrap_remote(w, None),
+    ),
+    "rewrap, new record does not open": (
+        UsageError,
+        lambda w: _rewrap_remote(w, b"x" * 48),
+    ),
     "rotate, provider fails after the disk record opens": (
         OSError,
         lambda w: _rotate_remote(w, w.remote),
