@@ -127,17 +127,26 @@ def test_public_custody_types(tmp_path):
         "class Source:\n"
         "    key_id = bytes(16)\n"
         "    capacity = 80\n"
-        "    def wrap(self, dek: bytes, aad: bytes) -> bytes: return dek\n"
+        "    def wrap(self, dek: bytes, aad: bytes) -> tuple[bytes, bytes]:\n"
+        "        return self.key_id, dek\n"
         "    def unwrap(self, key_id: bytes, payload: bytes, aad: bytes) -> bytes:\n"
         "        return payload\n"
         "good: KeySource = Source()\n"
         "class BadSource:\n"
         "    key_id = b'P' * 16\n"
         "    capacity = 80\n"
-        "    def wrap(self, dek: bytes, aad: bytes) -> bytes: return dek\n"
+        "    def wrap(self, dek: bytes, aad: bytes) -> tuple[bytes, bytes]:\n"
+        "        return self.key_id, dek\n"
         "    def unwrap(self, key_id: bytes, payload: bytes, aad: bytes) -> str:\n"
         "        return 'invalid'\n"
         "bad: KeySource = BadSource()\n"
+        "class OldSource:\n"
+        "    key_id = b'P' * 16\n"
+        "    capacity = 80\n"
+        "    def wrap(self, dek: bytes, aad: bytes) -> bytes: return dek\n"
+        "    def unwrap(self, key_id: bytes, payload: bytes, aad: bytes) -> bytes:\n"
+        "        return payload\n"
+        "old: KeySource = OldSource()\n"
     )
     out = subprocess.run(  # noqa: S603 - fixed local probe
         [sys.executable, "-m", "mypy", "--strict", str(probe)],
@@ -145,8 +154,9 @@ def test_public_custody_types(tmp_path):
         text=True,
         check=False,
     )
-    assert "provider.py:15: error" in out.stdout
-    assert out.stdout.count(": error:") == 1
+    assert "provider.py:17: error" in out.stdout
+    assert "provider.py:24: error" in out.stdout
+    assert out.stdout.count(": error:") == 2
 
 
 @pytest.mark.req("US-009.AC1", "US-009.AC2")

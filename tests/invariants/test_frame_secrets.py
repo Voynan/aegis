@@ -122,7 +122,7 @@ class Kms:
     def wrap(self, dek, aad):
         if self.wrapped is None:
             raise OSError("down")
-        return self.wrapped
+        return self.key_id, self.wrapped
 
     def unwrap(self, key_id, payload, aad):
         if payload != b"w" * 48:
@@ -477,7 +477,7 @@ def test_keys_leave_as_plain_bytes(world, monkeypatch):
     key_file.write_bytes(DEK)
     given = []
     monkeypatch.setattr(
-        world.kms, "wrap", lambda dek, aad: given.append(dek) or b"w", raising=False
+        world.kms, "wrap", lambda dek, aad: given.append(dek) or (b"k" * 16, b"w")
     )
     world.external.seal_bytes(b"", context=CONTEXT)
     receipt = world.caller.seal(BytesIO(), BytesIO(), context=CONTEXT)

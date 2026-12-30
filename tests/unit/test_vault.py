@@ -168,13 +168,68 @@ def test_external_contract_configuration(fake_kms, attribute, value):
 
 
 @pytest.mark.req("US-011.AC3")
-@pytest.mark.parametrize("payload", [b"", bytes(65), "text"])
-def test_external_contract_wrap(fake_kms, payload):
-    fake_kms.wrap = lambda dek, aad: payload
+@pytest.mark.parametrize(
+    "result",
+    [
+        b"x",
+        b"ab",
+        None,
+        (b"P" * 16,),
+        [b"P" * 16, b"x"],
+        (b"P" * 16, b"x", b"y"),
+        (b"P" * 15, b"x"),
+        (b"P" * 17, b"x"),
+        (bytes(16), b"x"),
+        ("P" * 16, b"x"),
+        (None, b"x"),
+        (b"P" * 16, b""),
+        (b"P" * 16, bytes(65)),
+        (b"P" * 16, "text"),
+        (b"P" * 16, None),
+    ],
+)
+def test_external_contract_wrap(fake_kms, result):
+    fake_kms.wrap = lambda dek, aad: result
     dst = BytesIO()
-    with pytest.raises(errors.UsageError):
+    with pytest.raises(errors.UsageError) as exc:
         aegis.Vault(key=fake_kms).seal(BytesIO(DATA), dst, context=CTX)
+    assert (exc.value.field, exc.value.reason) == ("payload", "invalid_wrap")
     assert not dst.getvalue()
+
+
+@pytest.mark.req("US-011.AC3")
+def test_seal_records_the_returned_id(fake_kms):
+    # The service starts to use another key after Aegis has read key_id.
+    current = type(fake_kms)()
+    current.key_id = b"C" * 16
+
+    class Moving(type(fake_kms)):
+        def wrap(self, dek, aad):
+            return current.wrap(dek, aad)
+
+        def unwrap(self, key_id, payload, aad):
+            return current.unwrap(key_id, payload, aad)
+
+    vault = aegis.Vault(key=Moving())
+    dst = BytesIO()
+    receipt = vault.seal(BytesIO(DATA), dst, context=CTX)
+    assert receipt.key_id == current.key_id
+    assert dst.getvalue()[105:121] == current.key_id
+    assert vault.unseal_bytes(dst.getvalue(), context=CTX) == DATA
+
+
+@pytest.mark.req("US-011.AC3")
+def test_seal_needs_no_unwrap(fake_kms):
+    opener = aegis.Vault(key=fake_kms)
+
+    class SealOnly:
+        key_id, capacity, wrap = fake_kms.key_id, fake_kms.capacity, fake_kms.wrap
+
+        def unwrap(self, key_id, payload, aad):
+            raise PermissionError
+
+    blob = aegis.Vault(key=SealOnly()).seal_bytes(DATA, context=CTX)
+    assert opener.unseal_bytes(blob, context=CTX) == DATA
 
 
 @pytest.mark.req("US-011.AC3")
