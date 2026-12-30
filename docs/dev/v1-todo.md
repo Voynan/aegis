@@ -30,7 +30,7 @@ git-ignored.
   diagrams, this checklist, and the spec-and-plan workflow in the documents.
 - [x] 👤 **Q19 format outreach:** the maintainer reported that public posts had received no
       replies as of 2026-12-12. Further requests are deferred indefinitely.
-      The independent agent reviewed the format at `fcf4f57`. [ADR-0044](../decisions.md#adr-0044-defer-further-public-format-review-requests)
+      An independent AI agent reviewed the draft format at `fcf4f57`. [ADR-0044](../decisions.md#adr-0044-defer-further-public-format-review-requests)
 - [x] 👤 **Q18 — reserve `aegis-voynan`:** `0.0.0` published by `release.yml` from the signed
       tag `v0.0.0`, with attestations — 2026-10-26 (run 40366801472).
 - [x] Start M0 with its spec and plan — spec and plan M0-1 approved, 2026-10-19.
@@ -75,8 +75,9 @@ The ones that shape the code, in one place:
   ([milestone-specs-and-plans.md](../../.claude/rules/milestone-specs-and-plans.md),
   [tdd-and-testing.md](../../.claude/rules/tdd-and-testing.md)).
 - **Review:** one maintainer, so no required approvals. Crypto PRs answer the six questions of
-  contributing.md § 7 in writing. The maintainer was the sole human reviewer for the
-  M2 implementation (ADR-0067) and M4 vectors (ADR-0052), with three AI reviews for each.
+  contributing.md § 7 in writing. The maintainer, who is also the author, was the sole human
+  reviewer for the M2 implementation (ADR-0067) and M4 vectors (ADR-0052), with three AI reviews
+  for each.
 - **Project:** Python 3.11–3.14 (ADR-0023), `click` (ADR-0021), Hatchling (ADR-0022),
   `.hypothesis/` ignored with failures pinned as `@example` (Q17). Milestone specs and
   plans live in `docs/dev/superpowers/`, git-ignored (ADR-0039); `diagrams.md` is kept in step with the documents (contributing.md § 6).
@@ -222,7 +223,7 @@ envelope blob `43b0f84` and stream blob `4422e73` after checking the fixes for t
 destinations and retention of an input segment during the next read. Its focused suite
 passed 112 tests. The envelope is 70 physical lines and the stream is 176. The reviewer
 found the stream auditable and flagged its size against the one-screen criterion.
-The earlier October review covered the format.
+The earlier October review, by another AI agent, covered the format.
 
 On 2026-12-20 [PR #29](https://github.com/Voynan/aegis/pull/29) corrected
 boolean write counts. The [review record](m2-implementation-review.md) identifies
@@ -305,7 +306,7 @@ checks the raw JSON digest on every CI platform.
 - [x] `tests/vectors/generate.py`, run by hand: every positive case in all three custody modes
   (with derived values), every negative vector of [tests.md § 3](../tests.md#3-layer-1--frozen-vectors-kat),
   the deliberately non-canonical case.
-- [x] Vector validation closed by Kaio Vinícios as the sole human reviewer, supported by
+- [x] Vector validation closed by Kaio Vinícios, the author, as the sole human reviewer, supported by
   three AI reviews. The [review record](m4-vector-review.md) gives the models, method and
   accepted digest. [ADR-0052](../decisions.md#adr-0052-accept-the-m4-vector-review)
 - [x] KAT both directions; confirm the `tests/vectors/` guard rejects a modified vector.

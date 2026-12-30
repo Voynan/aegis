@@ -144,9 +144,10 @@ else exists before it is needed.
 | `CHANGELOG.md` | [contributing.md § 9](contributing.md#9-releasing) | no |
 
 The wheel is built from `packages = ["src/aegis"]` and installs as `aegis`. The sdist is an
-allowlist — `src/`, `tests/`, `tools/`, `docs/`, `LICENSE`, `README.md`, `SECURITY.md`, `pyproject.toml`,
-and `CHANGELOG.md` from M9 — which is how `tests/vectors/` reaches downstream packagers, and why a
-local build never ships an untracked file ([stack.md § 5](stack.md#5-packaging)).
+allowlist — `src/`, `tests/`, `benchmarks/`, `tools/`, `docs/`, `LICENSE`, `README.md`, `SECURITY.md`,
+`pyproject.toml`, and `CHANGELOG.md` from M9 — which is how `tests/vectors/` reaches downstream packagers. A local build
+also packs untracked files in those folders, so releases are built from a clean checkout
+([stack.md § 5](stack.md#5-packaging)).
 
 ## 4. Where a new file goes
 

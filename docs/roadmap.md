@@ -25,7 +25,7 @@ The maintainer recorded the following outcomes before implementing M2.
 - **Q18 — reserve the PyPI name.** Configure the pending trusted publisher and publish the
   `0.0.0` placeholder through `release.yml`. A pending publisher alone does not reserve the name.
 - **Q19 — format review.** The maintainer reported publication with no replies. Further requests
-  are deferred indefinitely. M2 proceeds with the independent agent’s format review. [ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)
+  are deferred indefinitely. M2 proceeds with a format review by an independent AI agent. [ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)
 
 Settled before M4 because they change bytes on disk, and free only until then:
 
@@ -117,7 +117,7 @@ The risky modules. Written last among the primitives, first among the crypto.
 - Review both modules line by line against [file-format.md](file-format.md).
 
 The maintainer accepted the [M2 implementation review](dev/m2-implementation-review.md)
-as sole human reviewer, supported by three external AI reviews
+as sole human reviewer and author, supported by three external AI reviews
 ([ADR-0067](decisions.md#adr-0067-accept-the-m2-implementation-review)).
 
 ## M3 — `keys.py`, `vault.py`, `readers.py`, `info.py`
@@ -163,7 +163,8 @@ touching bytes on disk.
   [tests.md § 3](tests.md#3-layer-1--frozen-vectors-kat) in all three custody modes, and every
   negative vector.
 - **Review the output against [file-format.md](file-format.md), offset by offset.**
-  The maintainer accepted the v1 reference as sole human reviewer with three AI reviews.
+  The maintainer, who is also the author, accepted the v1 reference as sole human reviewer with
+  three AI reviews.
   The [validation record](dev/m4-vector-review.md) identifies the reviewed bytes and
   the participants. [ADR-0052](decisions.md#adr-0052-accept-the-m4-vector-review)
 - Wire the KAT test in both directions for every case, including the negative vectors.

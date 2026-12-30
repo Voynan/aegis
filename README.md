@@ -11,14 +11,14 @@ memory, open a range of it, or rotate its wrapping key without re-encrypting the
 
 Keep the master key separate from storage. With an external key service, a
 compromised server can still ask that service to open files. A storage leak
-reveals file sizes, file count, custody modes and key IDs. Aegis detects
+reveals the exact size of each file, the file count, custody modes and key IDs. Aegis detects
 changes to the contents when you open the complete file. It cannot prevent
 deletion or substitution of another genuine file sealed under the same
 context. See the [limits of protection](https://github.com/Voynan/aegis/blob/main/docs/security.md#3-what-aegis-does-not-defend-against).
 
 ## Status
 
-**Pre-1.0 · reviewed, not audited.** Kaio Vinícios was the sole human reviewer
+**Pre-1.0 · reviewed, not audited.** Kaio Vinícios, the author, was the sole human reviewer
 of the [stream and envelope implementation](https://github.com/Voynan/aegis/blob/main/docs/dev/m2-implementation-review.md)
 and [frozen v1 reference](https://github.com/Voynan/aegis/blob/main/docs/dev/m4-vector-review.md),
 with three AI reviews reported for each. A [final review](https://github.com/Voynan/aegis/blob/main/docs/security.md#41-the-accepted-risk)

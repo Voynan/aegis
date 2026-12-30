@@ -19,7 +19,7 @@ state it plainly:
 
 | The adversary gets | Aegis' claim |
 |---|---|
-| The storage bucket / disk / backup of sealed files | Learns file sizes (± 0.03 %), file count, and each file's custody mode and key id — nothing about content. |
+| The storage bucket / disk / backup of sealed files | Learns the exact length of each plaintext, the file count, and each file's custody mode and key id — nothing about content. |
 | A database dump containing blobs and metadata | Same. Blobs contain no context, no user id, no plaintext-derived value. |
 | Both of the above, plus write access | Cannot forge, alter, reorder or truncate content without detection: every such change raises. **Can** delete files, and can substitute another genuine blob sealed under an equal context — see § 3. |
 | One user's blob, wanting it opened as another user | Fails when the context names the user: the header and every chunk are bound to the context. |
@@ -63,8 +63,8 @@ none.
   this.
 - **A memory-dump adversary.** Python `bytes` are immutable and the interpreter copies freely; we
   do not claim to zeroize key material and would be lying if we did.
-- **Traffic and size analysis.** Ciphertext length reveals plaintext length to within 0.03 %. If
-  file size is sensitive, pad before sealing.
+- **Traffic and size analysis.** The stored size reveals the exact length of the plaintext. If the
+  length is sensitive, pad before sealing.
 - **Metadata.** Filenames, paths, timestamps, row counts and access patterns are yours to
   protect. `key_id` and the custody mode are deliberately in cleartext.
 - **A file whose data key leaked.** Whoever holds a file's DEK can read it and can replace its
@@ -87,9 +87,10 @@ none.
   custody if the server must not be able to.
 - **Key loss.** There is no recovery, no escrow, no backdoor. In caller-held mode a lost key is a
   lost file.
-- **Side channels.** We rely on `cryptography`/OpenSSL for constant-time AES-GCM. Aegis adds no
-  secret-dependent branching of its own and compares the commitment and the context tag in constant time, but makes
-  no timing claim about the host.
+- **Side channels.** We rely on `cryptography`/OpenSSL for constant-time AES-GCM. Sealing and opening
+  add no branch on secret bytes, and compare the commitment and the context tag in constant time.
+  Loading a local KEK does branch on its bytes, to refuse keys that look like text or repeat a few
+  values. Aegis makes no timing claim about the host.
 - **Denial of service.** A caller who unseals a hostile 256 TiB file spends 256 TiB of I/O.
   Enforce your own size limits before calling; `aegis.inspect` reads the size without a key.
 - **Anything about the plaintext's own security** — Aegis seals bytes; whether those bytes should
@@ -133,8 +134,8 @@ Mitigations, all of them mandatory before 1.0:
 4. `stream.py` and `envelope.py` kept small enough to audit in one sitting,
    with [limits on size and complexity](decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules)
    and review of any new responsibility.
-5. **Format and implementation review.** M2 proceeds with the independent agent’s format
-   review. Further public format requests are deferred indefinitely ([ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)).
+5. **Format and implementation review.** M2 proceeds with a review of the draft format by an
+   independent AI agent. Further public format requests are deferred indefinitely ([ADR-0044](decisions.md#adr-0044-defer-further-public-format-review-requests)).
    The maintainer closed the [M2 module review](dev/m2-implementation-review.md).
    The release is not cut until three AI models have separately reviewed the format and both
    modules, and the maintainer has answered every finding
@@ -177,7 +178,8 @@ for development and simple deployments, knowing the list above.
   ([ADR-0029](decisions.md#adr-0029-local-key-sources-envkey-filekey-and-byteskey-with-an-entropy-floor)).
 - Deploy with `previous=[...]` populated *before* you need to rotate, so rotation is a
   configuration change rather than an emergency.
-- Rotate on a schedule, and immediately on suspicion — then deal with old copies (§ 5.2).
+- Rotate on a schedule. After a suspected leak, do not start with a rotation: follow the order in
+  § 5.2.
 - With `EnvKey`, pass an explicit `env=` to every subprocess you start.
 
 **Do not**
@@ -187,7 +189,7 @@ for development and simple deployments, knowing the list above.
   result as a KEK (`BytesKey`), never as a caller key
   ([usage.md § 5.4](usage.md#54-password-derived-keys)).
 - Reuse one KEK across environments — a staging leak should not open production files.
-- Log it. `repr()` is redacted throughout, but a `print(os.environ)` is still yours to avoid.
+- Log it. The `repr()` of an Aegis object never shows a key, but a `print(os.environ)` is still yours to avoid.
 
 For [caller custody](usage.md#53-the-caller-holds-the-key), protect the
 `--key-out` file separately from the sealed data. It contains
@@ -224,13 +226,35 @@ successful unwrap and commitment verification before restoring a record.
 
 - **It contains a KEK compromise only for copies the attacker does not hold.** A backup, an
   object version, a replica or a cache made before rotation still opens with the old KEK. The DEK
-  it yields also opens the current body, because rotation never changes the DEK. After a
-  suspected KEK leak: rotate, then purge or re-seal every older copy. If old copies may already
-  be in the attacker's hands, re-seal (new DEK) the files that matter.
+  it yields also opens the current body, because rotation never changes the DEK.
+- **It does not tell your files from an attacker's.** Whoever has a KEK can create files that open,
+  and so can whoever has any key in `previous`. Rotation accepts such a file and wraps it under the
+  new key. After that, removing the leaked key no longer stops it.
 - **It does not help after a DEK leak.** An attacker who extracted one file's data key keeps that
   file until it is re-sealed. Full re-keying means unsealing and re-sealing —
   `new_vault.seal(old_vault.unsealed(src, …), dst, …)` — which Aegis can do but does not call
   rotation.
+
+**After a suspected KEK leak, follow this order:**
+
+1. **Stop using the key for new files.** Deploy a new primary and move the leaked key to `previous`.
+   Until step 5, a file that the attacker creates still opens.
+2. **Check every stored file, after the attacker can no longer write to the storage.** Compare it with
+   something kept outside the storage, such as a hash in your database. It must be a hash of the
+   sealed file, recorded after its last rotation. Aegis cannot do this check for you. A hash of the
+   plaintext proves only the content: an attacker can seal the same content with a known data key.
+3. **For each file that matches, seal it again or rotate it, never both.**
+   - **Seal it again** if the attacker may have had a copy, or if you only have a hash of the
+     plaintext. The leaked key and a copy give the data key. Rotation would add a header that is valid
+     under the new key, and whoever has both can then replace the content, even after step 5. When in
+     doubt, seal again.
+   - **Rotate it** only if the attacker never had a copy. Do not run `aegis rotate --recursive` over files that
+     you have not checked.
+
+   Both change the stored file, so record its hash again.
+4. **Keep the files that do not match aside.** Do not rotate, seal again or delete them. They may be the
+   attacker's, or yours with an old hash. Purge or seal again the backups, object versions and replicas.
+5. **Only then remove the leaked key** from `previous`.
 
 ## 6. The streaming trust boundary
 
@@ -257,12 +281,12 @@ convenient one:
 
 ## 7. Secret hygiene in the library
 
-- `repr()` of `Receipt`, `Vault`, every key source and both readers renders key material as
-  `<redacted 32 bytes>`. This defends against the most common production leak, which is not
-  cryptographic — it is logging.
+- `repr()` of a `Receipt`, a `Vault`, a reader or a key source of Aegis never shows a key. This defends against the most common
+  production leak, which is not cryptographic — it is logging.
 - The command line never prints the value of an option, because it may be a key.
-- No exception message, log record or `str()` contains a key, a data key, a derived key, or
-  plaintext. Enforced by a test.
+- No exception message, log record or `str()` of Aegis contains a key, a data key, a derived key, or
+  plaintext. Enforced by a test. The errors of a custom key source are its own, and Aegis does
+  not redact them.
 - **Error trackers.** Sentry and similar tools record the local variables of every frame by default.
   Keys inside Aegis show there as `<redacted>`, in every failing call that a test walks
   ([ADR-0075](decisions.md#adr-0075-redact-keys-in-every-frame)). Three things stay visible: your
@@ -308,8 +332,8 @@ those upstream) and findings that require an already-compromised host.
 
 ## 10. Audit status
 
-**Not audited.** An independent agent reviewed the draft format at `fcf4f57`, before the
-crypto modules existed. The maintainer was the sole human reviewer of the
+**Not audited.** An independent AI agent reviewed the draft format at `fcf4f57`, before the
+crypto modules existed. The maintainer, who is also the author, was the sole human reviewer of the
 [M2 implementation](dev/m2-implementation-review.md) and the
 [M4 vectors](dev/m4-vector-review.md). He reported three AI reviews for each.
 Before 1.0.0, three AI reviews and the maintainer's own cover the release. Two senior engineers

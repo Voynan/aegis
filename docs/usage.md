@@ -403,14 +403,16 @@ Argon2id's cost per guess. Choose Argon2id parameters with that in mind.
 
 ```
 AegisError
-├── ConfigurationError    → your startup is wrong. Fix the key or its source; never happens at runtime.
+├── ConfigurationError    → your startup is wrong. Fix the key or its source. Raised only when a key
+│                           source or a vault is built.
 ├── FormatError
 │   ├── NotAnAegisFile    → this is not an Aegis file. Wrong path, or a double-decrypt.
 │   ├── UnsupportedVersion→ written by a newer Aegis: upgrade the library. Version 0 or 1: no release
 │   │                       wrote it.
 │   └── MalformedHeader   → the header is truncated or inconsistent.
 ├── UnknownKek            → you are missing a key, not looking at a broken file.
-│                           "sealed with key a3f1… (local KEK); you have b7c2…"
+│                           "No configured key for file key ID a3f1…". The IDs that you have are in
+│                           `available_key_ids`.
 ├── UnsealFailed          → damaged or changed data. The key and the context are already verified.
 │   ├── KeyMismatch       → the key does not belong to this file: a wrong caller key,
 │   │                       or a custody record copied from another file.
@@ -510,6 +512,8 @@ aegis rotate ./bucket --recursive --key-env AEGIS_KEY_V2 --previous-env AEGIS_KE
 # 3. resolve errors and verify all relevant files before retiring AEGIS_KEY_V1
 ```
 
+Rotation changes the stored file. If you keep a hash of it, record the hash again.
+
 Rotation unwraps each data key with the old KEK and re-wraps it with the new one. Where it
 happens depends on the storage:
 
@@ -556,13 +560,25 @@ During step 2, keep the previous and current keys available. A reader racing
 an in-place update may see a partial record and fail. Coordinate readers or
 publish a separate replacement when readers require a consistent snapshot.
 
-**After a suspected key leak**, rotating is not enough on its own. Backups, object versions and
-replicas made before rotation still open with the old key. Purge or re-seal them
-([security.md § 5.2](security.md#52-what-rotation-does-and-does-not-do)).
+**After a suspected key leak, do not rotate first.** Whoever has a key, including any key in
+`previous`, can create files that open. Rotation accepts them and wraps them under your new key. The
+safe order is:
 
-Rotation does not re-encrypt file contents, so it does not help against an attacker who
-already extracted the data key of a specific file. It contains the compromise of a *KEK*,
-which is the realistic one; re-sealing contains the other.
+1. Make a new key the primary, and move the leaked one to `previous`.
+2. When the attacker can no longer write to the storage, check every file against something kept outside
+   it, such as a hash of the sealed file in your database.
+3. Seal again each file that matches and that the attacker may have copied, **instead of** rotating it.
+   Rotate only files that were never copied. When in doubt, seal again. Record the new hash. Do not use
+   `--recursive` over files that you have not checked.
+4. Keep files that do not match aside. Purge or seal again old backups, object versions and replicas,
+   which still open with the leaked key.
+5. Only then remove the leaked key.
+
+[security.md § 5.2](security.md#52-what-rotation-does-and-does-not-do) explains each step.
+
+Rotation does not re-encrypt file contents, so it does not help against an attacker who has the
+data key of a file. Whoever had the KEK and a copy of the file has it. Rotation protects the files that
+were never copied, and sealing again protects the others.
 
 ## 9. CLI
 

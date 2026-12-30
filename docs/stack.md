@@ -158,9 +158,9 @@ latest release on the newest ([dev/v2-django.md](dev/v2-django.md)).
   linters into a user's environment. A group never leaves the repository.
 - **Wheel** `py3-none-any`. **sdist** includes `tests/vectors/`, so downstream packagers can
   run the frozen vectors, and `tools/` and `benchmarks/`, which the unit tests load. Its contents are an
-  allowlist (`only-include`), not "whatever is not ignored": Hatchling reads only the root
-  `.gitignore` and includes untracked files, so a local build could otherwise ship a stray
-  file.
+  allowlist (`only-include`), so files elsewhere in the repository stay out. Hatchling reads only the
+  root `.gitignore`, so a local build also packs untracked files inside the listed folders. Releases
+  are built from a clean checkout.
 - **`uv.lock` is committed.** It governs development and CI only; it is not published and
   does not constrain users.
 
@@ -202,7 +202,7 @@ aegis = "aegis.cli.__main__:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/aegis"]             # installed as `aegis` (ADR-0025)
 
-[tool.hatch.build.targets.sdist]     # an allowlist: a local build never ships untracked files
+[tool.hatch.build.targets.sdist]     # an allowlist, but it packs untracked files in these folders
 only-include = ["src", "tests", "benchmarks", "tools", "docs", "LICENSE", "README.md", "SECURITY.md", "pyproject.toml"]
 
 [tool.uv]

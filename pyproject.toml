@@ -49,7 +49,9 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/aegis"]             # installed as `aegis` (ADR-0025)
 
-[tool.hatch.build.targets.sdist]     # an allowlist: a local build never ships untracked files
+# A local build also packs untracked files in the listed folders. Releases are built from a clean
+# checkout.
+[tool.hatch.build.targets.sdist]
 only-include = ["src", "tests", "benchmarks", "tools", "docs", "LICENSE", "README.md", "SECURITY.md", "pyproject.toml"]
 
 [tool.uv]
