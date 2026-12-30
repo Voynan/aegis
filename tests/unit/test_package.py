@@ -83,6 +83,7 @@ def test_public_surface(tmp_path):
         "UnknownKek",
         "UnsealFailed",
         "KeyMismatch",
+        "ContextMismatch",
         "TruncatedFile",
         "UsageError",
     }
