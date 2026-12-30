@@ -509,6 +509,8 @@ See [v2-django.md](v2-django.md).
   ([ADR-0078](../decisions.md#adr-0078-save-the-callers-key-before-the-container)).
 - [x] Name the cause and the option in each diagnostic, and settle the public contract
   ([ADR-0079](../decisions.md#adr-0079-settle-the-public-contract-of-10)).
+- [x] Make every statement in the documents true, catch three defects that no test saw, and let
+  `release.yml` refuse a commit that is not a tested commit of `main`.
 - [ ] Freeze the version 2 vectors after a second review of the changed parts.
 - [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
   finding in writing, and confirm that no open finding, public or private, touches the format.
@@ -537,8 +539,9 @@ See [v2-django.md](v2-django.md).
   environment. Nothing in `release.yml` waits for it.
 - [ ] The frozen vectors pass against the built wheel and the published one.
 - [ ] `CHANGELOG.md` starting at 1.0.0; README says the library is not independently audited.
-- [ ] A signed tag triggers `release.yml`; `pip install aegis-voynan` works on a clean machine on
-  Python 3.11–3.14.
+- [ ] Change the classifier in `pyproject.toml` from `1 - Planning` to `5 - Production/Stable`.
+- [ ] A signed tag on a commit of `main` with its own passed `ci-ok` triggers `release.yml`;
+  `pip install aegis-voynan` works on a clean machine on Python 3.11–3.14.
 - [ ] 👤 After 1.0.0, two senior engineers validate the project. Corrections ship as 1.0.x.
 
 ## 5. Invariants to keep true all the way to 1.0

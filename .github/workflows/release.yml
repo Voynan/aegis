@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      checks: read # the result of ci-ok
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,7 +28,7 @@ jobs:
         with:
           version: "0.13.2"
           enable-cache: false
-      - name: Annotated, signed by a key GitHub verifies, and equal to the version
+      - name: Signed, equal to the version, and on a tested commit of main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -46,11 +47,23 @@ jobs:
           if [ "$version" != "$GITHUB_REF_NAME" ]; then
             failures+=("version mismatch: tag $GITHUB_REF_NAME, pyproject.toml $version")
           fi
+          # Anything but a clear yes is a failure, an API error included.
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '.status') || status=error
+          case "$status" in
+            identical | behind) ;;
+            *) failures+=("not on main: comparing $GITHUB_SHA with main gives '$status'") ;;
+          esac
+          # 15368 is GitHub Actions. Another app could publish a check with the same name.
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=ci-ok&app_id=15368&filter=latest" \
+            --jq '[.check_runs[].conclusion] | length > 0 and all(. == "success")') || passed=error
+          if [ "$passed" != "true" ]; then
+            failures+=("ci-ok did not pass on $GITHUB_SHA")
+          fi
           if [ "${#failures[@]}" -gt 0 ]; then
             printf '::error::%s\n' "${failures[@]}"
             exit 1
           fi
-          echo "$GITHUB_REF_NAME: annotated, verified, matches pyproject.toml"
+          echo "$GITHUB_REF_NAME: annotated, verified, matches pyproject.toml, tested on main"
 
   audit:
     name: Audit the locked dependencies
