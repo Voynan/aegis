@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from aegis import BytesKey, UsageError, Vault, disk
+from aegis.cli import _files
 
 VAULT = Vault(key=BytesKey(bytes(range(32))))
 
@@ -48,6 +49,12 @@ def test_vault_refuses_directory_spelling(tmp_path, ending):
     assert list(tmp_path.iterdir()) == [target]
 
 
+@pytest.fixture(params=[disk, _files], ids=["library", "command"])
+def module(request):
+    """The command line repeats the rule, because it only uses the public API."""
+    return request.param
+
+
 @pytest.fixture
 def full_sync(monkeypatch):
     """Record both kinds of sync, and let the full one fail with a chosen errno."""
@@ -70,40 +77,40 @@ def full_sync(monkeypatch):
 
 
 @pytest.mark.req("US-016.AC6")
-def test_full_sync(full_sync):
+def test_full_sync(full_sync, module):
     calls = full_sync("darwin")
-    disk.sync(7)
+    module.sync(7)
     assert calls == [("full", 7)]
 
 
 @pytest.mark.req("US-016.AC6")
 @pytest.mark.parametrize("code", [errno.ENOTSUP, errno.EINVAL, errno.ENOTTY])
-def test_full_sync_unsupported(full_sync, code):
+def test_full_sync_unsupported(full_sync, module, code):
     calls = full_sync("darwin", code)
-    disk.sync(7)
+    module.sync(7)
     assert calls == [("full", 7), ("fsync", 7)]
 
 
 @pytest.mark.req("US-016.AC6")
 @pytest.mark.parametrize("code", [errno.EIO, errno.ENOSPC, errno.EBADF])
-def test_full_sync_error(full_sync, code):
+def test_full_sync_error(full_sync, module, code):
     calls = full_sync("darwin", code)
     with pytest.raises(OSError, match="full sync") as caught:
-        disk.sync(7)
+        module.sync(7)
     assert caught.value.errno == code
     assert calls == [("full", 7)]
 
 
 @pytest.mark.req("US-016.AC6")
 @pytest.mark.parametrize("platform", ["linux", "win32"])
-def test_other_platforms(full_sync, platform):
+def test_other_platforms(full_sync, module, platform):
     calls = full_sync(platform)
-    disk.sync(7)
+    module.sync(7)
     assert calls == [("fsync", 7)]
 
 
 @pytest.fixture
-def directory(monkeypatch):
+def directory(monkeypatch, module):
     """Record the descriptor that a directory sync opens, syncs and closes."""
 
     def run(name, error=None):
@@ -121,8 +128,8 @@ def directory(monkeypatch):
             open=lambda path, flags: 7,
             close=lambda fd: calls.append(("close", fd)),
         )
-        monkeypatch.setattr(disk, "sync", sync)
-        monkeypatch.setattr(disk, "os", fake)
+        monkeypatch.setattr(module, "sync", sync)
+        monkeypatch.setattr(module, "os", fake)
         return calls
 
     return run
@@ -130,17 +137,17 @@ def directory(monkeypatch):
 
 @pytest.mark.req("US-016.AC6")
 @pytest.mark.parametrize("name", ["posix", "nt"])
-def test_directory_sync(tmp_path, directory, name):
+def test_directory_sync(tmp_path, directory, module, name):
     calls = directory(name)
-    disk.sync_directory(tmp_path)
+    module.sync_directory(tmp_path)
     assert calls == ([("sync", 7), ("close", 7)] if name == "posix" else [])
 
 
 @pytest.mark.req("US-016.AC6")
-def test_directory_sync_failure_closes(tmp_path, directory):
+def test_directory_sync_failure_closes(tmp_path, directory, module):
     calls = directory("posix", PermissionError())
     with pytest.raises(PermissionError):
-        disk.sync_directory(tmp_path)
+        module.sync_directory(tmp_path)
     assert calls == [("sync", 7), ("close", 7)]
 
 

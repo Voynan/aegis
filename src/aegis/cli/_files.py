@@ -1,5 +1,6 @@
 """Open data streams without taking ownership of standard input or output."""
 
+import errno
 import os
 import stat
 import sys
@@ -92,15 +93,44 @@ def binary_stdout() -> BinaryIO:
     return cast(BinaryIO, click.open_file("-", "wb"))
 
 
-def write_key(output: BinaryIO, data: bytes) -> None:
-    """Finish a small key write or report the I/O failure."""
+def sync(fd: int) -> None:
+    """Send written data to the medium, by the rule that the library uses."""
+    if sys.platform == "darwin":
+        import fcntl
+
+        try:
+            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+            return
+        except OSError as error:
+            if error.errno not in (errno.ENOTSUP, errno.EINVAL, errno.ENOTTY):
+                raise
+    os.fsync(fd)
+
+
+def sync_directory(path: Path) -> None:
+    """Make a new name durable where directories can be synced."""
+    if os.name != "posix":
+        return
+    directory = os.open(path, os.O_RDONLY)
+    try:
+        sync(directory)
+    finally:
+        os.close(directory)
+
+
+def _write(output: BinaryIO, data: bytes) -> None:
     while data:
         written: object = output.write(data)
         if not isinstance(written, int) or isinstance(written, bool):
-            raise OSError("Invalid key write count")
+            raise OSError("Invalid write count")
         if not 0 < written <= len(data):
-            raise OSError("Incomplete key write")
+            raise OSError("Incomplete write")
         data = data[written:]
+
+
+def write_key(output: BinaryIO, data: bytes) -> None:
+    """Finish a small key write or report the I/O failure."""
+    _write(output, data)
     output.flush()
 
 
@@ -154,6 +184,43 @@ def _exclusive(path: Path) -> Iterator[BinaryIO]:
             _discard_unfinished(path, owned)
 
 
+class _Borrowed:
+    """Hide close from the sealed reader, which would close standard input."""
+
+    def __init__(self, src: BinaryIO) -> None:
+        self.read = src.read
+
+
+def _seal_after_key(
+    vault: Vault,
+    src: BinaryIO,
+    output: BinaryIO,
+    context: Context,
+    key_out: Path,
+    *,
+    named: bool,
+) -> None:
+    """Save the caller's key before the first byte of the container leaves."""
+    with vault.sealed(cast(BinaryIO, _Borrowed(src)), context=context) as reader:
+        with _exclusive(key_out) as key_file:
+            part = reader.read(1)
+            # Caller custody always gives the key with the first byte.
+            write_key(key_file, cast(bytes, reader.key))
+            sync(key_file.fileno())
+            sync_directory(key_out.parent)
+            owned = os.fstat(key_file.fileno())
+        complete = False
+        try:
+            while part:
+                _write(output, part)
+                part = reader.read(65_536)
+            complete = True
+        finally:
+            # A named output is removed too. Bytes on standard output are not.
+            if named and not complete:
+                _discard_unfinished(key_out, owned)
+
+
 def seal_output(
     vault: Vault,
     src: BinaryIO,
@@ -167,9 +234,5 @@ def seal_output(
         if key_out is None:
             vault.seal(src, output, context=context)
         else:
-            # Close the key first. A late ciphertext error must not remove it.
-            with _exclusive(key_out) as key_file:
-                receipt = vault.seal(src, output, context=context)
-                # Caller custody always returns the raw DEK in the receipt.
-                write_key(key_file, cast(bytes, receipt.key))
+            _seal_after_key(vault, src, output, context, key_out, named=dst != "-")
         output.flush()
