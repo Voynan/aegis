@@ -52,6 +52,7 @@ else exists before it is needed.
 │           ├── __init__.py        # exit code mapping
 │           ├── _files.py          # binary streams, file identity and output cleanup
 │           ├── _options.py        # custody options, local key sources and typed context
+│           ├── _messages.py       # one text for each cause
 │           ├── _rotation.py       # rotation targets and reports
 │           └── __main__.py        # `aegis` and `python -m aegis.cli`
 ├── tests/

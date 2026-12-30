@@ -78,7 +78,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0062](#adr-0062-measure-seekable-inputs-through-the-public-inspection-api) | Measure seekable inputs through the public inspection API | accepted |
 | [0063](#adr-0063-define-the-three-key-methods) | Define the three key methods | accepted |
 | [0064](#adr-0064-interpret-cli-paths-and-context) | Interpret CLI paths and context | accepted |
-| [0065](#adr-0065-protect-sealed-output-and-caller-keys) | Protect sealed output and caller keys | accepted |
+| [0065](#adr-0065-protect-sealed-output-and-caller-keys) | Protect sealed output and caller keys | accepted — amended by [0078](#adr-0078-save-the-callers-key-before-the-container) |
 | [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted |
 | [0067](#adr-0067-accept-the-m2-implementation-review) | Accept the M2 implementation review | accepted |
 | [0068](#adr-0068-set-reviewability-limits-for-cryptographic-modules) | Set reviewability limits for cryptographic modules | accepted |
@@ -91,6 +91,8 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0075](#adr-0075-redact-keys-in-every-frame) | Redact keys in every frame | accepted |
 | [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) | Check a new wrap before it replaces the old one | accepted |
 | [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) | Keep recovery evidence and sync to the medium | accepted |
+| [0078](#adr-0078-save-the-callers-key-before-the-container) | Save the caller's key before the container | accepted |
+| [0079](#adr-0079-settle-the-public-contract-of-10) | Settle the public contract of 1.0 | accepted |
 
 ---
 
@@ -1888,7 +1890,8 @@ context binds no record identity. The Python keyword stays mandatory.
 ## ADR-0065: Protect sealed output and caller keys
 
 **Status.** Accepted with the M6 design on 2026-12-20. Extends
-[exclusive output creation](#adr-0061-create-sealed-output-exclusively).
+[exclusive output creation](#adr-0061-create-sealed-output-exclusively). Amended by
+[ADR-0078](#adr-0078-save-the-callers-key-before-the-container).
 
 **Context.** A [caller-held seal](usage.md#53-the-caller-holds-the-key)
 can emit ciphertext before the receipt makes the DEK available. A later
@@ -2316,7 +2319,7 @@ caller's key, in 22 variables. A duplicate key at startup was enough.
   It becomes empty or renders as `<redacted>` before anything can fail.
 - `readinto()` keeps only a view of the caller's buffer. Python hands it memory that is not cleared,
   and a freed key can be in it.
-- A test walks the frames of 55 failing calls, chained exceptions and the standard library included,
+- A test walks the frames of 56 failing calls, chained exceptions and the standard library included,
   and fails if a local variable or an exception shows a key.
 
 **Why.** The redaction travels with the value, so a new function is safe without its author thinking
@@ -2419,6 +2422,77 @@ macOS, which is the price of durability there.
 **Alternatives considered.**
 - *Keep `fsync` on macOS and document it.* The call promises a file that survives a power cut.
 - *Delete leftovers automatically.* Aegis cannot tell them from the files of another live process.
+
+---
+
+## ADR-0078: Save the caller's key before the container
+
+**Status.** Accepted by the maintainer on 2026-12-27. Amends
+[ADR-0065](#adr-0065-protect-sealed-output-and-caller-keys).
+
+**Context.** `aegis seal --caller-held` wrote the key file after the last encrypted byte. A process
+killed in between, or a full disk, left a delivered container and an empty key file. That file can
+never be opened. `Vault.sealed()` had the same gap: its receipt, with the key, exists only at the end.
+
+**Decision.** `SealedReader.key` gives the data key once the first byte of the container was read.
+The command reads that byte, writes the key, syncs and closes the key file, and only then sends the
+container.
+
+| Failure | Result |
+| --- | --- |
+| The key cannot be saved | Nothing was delivered. No output remains |
+| Later, and the container goes to standard output | The complete key stays |
+| Later, and the container has a name | Both unfinished files are removed |
+| The process is killed after the first byte left | The key is complete on disk |
+
+**Why.** The key is the only part that nobody can make again. A key without a container costs nothing.
+
+**Consequences.**
+- One more public property. It is `None` before the first byte and in the other custody modes.
+- A web service can save the key before its response starts.
+- A process that is killed can leave a key file whose container was never finished.
+- A kill while the container goes to a named file leaves both files, the container incomplete.
+
+**Alternatives considered.**
+- *Reserve 32 bytes in the key file first.* It covers a full disk, but not a killed process.
+- *Let the caller choose the data key.* It would allow one key for two files
+  ([ADR-0026](#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap)).
+
+---
+
+## ADR-0079: Settle the public contract of 1.0
+
+**Status.** Accepted by the maintainer on 2026-12-27.
+
+**Context.** From 1.0.0 on, a breaking change needs a new major version. Some parts were public by
+accident. Result classes accepted positional arguments, so a new field could change what a call
+means. The signatures asked for `BinaryIO`, so mypy rejected an unsealed reader as the source of a new
+seal, which the documents recommend. Nothing said whether a message text may change.
+
+**Decision.** These are stable in every 1.x version:
+- the names that `aegis` exports and the signatures of their public methods;
+- the error classes with their attributes, and each `field` and `reason`. New reasons may appear;
+- the fields of `Receipt`, `FileInfo` and `RotationResult`. New fields may appear;
+- the exit codes, and the lines that `aegis rotate` prints to standard output.
+
+These may change in any version:
+- the text of errors and of the command's diagnostics;
+- the `repr()` of every object;
+- every name that `aegis` does not export, including modules without an underscore.
+
+Result classes accept keyword arguments only. Only `Vault` creates `SealedReader` and
+`UnsealedReader`. Public methods accept any object with the `read` or `write` that Aegis uses, and
+convert the type once.
+
+**Why.** Programs need the class and the reason. People need texts that can improve.
+
+**Consequences.**
+- Code that builds a result by position, for example in a test, must name the fields.
+- The two stream protocols stay private, so they can grow without a promise.
+
+**Alternatives considered.**
+- *Export the protocols.* No caller needs their names to pass a stream.
+- *Freeze the texts.* Every clearer message would be a breaking change.
 
 ---
 

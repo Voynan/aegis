@@ -196,8 +196,9 @@ creates it exclusively with mode `0600` on POSIX. Choose private directories
 and coordinate writers. On failure the CLI checks the file identity before
 removing an unfinished output. This check and removal are separate operations.
 Check the process exit before publishing a result. The CLI cannot retract
-bytes sent to a pipe. It retains a complete key if the sealed data may
-have reached the recipient. [Output failures](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
+bytes sent to a pipe. It saves the complete key before it sends the first
+encrypted byte, so a process that is killed cannot deliver a file whose key is lost.
+[Order of the two outputs](decisions.md#adr-0078-save-the-callers-key-before-the-container)
 
 Send reports and error messages to separate destinations. The CLI checks
 for known file aliases, including hard links and redirected regular files.
@@ -259,6 +260,7 @@ convenient one:
 - `repr()` of `Receipt`, `Vault`, every key source and both readers renders key material as
   `<redacted 32 bytes>`. This defends against the most common production leak, which is not
   cryptographic — it is logging.
+- The command line never prints the value of an option, because it may be a key.
 - No exception message, log record or `str()` contains a key, a data key, a derived key, or
   plaintext. Enforced by a test.
 - **Error trackers.** Sentry and similar tools record the local variables of every frame by default.

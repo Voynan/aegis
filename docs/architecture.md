@@ -164,6 +164,9 @@ seeks, on a real file.
 
 Push operations check that `src` and `dst` are distinct before any other step.
 The caller supplies independent streams. [ADR-0048](decisions.md#adr-0048-keep-input-and-output-streams-independent)
+Public methods accept any object with the `read` or `write` that Aegis uses. `info.py` holds the two
+private protocols, and each public method converts the type once
+([ADR-0079](decisions.md#adr-0079-settle-the-public-contract-of-10)).
 
 ### 5.1 `seal`
 
@@ -210,7 +213,9 @@ reviewer cannot follow it aloud, it is wrong.
 ### 5.3 The readers
 
 `sealed()` performs § 5.1 lazily: the header on the first read, then one chunk per refill; its
-read-only `receipt` is `None` until successful EOF and stays `None` after early close.
+read-only `receipt` is `None` until successful EOF and stays `None` after early close. In caller
+custody its read-only `key` exists once the first byte was read
+([ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)).
 A failed refill cannot be retried as a successful EOF. `unsealed()` performs § 5.2 up to and
 including the commitment check when it is called. With a seekable source it then authenticates
 the final chunk ([file-format.md § 6.3](file-format.md#63-random-access)) before returning, so a
@@ -461,7 +466,8 @@ the one cause that remains: damaged or changed data.
 Every error class carries structured attributes — for example `UnknownKek.file_key_id`,
 `UnknownKek.file_custody`, `UnknownKek.available_key_ids`, `KeyMismatch.reason`
 (`"unwrap"` or `"commitment"`), `UnsupportedVersion.version` — never only a formatted string, so
-callers can branch without parsing messages.
+callers can branch without parsing messages. Classes, attributes, `field` and `reason` are part of the
+contract of 1.x. Texts are not ([ADR-0079](decisions.md#adr-0079-settle-the-public-contract-of-10)).
 
 `ConfigurationError` and `UsageError` should be impossible to reach in a correct integration;
 both indicate a bug in the calling code, and both are raised as early as the information
@@ -534,7 +540,7 @@ Options ([ADR-0036](decisions.md#adr-0036-inspect-and-the-cli-contract)):
 | `--key-env NAME` | primary KEK from an environment variable (default `AEGIS_MASTER_KEY`) |
 | `--key-file PATH` | primary KEK from a file (instead of `--key-env`) |
 | `--previous-env NAME`, `--previous-file PATH` | older KEKs for `unseal` and `rotate`. Both options may repeat and mix sources |
-| `seal --caller-held --key-out PATH` | write the 32 raw bytes of `Receipt.key` to an exclusively created file, mode `0600` on POSIX |
+| `seal --caller-held --key-out PATH` | write the 32 raw key bytes to an exclusively created file, mode `0600` on POSIX, before the container leaves |
 | `unseal --key-in PATH` | read exactly 32 raw bytes with `CallerHeld.read_key(path)` |
 | `--context k=v` | a `str` value |
 | `--context-int`, `--context-hex`, `--context-bool`, `--context-null` | an `int`, `bytes` (hex), `bool` (`true`/`false`) or `None` value |
@@ -578,11 +584,16 @@ stream is redirected to a regular file, check the rotation targets and
 journals before processing the first one. A conflicting diagnostic
 destination can leave exit 2 as the only signal.
 Reserve named seal and caller-key outputs exclusively before reading
-plaintext. An existing output exits 2. On failure, remove only unfinished
-outputs this invocation created. Preserve a complete key if ciphertext
-may have been delivered. For `unseal` to a named path, use
+plaintext. An existing output exits 2. Write, sync and close the caller's key
+before the first byte of the container leaves. On failure, remove only unfinished
+outputs this invocation created. Keep the key if the container goes to standard
+output. For `unseal` to a named path, use
 `Vault.unseal_to_path` (§ 10). [ADR-0061](decisions.md#adr-0061-create-sealed-output-exclusively)
-and [ADR-0065](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
+and [ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)
+
+A diagnostic names the cause, and the option where one is at fault, but never the value of an option.
+An I/O failure adds the system's text and the data path. Without the `cli` extra, the command says how
+to install it and exits 2.
 
 Require a nonempty `rotate PATH`. Protect the target and its reserved journal name from key
 file aliases. Recovery can remove a journal even when no rotation is needed.

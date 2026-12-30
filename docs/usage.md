@@ -139,6 +139,7 @@ with vault.unsealed(src, context={...}) as reader:
 reader = vault.sealed(src, context={...})
 s3.upload_fileobj(reader, "bucket", "contract.aegis")
 receipt = reader.receipt         # available once the reader has been read to the end
+reader.key                       # CallerHeld only: available once the first byte was read
 ```
 
 - **Check for completion.** `reader.receipt` is read-only and remains `None` until
@@ -359,6 +360,20 @@ receipt.key      # 32 bytes — give these to the user; Aegis stores nothing
 vault.unseal(src, dst, context={...}, key=user_key)   # required in this mode
 ```
 
+**Save the key before you send the container.** The receipt exists only at the end. If the process
+dies before that, the container has left and its key is lost. A sealed reader gives the key with the
+first byte ([ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)):
+
+```python
+from itertools import chain
+
+def download(upload, record):
+    reader = vault.sealed(upload, context={"file_id": record.id})
+    first = reader.read(1)            # the key exists now, and nothing was sent
+    save_for_user(record, reader.key) # your code; it must not return before the key is safe
+    return StreamingResponse(chain([first], reader.chunks()))
+```
+
 The vault stores no key. **If the user loses it, the file is gone.**
 Use `CallerHeld.read_key(path)` to read a saved data key. This method
 requires exactly 32 raw bytes and preserves final newlines. A bad length
@@ -438,6 +453,11 @@ similar tools record. Your plaintext and your own variables, such as a `key` tha
 sentry_sdk.init(dsn=..., include_local_variables=False)                        # sentry-sdk 2
 sentry_sdk.init(dsn=..., data_collection={"stack_frame_variables": False})     # sentry-sdk 3
 ```
+
+**What you can rely on.** In every 1.x version the error classes, their attributes, and each `field` and
+`reason` keep their meaning. Message texts can change, so branch on the class and on `reason`. New
+reasons can appear. `Receipt`, `FileInfo` and `RotationResult` accept keyword arguments only.
+[ADR-0079](decisions.md#adr-0079-settle-the-public-contract-of-10)
 
 ## 7. The streaming trust boundary — read this one
 
@@ -618,11 +638,12 @@ length raises `UsageError`. File access failures propagate.
 Keep data and key paths distinct. The CLI checks for aliases, including
 hard links and standard streams redirected to regular files. Use a
 directory whose contents you control. Both named outputs are reserved before
-sealing reads input. An existing key output exits 2. If writing the key
-fails, the CLI removes its unfinished named ciphertext. A complete key is
-retained when ciphertext might already have been delivered. Check the exit
+sealing reads input. An existing key output exits 2. The key file is complete and
+synced before the first encrypted byte leaves. If the key cannot be saved, nothing
+is sent. If sealing fails later, the key stays when the container goes to standard
+output, and both files are removed when the container has a name. Check the exit
 code before using either output, especially when piping data.
-[ADR-0065](decisions.md#adr-0065-protect-sealed-output-and-caller-keys)
+[ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)
 
 **Context.** `--context key=value` is always a `str`. The typed forms reproduce every other
 accepted type:
@@ -708,6 +729,11 @@ Scripts receive `0` on success, `1` for unseal failures (including `KeyMismatch`
 configuration and `6` for operational I/O failures. A missing configured KEK
 file is a configuration error. A failed target sync, an unavailable
 required stream or a write reporting invalid progress is an I/O failure.
+
+Each diagnostic names the cause, and the option where one is at fault: `--key-env: The variable is
+not set.` It never shows the value of an option, because it may be a key. The texts can change, so
+scripts should use the exit code.
+
 A recursive run exits with the code of its first failure. If a report
 pipe breaks, an earlier failure keeps its code. Check the exit status
 even if a diagnostic or the summary could not be written.
