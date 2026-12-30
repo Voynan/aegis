@@ -17,7 +17,7 @@ git-ignored.
 
 - [ ] Complete the [M8 evidence](#m8--documentation-and-public-review) before M9.
   The [hosted benchmarks](../performance.md#hosted-evidence) meet every objective. The
-  [independent public review](m8-public-review.md) is still open. M0–M6 are complete.
+  [final review](m8-public-review.md) is still open. M0–M6 are complete.
   M7 belongs to V2.
 
 ### Completed prerequisites
@@ -491,9 +491,10 @@ See [v2-django.md](v2-django.md).
 - [x] Reconciled the documents, including the [diagrams](../diagrams.md),
   [onboarding guide](../guides/onboarding.md) and [testing index](../testing/README.md),
   against the implementation and workflows. Public paths are unchanged.
-- [ ] 👤 Complete the [final public pass](m8-public-review.md) on `stream.py`,
-  `envelope.py` and `file-format.md`. Fix or answer every finding in writing
-  and confirm no open finding touches the format. The request is prepared locally.
+- [ ] Get the three AI reviews of the release, each with the [same prompt](v1-review-prompt.md)
+  ([ADR-0073](../decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)).
+- [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
+  finding in writing, and confirm that no open finding, public or private, touches the format.
 - [x] [Mutation review](m8-mutation-review.md) of `stream.py`, `envelope.py`,
   `format.py` and `context.py` on 2026-12-26, repeated after ADR-0070 and ADR-0072.
   Tests killed 799 of 813 mutants. All 14 survivors are explained and no timeouts remain.
@@ -521,6 +522,7 @@ See [v2-django.md](v2-django.md).
 - [ ] `CHANGELOG.md` starting at 1.0.0; README says the library is not independently audited.
 - [ ] A signed tag triggers `release.yml`; `pip install aegis-voynan` works on a clean machine on
   Python 3.11–3.14.
+- [ ] 👤 After 1.0.0, two senior engineers validate the project. Corrections ship as 1.0.x.
 
 ## 5. Invariants to keep true all the way to 1.0
 

@@ -51,7 +51,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs) | Rotation: write path, torn-write journal, public calls, recursive runs | accepted |
 | [0036](#adr-0036-inspect-and-the-cli-contract) | `inspect` and the CLI contract | accepted |
 | [0037](#adr-0037-smaller-resolutions) | Smaller resolutions | accepted |
-| [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted — M2 review amended by [0067](#adr-0067-accept-the-m2-implementation-review), M4 by [0052](#adr-0052-accept-the-m4-vector-review) |
+| [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted — M2 review amended by [0067](#adr-0067-accept-the-m2-implementation-review), M4 by [0052](#adr-0052-accept-the-m4-vector-review), M8 by [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) |
 | [0039](#adr-0039-milestone-specs-and-plans-are-local-working-files) | Milestone specs and plans are local working files | accepted |
 | [0040](#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock) | The floor job installs the published floors, not the lock | accepted |
 | [0041](#adr-0041-keep-public-document-paths-and-trace-tested-contracts) | Keep public document paths and trace tested contracts | accepted |
@@ -86,6 +86,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0070](#adr-0070-read-one-block-ahead) | Read one block ahead | accepted — P11 remarks amended by 0071 |
 | [0071](#adr-0071-measure-p11-against-cryptography) | Measure P11 against `cryptography` | accepted |
 | [0072](#adr-0072-make-each-block-cheaper-without-moving-a-check) | Make each block cheaper without moving a check | accepted |
+| [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) | Release 1.0 on three AI reviews and the maintainer's own | accepted |
 
 ---
 
@@ -2182,6 +2183,48 @@ the errors and the public API do not change.
   the next hosted run can confirm it.
 - The limit is close there. A loop that uses `cryptography` alone to read, encrypt
   and write would reach about 80 % by the same measure.
+
+---
+
+## ADR-0073: Release 1.0 on three AI reviews and the maintainer's own
+
+**Status.** Accepted by the maintainer on 2026-12-27. Supersedes the M8 public review
+clause of [ADR-0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge).
+
+**Context.** 1.0 waited for a public review of `stream.py`, `envelope.py` and the
+format. The earlier public requests received no replies
+([ADR-0044](#adr-0044-defer-further-public-format-review-requests)). One outside
+comment, on pull request 39, covered part of that scope.
+
+**Decision.** These reviews replace the public one before 1.0.0:
+
+- Three AI models review the release separately, with the
+  [same prompt](dev/v1-review-prompt.md): Claude Opus 5.6, GPT 6.3 Astra and Grok 4.7. Each
+  runs at the highest reasoning effort available to the maintainer. None reads the report of
+  another. The [review record](dev/m8-public-review.md) gives the effort of each run.
+- The maintainer reviews the code and the three reports, and answers every finding in
+  writing. An open finding that touches the format still blocks the release.
+- After 1.0.0, two senior engineers whom the maintainer knows validate the project.
+  Corrections ship as 1.0.1 and later patch releases.
+
+A finding that may be a vulnerability stays out of the public repository until it is fixed.
+
+**Why.** A requirement that depends on strangers answering can hold the release for ever.
+This one can be met, and its evidence can be checked.
+
+**Consequences.**
+- No person outside the project will have reviewed 1.0.0. The README and
+  [security.md § 10](security.md#10-audit-status) say so, and call the reviews AI reviews.
+- AI models can share blind spots. The same model families reviewed M2 and M4, and Claude
+  helped to write the code.
+- A patch release cannot repair the format. A mistake in the bytes that the engineers find
+  after 1.0.0 needs a new format version, and files from 1.0.0 must stay readable
+  ([file-format.md § 8](file-format.md#8-changing-this-format)).
+
+**Alternatives considered.**
+- *Keep the public review as a blocker.* It has no date and no one committed to it.
+- *Have the engineers review before 1.0.0, or a release candidate.* A format mistake would
+  then cost nothing to repair. The maintainer chose to publish first.
 
 ---
 

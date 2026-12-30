@@ -241,8 +241,8 @@ and [context and milestone evidence](https://github.com/Voynan/aegis/pull/20).
 5. Signed tag; CI publishes via PyPI trusted publishing (OIDC). No human holds a token.
 6. Verify `pip install aegis-voynan==<version>` on a clean machine and re-run the vectors.
 
-Pre-1.0, the public review of `stream.py`, `envelope.py` and the format is a release blocker
-([roadmap.md](roadmap.md)).
+Before 1.0, three AI reviews and the maintainer's own review of `stream.py`, `envelope.py` and the
+format are a release blocker ([ADR-0073](decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)).
 
 ## 10. Security issues
 

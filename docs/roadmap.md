@@ -226,10 +226,10 @@ The Django adapter is not part of 1.0
 
 - README with the threat-model paragraph prominent, not in a footnote.
 - These documents updated to describe what was actually built.
-- **Final public review pass on `stream.py`, `envelope.py` and
-  [file-format.md](file-format.md)**, in a venue where cryptographers read (`cryptography`
-  mailing lists, `r/crypto`, the `age`/Tink communities). This is a **release blocker**, per
-  [security.md § 4.1](security.md#41-the-accepted-risk); the earlier requests of Q19 come first.
+- **Final review of `stream.py`, `envelope.py` and [file-format.md](file-format.md)** by three AI
+  models that work separately, and then by the maintainer
+  ([ADR-0073](decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)). This is a **release blocker**, per
+  [security.md § 4.1](security.md#41-the-accepted-risk).
 - Mutation testing run over `stream.py`, `envelope.py`, `format.py`, `context.py`; every surviving
   mutant either killed or explained.
 - The benchmark suite meets every objective in [performance.md](performance.md) on both
@@ -246,6 +246,8 @@ finding that touches the format.
 
 **DoD:** `pip install aegis-voynan` works on a clean machine on every supported Python
 (3.11–3.14); the frozen vectors pass against the published wheel.
+
+After 1.0.0, two senior engineers validate the project. Corrections ship as 1.0.x releases.
 
 ---
 

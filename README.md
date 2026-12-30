@@ -21,9 +21,10 @@ context. See the [limits of protection](https://github.com/Voynan/aegis/blob/mai
 **Pre-1.0 · reviewed, not audited.** Kaio Vinícios was the sole human reviewer
 of the [stream and envelope implementation](https://github.com/Voynan/aegis/blob/main/docs/dev/m2-implementation-review.md)
 and [frozen v1 reference](https://github.com/Voynan/aegis/blob/main/docs/dev/m4-vector-review.md),
-with three AI reviews reported for each. The [final public review](https://github.com/Voynan/aegis/blob/main/docs/security.md#41-the-accepted-risk)
+with three AI reviews reported for each. A [final review](https://github.com/Voynan/aegis/blob/main/docs/security.md#41-the-accepted-risk)
 of both modules and the [format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md)
-is pending. Aegis has had [no independent audit](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
+by three AI models and the maintainer is pending. No person outside the project
+has reviewed them in full. Aegis has had [no independent audit](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
 
 ## Try the checkout
 

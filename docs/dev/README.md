@@ -16,4 +16,5 @@ The [milestone validation](milestone-validation.md) records the 2026-12-24 closu
 of M2–M4 and the earlier M0–M4 checks.
 The [M8 mutation review](m8-mutation-review.md) accounts for all four modules.
 The [benchmark results](../performance.md#hosted-evidence) meet every objective, and the
-[public review record](m8-public-review.md) identifies the remaining M8 work.
+[final review record](m8-public-review.md) identifies the remaining M8 work. Its three AI
+reviewers use the [same prompt](v1-review-prompt.md).
