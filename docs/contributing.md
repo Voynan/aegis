@@ -238,7 +238,11 @@ and [context and milestone evidence](https://github.com/Voynan/aegis/pull/20).
    ([performance.md § 6](performance.md#6-gates)). `release.yml` does not wait for that run, so
    read it before approving the `pypi` environment.
 4. CHANGELOG updated; version bumped per SemVer.
-5. Signed tag; CI publishes via PyPI trusted publishing (OIDC). No human holds a token.
+5. Signed tag on a commit of `main`; CI publishes via PyPI trusted publishing (OIDC). No human holds
+   a token. `release.yml` refuses a commit that is not on `main` or whose own `ci-ok` did not pass.
+   A run on the pull request does not count, because a rebase merge makes a new commit. Only the last
+   commit of a merge gets a run. The check catches mistakes: a tag runs the `release.yml` of its own
+   commit, which could lack it. Confirm the commit yourself before you approve the `pypi` environment.
 6. Verify `pip install aegis-voynan==<version>` on a clean machine and re-run the vectors.
 
 Before 1.0, three AI reviews and the maintainer's own review of `stream.py`, `envelope.py` and the
