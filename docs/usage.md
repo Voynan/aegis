@@ -733,8 +733,9 @@ file is a configuration error. A failed target sync, an unavailable
 required stream or a write reporting invalid progress is an I/O failure.
 
 Each diagnostic names the cause, and the option where one is at fault: `--key-env: The variable is
-not set.` It never shows the value of an option, because it may be a key. The texts can change, so
-scripts should use the exit code.
+not set.` An I/O failure names the file or the standard stream: `'out.pdf': I/O failure, No space
+left on device`. A diagnostic never shows the value of an option or an argument that the command does
+not expect, because it may be a key. The texts can change, so scripts should use the exit code.
 
 A recursive run exits with the code of its first failure. If a report
 pipe breaks, an earlier failure keeps its code. Check the exit status

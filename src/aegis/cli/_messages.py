@@ -23,7 +23,7 @@ _TEXTS = {
     ("dst", "alias"): "The input and the output are the same file.",
     ("dst", "exists"): "The file already exists.",
     ("dst", "invalid_write"): "The output did not accept the data.",
-    ("src", "invalid_read"): "The input did not return binary data.",
+    ("src", "invalid_read"): "The input must be a blocking stream of bytes.",
     ("path", "file_required"): "The path must name a file.",
     ("path", "missing"): "Give a path.",
     ("path", "journal"): (
@@ -32,6 +32,7 @@ _TEXTS = {
     ("context", "assignment"): "Write NAME=VALUE, or only NAME for --context-null.",
     ("context", "duplicate"): "The same name is given twice.",
     ("context", "value"): "The value does not fit the type of this option.",
+    ("context", "utf8"): "The text must be valid UTF-8.",
     ("fail_fast", "recursive"): "Use --fail-fast only with --recursive.",
 }
 
@@ -39,8 +40,8 @@ _TEXTS = {
 def describe(error: AegisError | OSError) -> str:
     """Return the text of one diagnostic.
 
-    A note names the option at fault. It then replaces the path of an I/O
-    failure, because that path is the option's value.
+    The first note names the option or the data at fault. It replaces the path
+    of an I/O failure, which may be the option's value or a temporary name.
     """
     notes = getattr(error, "__notes__", ())
     where = f"{notes[0]}: " if notes else ""

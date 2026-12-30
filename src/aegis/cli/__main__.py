@@ -28,6 +28,7 @@ from ._files import (
     binary_stdout,
     data_input,
     diagnostic,
+    place,
     protect_reports,
     reject_aliases,
     require_stdout,
@@ -160,7 +161,7 @@ def unseal(
     else:
         vault = local_vault(key_env, key_file, previous_env, previous_file)
         key = None
-    with data_input(src) as source:
+    with data_input(src) as source, place(dst, "standard output"):
         if dst == "-":
             output = binary_stdout()
             vault.unseal(source, output, context=context, key=key)
@@ -180,7 +181,7 @@ def inspect_command(src: str) -> int:
     """
     require_stdout()
     reject_aliases(src, "-", ())
-    with data_input(src, header_only=True) as source:
+    with place(src, "standard input"), data_input(src, header_only=True) as source:
         info = inspect(source)
     custody = ("caller-held", "local KEK", "external")[info.custody]
     click.echo(f"file              {ascii(src)[1:-1]}")
@@ -272,6 +273,22 @@ def _flush_after_error(stream: TextIO) -> None:
             os.dup2(discard.fileno(), stream.fileno())
 
 
+def _parser_text(error: click.UsageError) -> str:
+    """Name only options that exist. Click repeats a key in the wrong place."""
+    if isinstance(error, click.MissingParameter):
+        return describe(UsageError(field="path", reason="missing"))
+    cause = "Invalid arguments."
+    if isinstance(error, click.NoSuchOption):
+        cause = "There is no such option."
+    elif isinstance(error, click.BadOptionUsage):
+        for command in group.commands.values():
+            for item in command.params:
+                if isinstance(item, click.Option) and error.option_name in item.opts:
+                    need = "takes no value" if item.is_flag else "needs a value"
+                    return f"{error.option_name}: This option {need}."
+    return f"{cause} Run aegis --help for usage."
+
+
 def _invoke(args: list[str]) -> int:
     try:
         # Own the error boundary, including broken pipes and parser diagnostics.
@@ -279,8 +296,8 @@ def _invoke(args: list[str]) -> int:
             return int(group.invoke(ctx))
     except click.exceptions.Exit as exit_request:
         return exit_request.exit_code
-    except click.UsageError:
-        diagnostic("Invalid arguments. Run aegis --help for usage.")
+    except click.UsageError as usage:
+        diagnostic(_parser_text(usage))
         return 2
     except RedirectError:
         return 2

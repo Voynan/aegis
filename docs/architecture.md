@@ -591,9 +591,10 @@ output. For `unseal` to a named path, use
 `Vault.unseal_to_path` (§ 10). [ADR-0061](decisions.md#adr-0061-create-sealed-output-exclusively)
 and [ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)
 
-A diagnostic names the cause, and the option where one is at fault, but never the value of an option.
-An I/O failure adds the system's text and the data path. Without the `cli` extra, the command says how
-to install it and exits 2.
+A diagnostic names the cause, and the option where one is at fault, but never the value of an option or
+an unexpected argument. An I/O failure adds the system's text. `seal`, `unseal` and `inspect` name the
+path as the user wrote it, or the standard stream. `rotate` gives the path that the system reports, which
+can be the target or its journal. Without the `cli` extra, the command says how to install it and exits 2.
 
 Require a nonempty `rotate PATH`. Protect the target and its reserved journal name from key
 file aliases. Recovery can remove a journal even when no rotation is needed.

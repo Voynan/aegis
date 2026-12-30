@@ -2,14 +2,15 @@
 
 import ast
 import base64
-from io import BytesIO
+import sys
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
 
 import pytest
 
 import aegis
-from aegis import BytesKey, UsageError, Vault
-from aegis.cli import _messages
+from aegis import BytesKey, UsageError, Vault, stream
+from aegis.cli import _files, _messages
 from aegis.cli.__main__ import main
 
 KEY, OTHER = bytes(range(32)), bytes(range(128, 160))
@@ -65,12 +66,25 @@ def folder(tmp_path, monkeypatch):
     monkeypatch.setenv("GOOD", TEXT)
     monkeypatch.setenv("OTHER", base64.b64encode(OTHER).decode())
     monkeypatch.setenv("CUT", TEXT[:-2])
+    monkeypatch.setenv("SHORT", base64.b64encode(KEY[:31]).decode())
+    monkeypatch.setenv("WEAK", base64.b64encode(bytes(32)).decode())
     Path("key").write_text(TEXT)
     Path("raw").write_bytes(KEY + b"x")
     Path("plain").write_bytes(b"data")
     Path("sealed").write_bytes(Vault(key=BytesKey(KEY)).seal_bytes(b"data", context={}))
     Path("sealed.aegis-rotate").write_bytes(b"")
     return tmp_path
+
+
+@pytest.fixture
+def full(monkeypatch):
+    """Fail each data write as a full disk does, without a path."""
+
+    def write(*args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(stream, "write_all", write)
+    monkeypatch.setattr(_files, "_write", write)
 
 
 @pytest.mark.req("US-018.AC5")
@@ -150,6 +164,52 @@ def folder(tmp_path, monkeypatch):
         ),
         ("seal plain sealed --key-env GOOD", 2, "The file already exists."),
         (
+            "seal plain none/out --key-env GOOD",
+            6,
+            "'none/out': I/O failure, No such file or directory",
+        ),
+        (
+            "unseal sealed none/out --key-env GOOD",
+            6,
+            "'none/out': I/O failure, No such file or directory",
+        ),
+        ("inspect none", 6, "'none': I/O failure, No such file or directory"),
+        (
+            "seal plain out --key-env SHORT",
+            5,
+            "--key-env: The key must have 32 bytes.",
+        ),
+        (
+            "seal plain out --key-env WEAK",
+            5,
+            "--key-env: The key is not random enough.",
+        ),
+        ("seal plain out --key-env", 2, "--key-env: This option needs a value."),
+        ("keygen --force=yes", 2, "--force: This option takes no value."),
+        ("keygen --help=x", 2, "Invalid arguments. Run aegis --help for usage."),
+        ("rotate", 2, "Give a path."),
+        (
+            "seal plain out --unknown",
+            2,
+            "There is no such option. Run aegis --help for usage.",
+        ),
+        (
+            "seal plain out extra",
+            2,
+            "Invalid arguments. Run aegis --help for usage.",
+        ),
+        ("unknown", 2, "Invalid arguments. Run aegis --help for usage."),
+        (
+            "seal plain out --key-env GOOD --context a=\udcff",
+            2,
+            "--context: The text must be valid UTF-8.",
+        ),
+        (
+            "seal plain out --key-env GOOD --context-null \udcff",
+            2,
+            "--context-null: The text must be valid UTF-8.",
+        ),
+        (
             "seal plain plain --key-env GOOD",
             2,
             "The input and the output are the same file.",
@@ -188,6 +248,95 @@ def test_message_names_the_cause(folder, capsys, command, code, text):
     assert captured.err == text + "\n"
     assert captured.out == ""
     assert {path: path.read_bytes() for path in folder.iterdir()} == before
+
+
+@pytest.mark.req("US-018.AC5")
+@pytest.mark.parametrize(
+    ("command", "place"),
+    [
+        ("seal plain out --key-env GOOD", "'out'"),
+        ("seal plain --key-env GOOD", "standard output"),
+        ("unseal sealed out --key-env GOOD", "'out'"),
+        ("unseal sealed --key-env GOOD", "standard output"),
+        ("seal plain out --caller-held --key-out new.key", "--key-out"),
+    ],
+)
+def test_message_names_the_full_disk(folder, full, capsys, command, place):
+    assert main(command.split()) == 6
+    assert capsys.readouterr().err == (
+        f"{place}: I/O failure, No space left on device\n"
+    )
+
+
+@pytest.mark.req("US-018.AC5")
+@pytest.mark.parametrize(
+    "command",
+    [
+        "seal {} out --key-env GOOD",
+        "seal {} out --caller-held --key-out new.key",
+        "unseal {} out --key-env GOOD",
+        "unseal {} --key-env GOOD",
+        "inspect {}",
+    ],
+)
+@pytest.mark.parametrize(("src", "place"), [("sealed", "'sealed'"), ("-", "standard")])
+def test_message_names_the_failed_input(
+    folder, monkeypatch, capsys, command, src, place
+):
+    class Broken(BytesIO):
+        def read(self, size=-1):
+            raise OSError(5, "Input/output error")
+
+    monkeypatch.setattr(_files, "open", lambda *a, **k: Broken(), raising=False)
+    monkeypatch.setattr(sys, "stdin", TextIOWrapper(Broken()))
+    assert main(command.format(src).split()) == 6
+    place = "standard input" if src == "-" else place
+    assert capsys.readouterr().err == f"{place}: I/O failure, Input/output error\n"
+
+
+@pytest.mark.req("US-018.AC5")
+@pytest.mark.parametrize(
+    ("error", "text"),
+    [
+        (UsageError(field="path", reason="missing"), "Give a path."),
+        (
+            UsageError(field="dst", reason="invalid_write"),
+            "The output did not accept the data.",
+        ),
+        (
+            UsageError(field="src", reason="invalid_read"),
+            "The input must be a blocking stream of bytes.",
+        ),
+    ],
+)
+def test_text_of_a_rare_cause(error, text):
+    assert _messages.describe(error) == text
+
+
+@pytest.mark.req("US-018.AC5")
+@pytest.mark.parametrize(
+    "command",
+    [
+        "seal plain out {}",
+        "seal plain out --key-env GOOD {}",
+        "{}",
+        "{} plain out",
+        "seal plain out --{}",
+        "seal plain out -{}",
+        "seal plain out --{}=x",
+        "seal plain out --caller-held={}",
+        "rotate sealed {}",
+        "keygen {}",
+        "keygen --force={}",
+        "--{}",
+    ],
+)
+def test_key_in_the_wrong_place_is_never_printed(folder, capsys, command):
+    # Click's own message repeats the unknown word.
+    assert main(command.format(TEXT).split()) == 2
+    captured = capsys.readouterr()
+    assert captured.err
+    assert TEXT[:8] not in captured.err + captured.out
 
 
 @pytest.mark.req("US-018.AC5")
