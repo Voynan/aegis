@@ -29,6 +29,7 @@ defines the measurements.
 | Module | Single responsibility | Depends on | Tested with |
 |---|---|---|---|
 | `errors.py` | The exception hierarchy | — (leaf) | — |
+| `disk.py` | The check of a path's spelling, and syncs that reach the medium | `errors` | temp files, a fake `fcntl` |
 | `format.py` | Header ↔ dataclasses: the core, the custody record, offsets and labels. No crypto, no I/O | `errors` | raw bytes, fuzzing |
 | `context.py` | Canonical serialization → labelled SHA-256 | `format`, `errors` | a table of cases |
 | `envelope.py` | Key schedule (body key, nonce prefix, commitment), context tag, `kek_id`, local DEK wrap. **Crypto, pure** | `cryptography`, `format`, `errors` | frozen vectors |
@@ -36,7 +37,7 @@ defines the measurements.
 | `keys.py` | Key configuration: `EnvKey`, `FileKey`, `BytesKey`, `CallerHeld`, the `KeySource` protocol | `envelope`, `errors` | a fake environment, temp files |
 | `readers.py` | Pull-style readers over `stream.py`, seekable when the source is | `stream`, `format`, `errors` | `BytesIO`, properties |
 | `info.py` | `inspect()`: the header and size-derived numbers, never decrypts | `format`, `errors` | raw bytes |
-| `rotate.py` | In-place custody rewrite with its journal, and `rewrap` | `format`, `envelope`, `keys`, `errors` | temp files |
+| `rotate.py` | In-place custody rewrite with its journal, and `rewrap` | `format`, `envelope`, `keys`, `disk`, `errors` | temp files |
 | `vault.py` | Orchestrates the above and draws all randomness. Reads like prose | all of the above, including `rotate` at M5 | integration |
 
 ```
@@ -46,6 +47,7 @@ vault.py                                       ← public orchestration
 rotate.py                                      ← rotation and recovery (M5)
 readers.py · info.py · keys.py · context.py    ← I/O shape and configuration
 stream.py · envelope.py · format.py            ← crypto (pure) and the format
+disk.py                                        ← path spelling and durable writes
 errors.py                                      ← leaf, imports nothing
 ( stream, envelope → cryptography )
 ```
@@ -233,14 +235,18 @@ checks in one place. The dependency runs from the vault to rotation.
 [ADR-0055](decisions.md#adr-0055-place-rotation-below-the-vault)
 
 Both operations follow [format § 6.4](file-format.md#64-rotation). For a wrapped
-key, verify the recovered DEK before reporting `already_current`. A caller-held
+key, verify the recovered DEK before reporting `already_current`, and open a new
+record before it replaces the old one. A caller-held
 file yields `skipped_caller_held`. Only a changed record yields `rotated`.
 
 - `rotate(path)` reconciles a leftover journal before the new operation. The
   on-disk record takes precedence if it verifies. Restore and sync a verified
   saved record if necessary. Keep the valid journal if neither record verifies
   or a target write or sync fails. Successful reconciliation sets `recovered`
-  even when only cleanup was needed. A discarded bad checksum leaves it false.
+  even when only cleanup was needed. A journal with a bad checksum is never
+  applied. It is deleted once the record on disk opens, and leaves the flag false.
+  Links are resolved first, so the journal is always beside the real file.
+  [ADR-0077](decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)
   [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
   Preserve the original disk error when both candidates fail verification.
   An incompatible journal raises `UsageError` with reason `journal`.
@@ -268,19 +274,20 @@ Third-party custody is one protocol over plain bytes
 class KeySource(Protocol):
     key_id: bytes    # 16 bytes, not all zero: the key wrap() uses now
     capacity: int    # the largest payload wrap() returns; fixed for the source
-    def wrap(self, dek: bytes, aad: bytes) -> bytes: ...
+    def wrap(self, dek: bytes, aad: bytes) -> tuple[bytes, bytes]: ...   # (key_id, payload)
     def unwrap(self, key_id: bytes, payload: bytes, aad: bytes) -> bytes: ...
 ```
 
 - **The library draws every DEK.** A source never generates or chooses one; it only wraps and
   unwraps.
-- **Select the wrapping key by ID.** Seal under the key advertised by `source.key_id`.
+- **Select the wrapping key by ID.** `wrap()` returns the ID of the key it used, and the header
+  stores that ID. `source.key_id` says which key is current, so that rotation can skip a file.
   On open, Aegis passes the ID from the file. The source must select the backend key
   identified by that ID or verify the identity of the key the backend used before returning
   the DEK. This lets a source open files sealed under a previous key it still manages.
   [ADR-0049](decisions.md#adr-0049-verify-the-wrapping-key-identified-by-the-external-record)
-- **Bind the associated data.** `aad` is `SHA256("aegis-custody-v2\x00" ‖ header core)`. Bind it
-  when your backend can: an AWS KMS encryption context, Google Cloud KMS additional
+- **Bind the associated data.** `aad` is `SHA256("aegis-custody-v2\x00" ‖ header core)`. You must
+  bind it when your backend can: an AWS KMS encryption context, Google Cloud KMS additional
   authenticated data, Vault Transit associated data. The key commitment detects a wrong DEK
   either way, but without this binding a leaked DEK can make files for other contexts
   ([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)).
@@ -293,8 +300,9 @@ class KeySource(Protocol):
 
 At construction, the vault checks the key ID, the integer capacity (1–4,078)
 and that both methods are callable. Invalid configuration raises
-`ConfigurationError`. A wrap outside the byte-length contract raises `UsageError`
-before output. Provider byte counts must match the underlying buffers.
+`ConfigurationError`. A result of `wrap()` that is not a valid ID with a payload that fits raises
+`UsageError` before output. Rotation also opens the new record before it writes
+([ADR-0076](decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)). Provider byte counts must match the underlying buffers.
 Before writing either output, rotation verifies that the encoded header
 occupies exactly `105 + custody_len` bytes. An unwrap result other than exactly 32 bytes raises
 `KeyMismatch(reason="unwrap")` before the commitment check.
@@ -305,24 +313,32 @@ must never return more:
 
 ```python
 import hashlib
+from collections.abc import Sequence
 from aegis import KeyMismatch, UnknownKek
 
 class AwsKms:
     capacity = 512
 
-    def __init__(self, client, key_arn: str) -> None:
-        self._kms, self._arn = client, key_arn
-        self.key_id = hashlib.sha256(b"aws-kms\x00" + key_arn.encode()).digest()[:16]
+    def __init__(self, client, arn: str, previous: Sequence[str] = ()) -> None:
+        # Key ARNs, not aliases: the answer of encrypt() names the key by its ARN.
+        self._kms, self._arn = client, arn
+        self._arns = {self._id(name): name for name in (arn, *previous)}
+        self.key_id = self._id(arn)
 
-    def wrap(self, dek: bytes, aad: bytes) -> bytes:
-        return self._kms.encrypt(KeyId=self._arn, Plaintext=dek,
-                                 EncryptionContext={"aegis": aad.hex()})["CiphertextBlob"]
+    @staticmethod
+    def _id(arn: str) -> bytes:
+        return hashlib.sha256(b"aws-kms\x00" + arn.encode()).digest()[:16]
+
+    def wrap(self, dek: bytes, aad: bytes) -> tuple[bytes, bytes]:
+        answer = self._kms.encrypt(KeyId=self._arn, Plaintext=dek,
+                                   EncryptionContext={"aegis": aad.hex()})
+        return self._id(answer["KeyId"]), answer["CiphertextBlob"]
 
     def unwrap(self, key_id: bytes, payload: bytes, aad: bytes) -> bytes:
-        if key_id != self.key_id:
-            raise UnknownKek(file_key_id=key_id, available_key_ids=(self.key_id,))
+        if key_id not in self._arns:
+            raise UnknownKek(file_key_id=key_id, available_key_ids=tuple(self._arns))
         try:
-            return self._kms.decrypt(CiphertextBlob=payload, KeyId=self._arn,
+            return self._kms.decrypt(CiphertextBlob=payload, KeyId=self._arns[key_id],
                                      EncryptionContext={"aegis": aad.hex()})["Plaintext"]
         except self._kms.exceptions.InvalidCiphertextException:
             raise KeyMismatch(reason="unwrap") from None
@@ -468,9 +484,10 @@ production leaks:
    fails at the last chunk, partial plaintext has already been written to the destination — and
    the low-level API cannot clean up a stream the caller owns. So the safe path is offered as
    the convenient one:
-   1. write to a temporary file, mode `0600`, in the destination's directory;
-   2. `fsync` it, and `os.replace` it only if `unseal` returns cleanly;
-   3. `fsync` the directory on POSIX, so that the rename itself survives a crash.
+   1. write to a temporary file, `.aegis-<random>.tmp` with mode `0600`, in the destination's
+      directory;
+   2. sync it (`F_FULLFSYNC` on macOS, `fsync` elsewhere), and `os.replace` it only if `unseal` returns cleanly;
+   3. sync the directory on POSIX, so that the rename itself survives a crash.
 
    Before replacement, a failure removes the temporary file and leaves the
    destination unchanged. A directory sync failure leaves the authenticated

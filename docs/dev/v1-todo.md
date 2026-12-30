@@ -500,6 +500,10 @@ See [v2-django.md](v2-django.md).
   that a leaked data key could make files for other contexts.
 - [x] Keep keys out of the local variables that error trackers record
   ([ADR-0075](../decisions.md#adr-0075-redact-keys-in-every-frame)).
+- [x] Open a new wrap before it replaces the old one, and let the key source name the key it used
+  ([ADR-0076](../decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)).
+- [x] Keep a damaged journal until the record opens, resolve links, refuse directory spellings and
+  sync to the medium on macOS ([ADR-0077](../decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)).
 - [ ] Freeze the version 2 vectors after a second review of the changed parts.
 - [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
   finding in writing, and confirm that no open finding, public or private, touches the format.
