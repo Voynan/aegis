@@ -498,12 +498,14 @@ See [v2-django.md](v2-django.md).
 - [x] Bind each file to its context with format version 2
   ([ADR-0074](../decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)). The final review showed
   that a leaked data key could make files for other contexts.
+- [x] Keep keys out of the local variables that error trackers record
+  ([ADR-0075](../decisions.md#adr-0075-redact-keys-in-every-frame)).
 - [ ] Freeze the version 2 vectors after a second review of the changed parts.
 - [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
   finding in writing, and confirm that no open finding, public or private, touches the format.
 - [x] [Mutation review](m8-mutation-review.md) of `stream.py`, `envelope.py`,
-  `format.py` and `context.py` on 2026-12-26, repeated after ADR-0070, ADR-0072 and
-  ADR-0074. Tests killed 827 of 841 mutants. All 14 survivors are explained.
+  `format.py` and `context.py` on 2026-12-26, repeated after ADR-0070, ADR-0072, ADR-0074
+  and ADR-0075. Tests kill 837 of 851 mutants. All 14 survivors are explained.
 - [x] Ran the [seven benchmarks](../testing/trace-check.md#m8-benchmarks)
   locally, including P5 on the current key schedule.
 - [x] Meet P1, P2, P5, P8, P11 and P13 on `ubuntu-latest` and `macos-latest`.

@@ -88,6 +88,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0072](#adr-0072-make-each-block-cheaper-without-moving-a-check) | Make each block cheaper without moving a check | accepted |
 | [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) | Release 1.0 on three AI reviews and the maintainer's own | accepted |
 | [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) | Bind each file to its context in the header | accepted |
+| [0075](#adr-0075-redact-keys-in-every-frame) | Redact keys in every frame | accepted |
 
 ---
 
@@ -2284,6 +2285,44 @@ wrapped key to one context, and rotation, which does not know the context, needs
   every file.
 - *Keep the bytes and correct the promise.* The library would keep a known weakness that only a new
   version could remove.
+
+---
+
+## ADR-0075: Redact keys in every frame
+
+**Status.** Accepted by the maintainer on 2026-12-27.
+
+**Context.** Error trackers such as Sentry record the local variables of every frame by default.
+Aegis redacted the `repr()` of its own objects, but its functions held keys as plain `bytes`. The
+final review measured 20 failing calls: 18 exposed a master key, a data key, a body key or a
+caller's key, in 22 variables. A duplicate key at startup was enough.
+
+**Decision.** `envelope.Secret` is a private subclass of `bytes` whose `repr()` and `str()` are
+`<redacted>`.
+
+- A key becomes a `Secret` where it enters Aegis: constructors, arguments, key files, environment
+  variables, results of `unwrap()`, derived keys and random draws.
+- It becomes plain `bytes` again where it leaves: `Receipt.key`, `CallerHeld.read_key()`,
+  `Vault.generate_kek()` and the `dek` that a key source receives.
+- A test walks the frames of every failing call, chained exceptions included, and fails if a local
+  variable or an exception shows a key.
+
+**Why.** The redaction travels with the value, so a new function is safe without its author thinking
+of it. The cipher, HKDF and constant-time comparison accept the subclass unchanged.
+
+**Consequences.**
+- `Secret + bytes` and slices return plain `bytes`. Code that cuts or joins a key must wrap the
+  result again, and the test covers the places that do.
+- Anything that reads the memory of the process still finds the keys. This protects reports, not
+  the host.
+- Plaintext, the caller's own variables and the frames of a custom key source stay visible.
+  [security.md § 7](security.md#7-secret-hygiene-in-the-library) shows how to turn off captured
+  variables.
+
+**Alternatives considered.**
+- *Raise only from frames that hold no key.* It must be repeated on every failing path, and any
+  later edit can undo it.
+- *Only document the setting of the error tracker.* The default would stay unsafe.
 
 ---
 

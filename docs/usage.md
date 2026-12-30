@@ -393,6 +393,15 @@ Aegis does not normalize it. In a caller-held file, a damaged header gives this 
   `CallerHeld()`, or `key=` passed to a server-custody vault → `UsageError`;
 - a file wrapped by your KMS opened with a local key, or the reverse → `UnknownKek`.
 
+**Sending errors to a tracker.** Aegis shows its keys as `<redacted>` in the variables that Sentry and
+similar tools record. Your plaintext and your own variables, such as a `key` that you pass to
+`unseal()`, stay visible. Turn off captured variables where that matters:
+
+```python
+sentry_sdk.init(dsn=..., include_local_variables=False)                        # sentry-sdk 2
+sentry_sdk.init(dsn=..., data_collection={"stack_frame_variables": False})     # sentry-sdk 3
+```
+
 ## 7. The streaming trust boundary — read this one
 
 A forward-only `unseal` emits plaintext chunk by chunk. Every chunk it emits is authentic, but
