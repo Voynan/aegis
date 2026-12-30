@@ -111,7 +111,8 @@ flowchart TB
 - **Reading the arrows.** Every arrow reads "imports", and every one points down; nothing
   points up or sideways, and a test enforces it.
 - **What is left out.** Only the main paths are drawn. `vault.py` and `rotate.py` also import the
-  bottom layer directly, and `errors.py` — the leaf every module imports — is omitted.
+  bottom layer directly. `errors.py`, the leaf every module imports, and `disk.py`, which syncs
+  files for `vault.py` and `rotate.py`, are omitted.
 - **Where randomness and the environment enter.** Only `vault.py` calls `os.urandom`
   (two calls per seal). Only `keys.py` reads the environment and key files.
   [M6](decisions.md#adr-0059-keep-cli-key-operations-on-public-classes) keeps

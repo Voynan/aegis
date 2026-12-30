@@ -212,8 +212,8 @@ never reads the body. Streaming `rewrap` copies it without authenticating it,
 including when the header is unchanged. To verify the body, unseal through EOF
 with the original context.
 
-Rotation opens the new record before it writes, so a faulty key source cannot destroy a file
-([ADR-0076](decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)).
+Rotation opens the new record before it writes. A record that does not open never replaces the old
+one ([ADR-0076](decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)).
 
 Serialize changes to the same file and reserve the sibling journal name.
 The journal contains the previous wrapped record. Protect it alongside the

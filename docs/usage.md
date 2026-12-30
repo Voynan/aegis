@@ -318,11 +318,15 @@ vault = Vault(key=MyKms(...))
   Choose it with room for later keys. The maximum is 4,078 bytes.
 - **Permissions.** Sealing only wraps. Rotation also unwraps, with the old key and with the new one,
   because it opens each new record before it replaces the old one.
+- **When rotation raises `UsageError` with the reason `invalid_wrap`.** The new record did not open, or
+  `wrap` used the key that the file already has while `key_id` names another. The old record stays.
+  Refresh the source and retry.
 - **Errors from `unwrap`.** Raise `UnknownKek` for a key id you do not manage, and
   `KeyMismatch` when your KMS rejects the payload as an invalid ciphertext.
 
 Run this check once at startup. It finds a source that cannot open what it wraps, or that ignores
-`aad`:
+`aad`. It needs permission to unwrap, so a service that only seals should run it elsewhere, for
+example at deployment:
 
 ```python
 import os
@@ -509,8 +513,9 @@ body integrity. [Streaming outcomes](decisions.md#adr-0053-always-emit-a-complet
 
 For `rotate`, serialize writers to the same file and reserve the name
 `<file>.aegis-rotate`. Through a symbolic link, this name is beside the real file. A hard link has
-its own journal name, so retry an interrupted rotation through the same name. A file name longer
-than 242 bytes leaves no room for the journal's name: `rotate` then fails and changes nothing.
+its own journal name, so retry an interrupted rotation through the same name. The journal's name is
+13 characters longer than the file's. Where a name can have 255 bytes, as on most Linux
+filesystems, `rotate` fails for a file name above 242 bytes and changes nothing.
 
 If interrupted, keep the journal and retry with the relevant keys available. The next call prefers a verified on-disk record
 and restores the saved record if needed. A successful call reports
