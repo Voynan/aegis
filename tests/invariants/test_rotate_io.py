@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from aegis import BytesKey, RotationResult, Vault, rotate
+from aegis import BytesKey, RotationResult, Vault, disk, rotate
 
 OLD = bytes(range(32))
 NEW = bytes(range(100, 132))
@@ -28,7 +28,7 @@ def test_rotate_order(tmp_path, monkeypatch, rotating_kms, n):
     prefix = b"aegis-rotate-v1\0" + n.to_bytes(2, "big") + before[105 : 105 + n]
     expected = prefix + sha256(prefix).digest()
     events = []
-    create, sync, unlink = os.open, os.fsync, Path.unlink
+    create, sync, unlink = os.open, disk.sync, Path.unlink
     write = rotate._write_record
 
     def observe_create(name, flags, *args, **kwargs):
@@ -63,7 +63,7 @@ def test_rotate_order(tmp_path, monkeypatch, rotating_kms, n):
         unlink(name)
 
     monkeypatch.setattr(os, "open", observe_create)
-    monkeypatch.setattr(os, "fsync", observe_sync)
+    monkeypatch.setattr(disk, "sync", observe_sync)
     monkeypatch.setattr(rotate, "_write_record", observe_write)
     monkeypatch.setattr(Path, "unlink", observe_unlink)
     assert vault.rotate(path) == RotationResult("rotated", False)

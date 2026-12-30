@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from aegis import BytesKey, Vault
+from aegis import BytesKey, Vault, disk
 from aegis.cli.__main__ import main
 
 OLD = bytes(range(32))
@@ -406,7 +406,7 @@ def test_rotate_first_error(tmp_path, run_cli, first_code, other_code, fail_fast
 
 def fail_operation(monkeypatch, first, failure):
     original_iterdir = Path.iterdir
-    original_sync = os.fsync
+    original_sync = disk.sync
     failed = False
 
     def entries(path):
@@ -427,7 +427,7 @@ def fail_operation(monkeypatch, first, failure):
     else:
         first.write_bytes(local())
         if failure == "sync":
-            monkeypatch.setattr(os, "fsync", sync)
+            monkeypatch.setattr(disk, "sync", sync)
 
 
 @pytest.mark.req("US-021.AC4", "US-018.AC5")

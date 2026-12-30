@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from aegis import BytesKey, UnsealFailed, Vault, stream
+from aegis import BytesKey, UnsealFailed, Vault, disk, stream
 
 
 def watch_output(monkeypatch, failure, data, dest):
     events = []
-    sync, replace, write = os.fsync, os.replace, stream.write_all
+    sync, replace, write = disk.sync, os.replace, stream.write_all
     files = []
 
     def observe_write(dst, block):
@@ -44,7 +44,7 @@ def watch_output(monkeypatch, failure, data, dest):
         replace(src, target)
 
     monkeypatch.setattr(stream, "write_all", observe_write)
-    monkeypatch.setattr(os, "fsync", observe_sync)
+    monkeypatch.setattr(disk, "sync", observe_sync)
     monkeypatch.setattr(os, "replace", observe_replace)
     return events
 
