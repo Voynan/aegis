@@ -116,6 +116,7 @@ def test_open_order_arguments(custody_source, mode, ctx, key):
         ("local", "unknown", errors.UnknownKek),
         ("local", "damaged", errors.KeyMismatch),
         ("caller", "wrong_key", errors.KeyMismatch),
+        ("caller", "wrong_key_and_context", errors.KeyMismatch),
     ],
 )
 def test_open_order_header(custody_source, sealed, opened, expected):
@@ -131,11 +132,12 @@ def test_open_order_header(custody_source, sealed, opened, expected):
     elif opened == "unknown":
         source = aegis.BytesKey(bytes(range(1, 33)))
     else:
-        source = custody_source["caller" if opened == "wrong_key" else opened]
+        source = custody_source["caller" if opened.startswith("wrong_key") else opened]
     key = bytes(32) if isinstance(source, aegis.CallerHeld) else None
+    ctx = {} if opened == "wrong_key_and_context" else CTX
     src, out = BytesIO(raw), BytesIO()
     with pytest.raises(expected) as exc:
-        Vault(key=source).unseal(src, out, context=CTX, key=key)
+        Vault(key=source).unseal(src, out, context=ctx, key=key)
     assert type(exc.value) is expected
     assert src.tell() == header_len
     assert not out.getvalue()

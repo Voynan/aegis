@@ -5,7 +5,7 @@ import hmac
 import pytest
 
 from aegis import envelope
-from aegis.errors import KeyMismatch
+from aegis.errors import ContextMismatch, KeyMismatch
 from aegis.format import Core, CustodyRecord, Header
 
 KEK = bytes(range(32, 64))
@@ -81,6 +81,28 @@ def test_commitment(monkeypatch, offset):
         assert caught.value.reason == "commitment"
     else:
         assert envelope.check_commitment(actual, actual) is None
+    assert seen == [(actual, bytes(expected))]
+
+
+@pytest.mark.req("US-007.AC7")
+@pytest.mark.parametrize("offset", [None, 0, 31])
+def test_context_comparison(monkeypatch, offset):
+    original = hmac.compare_digest
+    seen = []
+
+    def compare(left, right):
+        seen.append((left, right))
+        return original(left, right)
+
+    monkeypatch.setattr(hmac, "compare_digest", compare)
+    actual = bytes(32)
+    expected = bytearray(actual)
+    if offset is not None:
+        expected[offset] = 1
+        with pytest.raises(ContextMismatch):
+            envelope.check_context(actual, bytes(expected))
+    else:
+        assert envelope.check_context(actual, actual) is None
     assert seen == [(actual, bytes(expected))]
 
 
