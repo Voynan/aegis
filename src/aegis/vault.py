@@ -177,7 +177,7 @@ class Vault:
             UsageError: Invalid context, stream I/O or wrapped payload.
         """
         _check_streams(src, dst)
-        parts = self._start_seal(src, canonicalize(context))
+        parts = self._start_seal(src, canonicalize(context), [])
         while True:
             try:
                 part = next(parts)
@@ -363,10 +363,12 @@ class Vault:
         disk.sync_directory(destination.parent)
 
     def _start_seal(
-        self, src: BinaryIO, canonical: bytes
+        self, src: BinaryIO, canonical: bytes, held: list[bytes]
     ) -> Generator[bytes, None, Receipt]:
-        dek = envelope.Secret(urandom(32))
-        return (yield from self._seal_parts(src, canonical, dek, urandom(32)))
+        dek, salt = envelope.Secret(urandom(32)), urandom(32)
+        if isinstance(self._source, CallerHeld):
+            held.append(dek)
+        return (yield from self._seal_parts(src, canonical, dek, salt))
 
     def sealed(self, src: BinaryIO, *, context: _Context) -> SealedReader:
         """Return a lazy container reader that owns src.
@@ -375,7 +377,9 @@ class Vault:
             UsageError: The context is invalid. Stream and wrapping errors
                 surface when the caller reads.
         """
-        return SealedReader(src, self._start_seal(src, canonicalize(context)))
+        held: list[bytes] = []
+        parts = self._start_seal(src, canonicalize(context), held)
+        return SealedReader(src, parts, held)
 
     def unsealed(
         self, src: BinaryIO, *, context: _Context, key: bytes | None = None

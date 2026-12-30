@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Sequence
 from dataclasses import dataclass
 from io import SEEK_CUR, SEEK_END, SEEK_SET, RawIOBase, UnsupportedOperation
 from operator import index as to_index
@@ -134,9 +134,16 @@ class _Reader(RawIOBase):
 class SealedReader(_Reader):
     """A forward-only container whose receipt becomes available at EOF."""
 
-    def __init__(self, src: BinaryIO, parts: Generator[bytes, None, Receipt]):
+    def __init__(
+        self,
+        src: BinaryIO,
+        parts: Generator[bytes, None, Receipt],
+        drawn: Sequence[bytes],
+    ):
         super().__init__(src)
         self._parts = parts
+        # The vault adds the data key when it draws it, in caller custody only.
+        self._drawn = drawn
         self._receipt: Receipt | None = None
         self._owns_source = True
 
@@ -144,6 +151,14 @@ class SealedReader(_Reader):
     def receipt(self) -> Receipt | None:
         """Return the receipt after successful EOF, or None otherwise."""
         return self._receipt
+
+    @property
+    def key(self) -> bytes | None:
+        """Return the caller-held data key once the first byte was read.
+
+        Save it before the container leaves, so that no failure can lose it.
+        """
+        return bytes(self._drawn[0]) if self._drawn else None
 
     def _refill(self) -> bytes:
         if self.receipt is not None:
