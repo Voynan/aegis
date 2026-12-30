@@ -19,6 +19,9 @@ def watch_output(monkeypatch, failure, data, dest):
     def observe_write(dst, block):
         if failure == "write":
             raise OSError
+        if failure == "interrupt":
+            write(dst, block[:100])
+            raise KeyboardInterrupt
         files.append(dst)
         write(dst, block)
 
@@ -52,7 +55,9 @@ def watch_output(monkeypatch, failure, data, dest):
 
 @pytest.mark.req("US-011.AC6")
 @pytest.mark.parametrize("exists", [True, False])
-@pytest.mark.parametrize("failure", [None, "auth", "write", "file", "replace", "dir"])
+@pytest.mark.parametrize(
+    "failure", [None, "auth", "write", "interrupt", "file", "replace", "dir"]
+)
 def test_path_output(tmp_path, monkeypatch, exists, failure):
     if failure == "dir" and os.name != "posix":
         pytest.skip("POSIX directory sync")
@@ -67,7 +72,8 @@ def test_path_output(tmp_path, monkeypatch, exists, failure):
     events = watch_output(monkeypatch, failure, data, dest)
     src = BytesIO(blob)
     if failure:
-        with pytest.raises(UnsealFailed if failure == "auth" else OSError):
+        errors = {"auth": UnsealFailed, "interrupt": KeyboardInterrupt}
+        with pytest.raises(errors.get(failure, OSError)):
             vault.unseal_to_path(src, dest, context={})
     else:
         vault.unseal_to_path(src, dest, context={})

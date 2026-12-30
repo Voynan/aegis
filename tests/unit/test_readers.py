@@ -85,6 +85,23 @@ def test_seekable_open_truncation():
 
 
 @pytest.mark.req("US-012.AC3")
+@pytest.mark.parametrize("left", [171 + 65552, 171 + 2 * 65552, -100])
+def test_source_that_shrinks(left):
+    from aegis import TruncatedFile
+
+    data = bytes(2 * 65536 + 1000)
+    src = BytesIO(VAULT.seal_bytes(data, context={}))
+    with VAULT.unsealed(src, context={}) as reader:
+        assert reader.size == len(data)
+        src.truncate(left % len(src.getbuffer()))
+        assert reader.read(65536) == data[:65536]
+        with pytest.raises(TruncatedFile):
+            reader.read()
+        with pytest.raises(ValueError):  # noqa: PT011 - unusable stream
+            reader.read(1)
+
+
+@pytest.mark.req("US-012.AC3")
 @pytest.mark.parametrize("tail", [1, 5, 15])
 def test_short_tail_diagnosis(tail):
     from aegis import TruncatedFile
