@@ -13,11 +13,16 @@ from . import _exit_code
 from ._files import diagnostic, reject_aliases
 
 
+def _journal(path: Path) -> Path:
+    """Name the journal as the vault does, beside the real file."""
+    return Path(f"{os.path.realpath(path)}.aegis-rotate")
+
+
 def check_target(path: Path, key_paths: Sequence[Path]) -> None:
     """Recovery may consume the sibling journal, so protect that name too."""
     if key_paths:
         reject_aliases(str(path), None, key_paths)
-        reject_aliases(f"{path}.aegis-rotate", None, key_paths)
+        reject_aliases(str(_journal(path)), None, key_paths)
 
 
 def rotate_one(vault: Vault, path: Path, *, recursive: bool) -> tuple[str, bool]:
@@ -70,7 +75,7 @@ def report_paths(
     yield from key_paths
     if not recursive:
         yield root
-        yield Path(f"{root}.aegis-rotate")
+        yield _journal(root)
         return
     for path, kind, _ in walk(root, include_journals=True):
         if kind in ("target", "journal"):

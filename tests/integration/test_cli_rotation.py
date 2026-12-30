@@ -584,6 +584,41 @@ def test_rotate_protects_report_destinations(
     assert unchanged
 
 
+@pytest.mark.req("US-021.AC1", "US-016.AC8")
+@pytest.mark.parametrize("through", ["file", "parent"])
+@pytest.mark.parametrize("conflict", ["key", "stdout", "stderr"])
+def test_link_protects_the_real_journal(tmp_path, monkeypatch, conflict, through):
+    import sys
+
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    target = folder / "asset"
+    before = local()
+    target.write_bytes(before)
+    # Rotation would create, and later delete, this name beside the real file.
+    journal = folder / "asset.aegis-rotate"
+    content = base64.b64encode(NEW)
+    journal.write_bytes(content)
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(target if through == "file" else folder)
+    except OSError:
+        pytest.skip("symbolic links unavailable")
+    path = link if through == "file" else link / "asset"
+    for name, value in RING.items():
+        monkeypatch.setenv(name, value)
+    args = ["rotate", str(path), "--previous-env", "PREVIOUS"]
+    if conflict == "key":
+        status = main([*args, "--key-file", str(journal)])
+    else:
+        with journal.open("a") as redirected:
+            monkeypatch.setattr(sys, conflict, redirected)
+            status = main(args)
+    assert status == 2
+    assert target.read_bytes() == before
+    assert journal.read_bytes() == content
+
+
 @pytest.mark.req("US-021.AC2", "US-021.AC3")
 def test_journal_spelling_follows_volume_case_rules(tmp_path, run_cli):
     target = tmp_path / "asset"
