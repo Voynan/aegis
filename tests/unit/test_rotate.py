@@ -101,9 +101,13 @@ def broken_wrap(monkeypatch, ring, fault, outage):
         "outage": wrap,
     }
     if fault == "local":
-        monkeypatch.setattr(
-            envelope, "wrap_local", lambda *args: wrap_local(*args)[:-1] + b"?"
-        )
+
+        def damaged(*args):
+            payload = wrap_local(*args)
+            # A fixed byte would already be there once in 256 runs.
+            return payload[:-1] + bytes([payload[-1] ^ 1])
+
+        monkeypatch.setattr(envelope, "wrap_local", damaged)
         return
 
     def refuse_new(key_id, payload, aad):
