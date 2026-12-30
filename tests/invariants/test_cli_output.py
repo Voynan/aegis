@@ -74,10 +74,12 @@ class SealFault:
             return
         self.closed.append(fd)
         if path == self.key:
-            if self.failure == "replaced":
-                self.previous.replace(path)
-            if self.failure == "removed":
-                path.unlink()
+            # Windows refuses both while the command still holds the key file.
+            with suppress(PermissionError):
+                if self.failure == "replaced":
+                    self.previous.replace(path)
+                if self.failure == "removed":
+                    path.unlink()
             if self.failure == "key-close":
                 raise OSError
         elif self.failure == "cipher-close":
@@ -131,7 +133,10 @@ def test_seal_cleanup(tmp_path, monkeypatch, failure):
     assert fault.closed == list(reversed(fault.opened))
     assert all(handle.closed for handle in fault.held)
     assert not sealed.exists()
-    if failure in ("existing", "replaced"):
+    replaced = failure == "replaced" and not previous.exists()
+    if os.name == "posix":
+        assert replaced == (failure == "replaced")
+    if failure == "existing" or replaced:
         assert key.read_bytes() == SENTINEL
     elif failure == "cipher-close":
         # The container was complete, so someone may already have copied it.
@@ -142,7 +147,7 @@ def test_seal_cleanup(tmp_path, monkeypatch, failure):
         )
     else:
         assert not key.exists()
-    if failure != "replaced":
+    if not replaced:
         assert previous.read_bytes() == SENTINEL
 
 
