@@ -140,6 +140,9 @@ def test_new_record_is_opened_first(
         assert exc.value is outage
     else:
         assert (exc.value.field, exc.value.reason) == ("payload", "invalid_wrap")
+        # The cause tells the author of the source what the new record failed.
+        expected = UnknownKek if fault == "unknown id" else KeyMismatch
+        assert type(exc.value.__cause__) is expected
     assert path.read_bytes() == before
     assert dst.getvalue() == b""
     assert list(tmp_path.iterdir()) == [path]

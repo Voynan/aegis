@@ -106,6 +106,7 @@ clear it). `HKDF.extract` would save two HMACs per file, and P5 meets its target
 | `hashlib` | SHA-256 for `kek_id`, the AAD hashes, the custody AAD and the rotation journal's checksum |
 | `hmac` | `compare_digest` for the key commitment |
 | `os` | `urandom` for the DEK, salt and generated KEK in `vault.py`, `replace` and `fsync` for authenticated output, `pwrite` and `fsync` for rotation, exclusive CLI output creation |
+| `fcntl` | `F_FULLFSYNC` on macOS, in `disk.py` ([ADR-0077](decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)) |
 | `os`, `stat` | CLI file identity and [non-following metadata](https://docs.python.org/3.11/library/os.html#os.lstat), including [Windows junction tags](https://docs.python.org/3.11/library/stat.html#stat.IO_REPARSE_TAG_MOUNT_POINT) |
 | `base64` | strict KEK decoding (`b64decode(..., validate=True)`, [ADR-0015](decisions.md#adr-0015-keks-in-environment-variables-are-base64)) |
 | `io`, `tempfile` | stream handling and the readers; the temporary file of `unseal_to_path`, in the destination directory |
@@ -115,7 +116,7 @@ clear it). `HKDF.extract` would save two HMACs per file, and P5 meets its target
 | `importlib.metadata` | `aegis.__version__`, resolved lazily so it costs nothing at import |
 
 **Platform note.** `os.pwrite` does not exist on Windows; rotation falls back to one `seek` and
-one `write`, then `fsync`
+one `write`, then the sync of `disk.py`
 ([ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)).
 
 ## 4. Optional extras

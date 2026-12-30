@@ -312,7 +312,8 @@ Also, for `vault.rotate`:
 - **a torn write** — a custody record half old, half new, with its journal on disk — is
   recovered on the next rotation
   ([ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs)),
-  and a journal with a bad checksum is discarded without touching the file.
+  and a journal with a bad checksum is never applied. It is deleted only when the record on disk
+  opens.
 
 Exercise inconsistent provider byte counts and short or long serialized
 records. Both paths must reject them before emitting the replacement.
@@ -320,7 +321,7 @@ Assert that the original file is intact and the output stream remains empty.
 
 For journal recovery, prefer a verified disk record even when the saved one
 also opens. Check `recovered=True` after cleanup alone and after restoration.
-Discarding a bad checksum alone leaves it false. When neither record verifies,
+Deleting a journal with a bad checksum leaves it false. When neither record verifies,
 retain the valid journal and target and report the disk error. Check that
 [journal conflicts](decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
 preserve both files. A short target write or failed target sync
