@@ -16,7 +16,8 @@ git-ignored.
 ## 1. Next actions
 
 - [ ] Complete the [M8 evidence](#m8--documentation-and-public-review) before M9.
-  The [hosted benchmarks](../performance.md#hosted-evidence) meet every objective. The
+  The [hosted benchmarks](../performance.md#hosted-evidence) met every objective on 2026-12-27 and
+  missed P5 and P13 on macOS a day later, so the candidate must be measured again. The
   [final review](m8-public-review.md) is still open. M0–M6 are complete.
   M7 belongs to V2.
 

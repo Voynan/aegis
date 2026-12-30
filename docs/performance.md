@@ -429,6 +429,25 @@ The second run meets every objective on both runners. Three limits apply:
 | `ubuntu-latest` | AMD EPYC 9V74 | 2 physical, 4 threads, all four allowed, quota not reported |
 | `macos-latest` | Apple M1 (Virtual) | 3 physical, 3 logical, AES and PMULL available |
 
+**The next weekly run missed two objectives on macOS.** The
+[run of 2026-12-28](https://github.com/Voynan/aegis/actions/runs/52316316476) measured `ac511a1`,
+which has the same `src/` tree and lock as the second run.
+
+| Objective | Ubuntu | macOS | Target |
+| --- | --- | --- | --- |
+| P1 seal / unseal | 83.4 % / 84.0 % | 75.9 % / 82.2 % | ≥ 75 % |
+| P2 seal / unseal, GiB/s | 8.96 / 8.91 | 2.38 / 2.45 | ≥ 1 |
+| P5 seal, µs | 17.1 / 26.6 | 24.8 / **201.9**, missed | ≤ 50 / 200 |
+| P5 unseal, µs | 18.3 / 64.8 | 24.8 / 176.8 | ≤ 50 / 200 |
+| P8 rotation, µs | 17.9 / 24.5 | 23.5 / 116.2 | ≤ 1,000 |
+| P11 | 95.6 % | 83.2 % | ≥ 75 % |
+| P13, ms | 36.2 | **77.2**, missed | ≤ 50 |
+| `cryptography` import, ms | 9.6 | 21.3 | reference |
+
+The import of `cryptography` alone also took more than twice as long as in the second run, and raw
+AES-GCM took 19.4 µs per segment instead of 10.9 µs, so this macOS host was slow. That explains the miss but does not remove it: a release candidate that
+measures on such a host does not pass.
+
 For a release candidate, match the commit and lock IDs in each `runner.txt` to the candidate
 before using `bench.json`, and record the topology beside the P11 ratio.
 
