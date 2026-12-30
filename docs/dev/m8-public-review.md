@@ -52,6 +52,33 @@ The [final review](../security.md#41-the-accepted-risk) is a release requirement
 This comment does not cover the whole scope. It does not report reading `envelope.py` or the
 whole of `file-format.md`, and `stream.py` changed again with ADR-0072.
 
+## Second round
+
+**Pending on 2026-12-30.** The first round led to format version 2 and to the decisions in
+[ADR-0074](../decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header) to
+[ADR-0079](../decisions.md#adr-0079-settle-the-public-contract-of-10). Three AI reviews of the corrected code
+come before the version 2 vectors are frozen. Each model gets the [second prompt](v1-review-2-prompt.md)
+and no report of either round.
+
+| Reviewer | Tool | Effort | Status |
+| --- | --- | --- | --- |
+| Claude | Claude Code | — | pending |
+| GPT | Codex | — | pending |
+| Grok | Grok | — | pending |
+| Kaio Vinícios, maintainer | — | — | pending |
+
+The snapshot is [`1719581690a274d97a30f4e41d60d41f236bea41`](https://github.com/Voynan/aegis/commit/1719581690a274d97a30f4e41d60d41f236bea41).
+
+| Artifact | Git blob |
+| --- | --- |
+| [Stream](https://github.com/Voynan/aegis/blob/1719581690a274d97a30f4e41d60d41f236bea41/src/aegis/stream.py) | `c39f024e336721d68b75f230cd7aa05e856b86fa` |
+| [Envelope](https://github.com/Voynan/aegis/blob/1719581690a274d97a30f4e41d60d41f236bea41/src/aegis/envelope.py) | `f203e9eb29bad36442b87092fa204ea3c626ba3b` |
+| [File format](https://github.com/Voynan/aegis/blob/1719581690a274d97a30f4e41d60d41f236bea41/docs/file-format.md) | `a1e611b1f194575a688f144e18be4009725aed83` |
+| [Candidate vectors](https://github.com/Voynan/aegis/blob/1719581690a274d97a30f4e41d60d41f236bea41/tests/candidate/generate_v2.py) | `ee55e37bf5b6c4892a929b03a47a4d5c407134b5` |
+
+`stream.py` is the same file as in the first round. The candidate vectors are written by the script and
+are not frozen.
+
 ## Evidence still needed
 
 Record the model, tool, effort, date, revision and coverage of each report. Check all
