@@ -1,11 +1,13 @@
 """Inject failures at seal reservation, delivery and close boundaries."""
 
+import base64
 import gc
 import os
 import signal
+import stat
 import subprocess
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from io import BytesIO, TextIOWrapper
 from pathlib import Path
 
@@ -131,14 +133,13 @@ def test_seal_cleanup(tmp_path, monkeypatch, failure):
     assert not sealed.exists()
     if failure in ("existing", "replaced"):
         assert key.read_bytes() == SENTINEL
-    elif failure in ("cipher-flush", "cipher-close"):
-        assert len(key.read_bytes()) == 32
-        if failure == "cipher-close":
-            vault = Vault(key=CallerHeld())
-            assert (
-                vault.unseal_bytes(fault.delivered, context={}, key=key.read_bytes())
-                == PAYLOAD
-            )
+    elif failure == "cipher-close":
+        # The container was complete, so someone may already have copied it.
+        vault = Vault(key=CallerHeld())
+        assert (
+            vault.unseal_bytes(fault.delivered, context={}, key=key.read_bytes())
+            == PAYLOAD
+        )
     else:
         assert not key.exists()
     if failure != "replaced":
@@ -268,6 +269,66 @@ def test_late_failure_keeps_key(tmp_path, monkeypatch, failure):
     assert len(output.getvalue()) >= 131_072
     assert len(key.read_bytes()) == 32
     assert _opens_what_was_sent(key, output.getvalue())
+
+
+def _is_open(info):
+    """Report whether a descriptor of this process still holds the file."""
+    for fd in range(256):
+        with suppress(OSError):
+            if os.path.samestat(os.fstat(fd), info):
+                return True
+    return False
+
+
+@pytest.mark.req("US-020.AC4")
+@pytest.mark.skipif(os.name != "posix", reason="Windows cannot replace an open file")
+def test_failed_seal_keeps_the_key_of_another(tmp_path, monkeypatch):
+    key, sealed = tmp_path / "data.key", tmp_path / "sealed"
+
+    class Source(BytesIO):
+        def read(self, size=-1):
+            if self.tell() >= 200_000:
+                # The user moved the finished key, and another seal took its name.
+                first = key.stat()
+                key.unlink()
+                key.write_bytes(SENTINEL)
+                if not _is_open(first):
+                    # FAT and ext4 give a free number to the next file at once.
+                    monkeypatch.setattr(os.path, "samestat", lambda one, two: True)
+                raise OSError
+            return super().read(size)
+
+    _streams(monkeypatch, Source(bytes(500_000)), None)
+    assert main(["seal", "--caller-held", "--key-out", str(key), "-", str(sealed)]) == 6
+    monkeypatch.undo()
+    assert key.exists()
+    assert key.read_bytes() == SENTINEL
+
+
+@pytest.mark.req("US-020.AC4")
+@pytest.mark.parametrize("held", [True, False])
+def test_unfinished_output_with_a_late_number(tmp_path, monkeypatch, held):
+    # On macOS, FAT gives a file its number at the first write.
+    fstat = os.fstat
+
+    def late(fd):
+        info = fstat(fd)
+        if info.st_size or not stat.S_ISREG(info.st_mode):
+            return info
+        return os.stat_result((info.st_mode, info.st_ino + 1, *info[2:]))
+
+    class Source(BytesIO):
+        def read(self, size=-1):
+            if self.tell() >= 200_000:
+                raise OSError
+            return super().read(size)
+
+    monkeypatch.setenv("AEGIS_MASTER_KEY", base64.b64encode(bytes(range(32))).decode())
+    _streams(monkeypatch, Source(bytes(500_000)), None)
+    monkeypatch.setattr(os, "fstat", late)
+    args = ["--caller-held", "--key-out", str(tmp_path / "key")] if held else []
+    assert main(["seal", *args, "-", str(tmp_path / "sealed")]) == 6
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.req("US-020.AC4")

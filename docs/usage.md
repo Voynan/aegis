@@ -641,8 +641,10 @@ directory whose contents you control. Both named outputs are reserved before
 sealing reads input. An existing key output exits 2. The key file is complete and
 synced before the first encrypted byte leaves. If the key cannot be saved, nothing
 is sent. If sealing fails later, the key stays when the container goes to standard
-output, and both files are removed when the container has a name. Check the exit
-code before using either output, especially when piping data.
+output, and both unfinished files are removed when the container has a name. If only
+closing the finished container fails, the key stays there too. The directory of the
+key file must be readable, because the command also syncs the directory. Check the
+exit code before using either output, especially when piping data.
 [ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)
 
 **Context.** `--context key=value` is always a `str`. The typed forms reproduce every other

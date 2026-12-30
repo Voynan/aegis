@@ -2443,6 +2443,7 @@ container.
 | The key cannot be saved | Nothing was delivered. No output remains |
 | Later, and the container goes to standard output | The complete key stays |
 | Later, and the container has a name | Both unfinished files are removed |
+| Only closing the finished container fails | The container is removed. The key stays |
 | The process is killed after the first byte left | The key is complete on disk |
 
 **Why.** The key is the only part that nobody can make again. A key without a container costs nothing.
@@ -2452,6 +2453,9 @@ container.
 - A web service can save the key before its response starts.
 - A process that is killed can leave a key file whose container was never finished.
 - A kill while the container goes to a named file leaves both files, the container incomplete.
+- The command holds the key file open while it seals to a named file. Some file systems give the
+  number of a file that was moved away to the next new file. The cleanup would then remove the key
+  of another seal.
 
 **Alternatives considered.**
 - *Reserve 32 bytes in the key file first.* It covers a full disk, but not a killed process.
