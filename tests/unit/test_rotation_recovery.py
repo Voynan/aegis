@@ -88,7 +88,7 @@ def test_reconcile_journal(rotation, monkeypatch, case, writes, syncs, result):
 
     monkeypatch.setattr(rotate, "_write_record", observe_write)
     monkeypatch.setattr(disk, "sync", observe_sync)
-    assert vault.rotate(path) == RotationResult(result, syncs > 0)
+    assert vault.rotate(path) == RotationResult(outcome=result, recovered=syncs > 0)
     assert written == [before[105:171], after[105:171]][2 - writes :]
     assert durable == [before, after][2 - syncs :]
     assert path.read_bytes() == after
@@ -174,7 +174,9 @@ def test_recovery_across_links(linked, monkeypatch, first, second):
         with pytest.raises(PermissionError):
             vault.rotate(paths[first])
     assert [p for p in journal.parent.iterdir() if "rotate" in p.name] == [journal]
-    assert vault.rotate(paths[second]) == RotationResult("rotated", True)
+    assert vault.rotate(paths[second]) == RotationResult(
+        outcome="rotated", recovered=True
+    )
     assert paths["real"].read_bytes() == after
     assert paths["file"].is_symlink()
     assert not journal.exists()
@@ -199,7 +201,7 @@ def test_relative_path_below_a_closed_directory(tmp_path, monkeypatch):
             pytest.skip("this account or system ignores directory permissions")
     finally:
         closed.chmod(0o700)
-    assert result == RotationResult("rotated", False)
+    assert result == RotationResult(outcome="rotated", recovered=False)
     assert Vault(key=BytesKey(NEW)).unseal_bytes(path.read_bytes(), context=CTX) == DATA
 
 
@@ -257,7 +259,9 @@ def test_damaged_journal_beside_caller_held(rotation, kind):
     Vault(key=CallerHeld()).seal(BytesIO(DATA), sealed, context=CTX)
     path.write_bytes(sealed.getvalue())
     backup = damage(journal, kind)
-    assert vault.rotate(path) == RotationResult("skipped_caller_held", False)
+    assert vault.rotate(path) == RotationResult(
+        outcome="skipped_caller_held", recovered=False
+    )
     assert path.read_bytes() == sealed.getvalue()
     assert journal.read_bytes() == backup
 
@@ -275,7 +279,7 @@ def test_reconcile_external(rotating_kms, tmp_path, fault):
     journal.write_bytes(backup)
     vault = Vault(key=ring)
     if fault == "padding":
-        assert vault.rotate(path) == RotationResult("rotated", True)
+        assert vault.rotate(path) == RotationResult(outcome="rotated", recovered=True)
         assert current.unseal_bytes(path.read_bytes(), context=CTX) == DATA
         assert not journal.exists()
         return
@@ -400,7 +404,7 @@ def test_rotate_io_failure(rotation, monkeypatch, fault):
         assert journal.read_bytes() == saved
     expected = "already_current" if fault in {"unlink", "target"} else "rotated"
     assert vault.rotate(path) == RotationResult(
-        expected, fault not in {"write", "conflict"}
+        outcome=expected, recovered=fault not in {"write", "conflict"}
     )
     assert path.read_bytes() == after
     assert Vault(key=BytesKey(NEW)).unseal_bytes(after, context=CTX) == DATA
@@ -431,6 +435,6 @@ def test_journal_descriptor_closed_on_open_failure(rotation, monkeypatch):
     assert opened[0] in closed
     assert path.read_bytes() == before
     assert journal.read_bytes() == b""
-    assert vault.rotate(path) == RotationResult("rotated", False)
+    assert vault.rotate(path) == RotationResult(outcome="rotated", recovered=False)
     assert path.read_bytes() == after
     assert not journal.exists()

@@ -17,7 +17,7 @@ def test_rewrap_local():
     src, dst = BytesIO(before), BytesIO()
     result = Vault(key=BytesKey(NEW, previous=[OLD])).rewrap(src, dst)
     after = dst.getvalue()
-    assert result == RotationResult("rotated", False)
+    assert result == RotationResult(outcome="rotated", recovered=False)
     assert after[:105] == before[:105]
     assert after[171:] == before[171:]
     assert after[105:171] != before[105:171]
@@ -35,7 +35,7 @@ def test_rewrap_external(rotating_kms):
     dst = BytesIO()
     result = Vault(key=ring).rewrap(BytesIO(before), dst)
     after = dst.getvalue()
-    assert result == RotationResult("rotated", False)
+    assert result == RotationResult(outcome="rotated", recovered=False)
     aad = sha256(b"aegis-custody-v2\0" + before[:105]).digest()
     # The old record, and then the new one before anything is written.
     assert ring.opened == [
@@ -125,6 +125,6 @@ def test_rewrap_unchanged(mode, size, rotating_kms, custody_source, monkeypatch)
     monkeypatch.setattr(Vault, "_wrap_record", lambda *_: pytest.fail("wrapped again"))
     result = vault.rewrap(BytesIO(original.getvalue()), dst)
     expected = "skipped_caller_held" if mode == "caller" else "already_current"
-    assert result == RotationResult(expected, False)
+    assert result == RotationResult(outcome=expected, recovered=False)
     assert dst.getvalue() == original.getvalue()
     assert len(ring.opened) == (1 if mode == "external" else 0)

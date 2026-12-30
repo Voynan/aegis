@@ -201,7 +201,7 @@ def _seal_after_key(
     named: bool,
 ) -> None:
     """Save the caller's key before the first byte of the container leaves."""
-    with vault.sealed(cast(BinaryIO, _Borrowed(src)), context=context) as reader:
+    with vault.sealed(_Borrowed(src), context=context) as reader:
         with option("--key-out"), _exclusive(key_out) as key_file:
             part = reader.read(1)
             # Caller custody always gives the key with the first byte.

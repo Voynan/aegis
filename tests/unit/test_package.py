@@ -1,5 +1,6 @@
 """The package itself: its version and what `import aegis` costs."""
 
+import dataclasses
 import subprocess
 import sys
 from importlib import metadata, resources
@@ -90,7 +91,7 @@ def test_public_surface(tmp_path):
     assert set(aegis.__all__) == names
     for name in names:
         assert getattr(aegis, name) is not None
-    result = aegis.RotationResult("already_current", recovered=True)
+    result = aegis.RotationResult(outcome="already_current", recovered=True)
     assert result.outcome == "already_current"
     assert result.recovered
     with pytest.raises(FrozenInstanceError):
@@ -98,7 +99,7 @@ def test_public_surface(tmp_path):
     probe = tmp_path / "consumer.py"
     probe.write_text(
         "from aegis import " + ", ".join(sorted(names)) + "\n"
-        'result = RotationResult("rotated", recovered=False)\n'
+        'result = RotationResult(outcome="rotated", recovered=False)\n'
         "k: bytes = Vault.generate_kek()\n"
         'r: BytesKey = BytesKey.from_sources(EnvKey("A"), '
         '[FileKey("b"), BytesKey(k)])\n'
@@ -111,6 +112,32 @@ def test_public_surface(tmp_path):
         "    return vault.rotate(path)\n"
         "def abandon(reader: SealedReader | UnsealedReader) -> None:\n"
         "    reader.chunks().close()\n"
+        "from io import BytesIO\n"
+        "from tempfile import SpooledTemporaryFile, TemporaryFile\n"
+        "class Upload:\n"
+        "    def read(self, size: int, /) -> bytes:\n"
+        "        return b''\n"
+        "class Socket(Upload):\n"
+        "    def write(self, data: bytes | memoryview, /) -> int | None:\n"
+        "        return len(data)\n"
+        "def again(old: Vault, new: Vault, src: BinaryIO, dst: BinaryIO) -> None:\n"
+        "    with old.unsealed(src, context={}) as plain:\n"
+        "        new.seal(plain, dst, context={})\n"
+        "    with new.sealed(old.unsealed(src, context={}), context={}) as sealed:\n"
+        "        info: FileInfo = inspect(sealed)\n"
+        "def every_stream(vault: Vault, src: Upload, dst: Socket) -> None:\n"
+        "    vault.seal(src, dst, context={})\n"
+        "    vault.unseal(src, dst, context={})\n"
+        "    vault.unseal_to_path(src, 'out', context={})\n"
+        "    vault.rewrap(vault.sealed(src, context={}), dst)\n"
+        "    vault.rewrap(vault.unsealed(src, context={}), BytesIO())\n"
+        "    inspect(src)\n"
+        "    with TemporaryFile() as one, SpooledTemporaryFile() as two:\n"
+        "        vault.seal(one, two, context={})\n"
+        "        vault.unseal(two, one, context={})\n"
+        "def text(vault: Vault) -> None:\n"
+        "    with open('t') as src:\n"
+        "        vault.seal(src, BytesIO(), context={})  # type: ignore[arg-type]\n"
     )
     out = subprocess.run(  # noqa: S603 — local type probe
         [sys.executable, "-m", "mypy", "--strict", str(probe)],
@@ -151,3 +178,25 @@ def test_key_method_hints_are_resolvable():
     assert get_type_hints(aegis.Vault.generate_kek)["return"] is bytes
     assert get_type_hints(aegis.BytesKey.from_sources)["return"] is aegis.BytesKey
     assert get_type_hints(aegis.CallerHeld.read_key)["return"] is bytes
+
+
+@pytest.mark.req("US-013.AC1")
+def test_stream_hints_are_resolvable():
+    from typing import get_type_hints
+
+    methods = [value for name, value in vars(aegis.Vault).items() if name[0] != "_"]
+    for method in (*methods, aegis.inspect):
+        hints = get_type_hints(getattr(method, "__func__", method))
+        assert "return" in hints
+        for name in {"src", "dst"} & hints.keys():
+            assert hints[name] in (aegis.info.Readable, aegis.info.Writable)
+
+
+@pytest.mark.req("US-013.AC1")
+@pytest.mark.parametrize("name", ["Receipt", "FileInfo", "RotationResult"])
+def test_results_are_keyword_only(name):
+    result = getattr(aegis, name)
+    values = {field.name: 1 for field in dataclasses.fields(result)}
+    assert result(**values) == result(**values)
+    with pytest.raises(TypeError):
+        result(*values.values())

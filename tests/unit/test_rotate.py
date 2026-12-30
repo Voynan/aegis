@@ -190,7 +190,9 @@ def test_rotate_unchanged(protected_path, mode, rotating_kms, custody_source):
     sender.seal(BytesIO(DATA), dst, context=CTX)
     protected_path.write_bytes(dst.getvalue())
     expected = "skipped_caller_held" if mode == "caller" else "already_current"
-    assert vault.rotate(str(protected_path)) == RotationResult(expected, False)
+    assert vault.rotate(str(protected_path)) == RotationResult(
+        outcome=expected, recovered=False
+    )
     assert protected_path.read_bytes() == dst.getvalue()
     assert list(protected_path.parent.iterdir()) == [protected_path]
     assert len(ring.opened) == (1 if mode == "external" else 0)
@@ -252,7 +254,7 @@ def test_rotate_replaces_record(tmp_path, rotating_kms, n):
     path = tmp_path / "sealed"
     before = old.seal_bytes(DATA, context=CTX)
     path.write_bytes(before)
-    assert vault.rotate(path) == RotationResult("rotated", False)
+    assert vault.rotate(path) == RotationResult(outcome="rotated", recovered=False)
     after = path.read_bytes()
     assert after[:105] == before[:105]
     assert after[105 : 105 + n] != before[105 : 105 + n]
@@ -260,6 +262,8 @@ def test_rotate_replaces_record(tmp_path, rotating_kms, n):
     assert current.unseal_bytes(after, context=CTX) == DATA
     with pytest.raises(UnknownKek):
         old.unseal_bytes(after, context=CTX)
-    assert vault.rotate(path) == RotationResult("already_current", False)
+    assert vault.rotate(path) == RotationResult(
+        outcome="already_current", recovered=False
+    )
     assert path.read_bytes() == after
     assert list(tmp_path.iterdir()) == [path]
