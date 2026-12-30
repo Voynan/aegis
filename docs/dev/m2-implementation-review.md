@@ -30,3 +30,6 @@ for boolean write counts in [PR #29](https://github.com/Voynan/aegis/pull/29).
 The [M2 checklist](v1-todo.md#m2--envelopepy-and-streampy) tracks module size
 separately. The [public review before 1.0](../security.md#41-the-accepted-risk)
 remains required.
+
+2026-12-27: [ADR-0073](../decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)
+replaced the public review with three AI reviews and the maintainer's own.

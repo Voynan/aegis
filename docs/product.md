@@ -50,7 +50,7 @@ directly and will find Aegis' opinions constraining. That is the intended trade.
 | **Bring your own KMS** | Two methods over AWS KMS, Google Cloud KMS, Vault or an HSM, and the master key never enters your process. The format stores whatever they return, up to 4,078 bytes. |
 | **Truncation detection** | Cutting a file short is detected, not silently accepted as a shorter file. |
 | **A precise error hierarchy** | Actionable exceptions. No blanket `except Exception`, ever, anywhere in the library. |
-| **Secrets that resist logging** | `repr()` of every object that touches key material is redacted. No exception message contains a key or plaintext. |
+| **Secrets that resist logging** | `repr()` of an Aegis object never shows a key. No exception message of Aegis contains a key or plaintext. |
 
 Seal and unseal, in three shapes, and nothing else:
 

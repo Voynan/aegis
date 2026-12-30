@@ -430,7 +430,8 @@ AegisError
 │   └── MalformedHeader     truncated or inconsistent header or custody record
 ├── UnknownKek            key_id matches no configured key, or the file's custody
 │                         kind needs another kind of source
-│                         "sealed with key a3f1… (local KEK); you have b7c2…"
+│                         "No configured key for file key ID a3f1…"; the IDs you have are
+│                         in available_key_ids
 ├── UnsealFailed          "the body does not authenticate: damaged or changed data"
 │   ├── KeyMismatch         the key does not match the file's commitment, or the
 │   │                       custody record does not authenticate
@@ -478,11 +479,11 @@ allows: at construction, or before the first byte of a stream is read.
 Two footguns the library closes on its own, because they are the ones that actually cause
 production leaks:
 
-1. **`__repr__` redacts key material.** `Receipt`, `Vault`, every key source and both readers
-   render key bytes as `key=<redacted 32 bytes>`. Every developer logs objects; in caller-held
-   mode the `Receipt` carries the only copy of the user's key. No exception message, no log
-   record and no `str()` ever contains a key, a DEK, a derived key or plaintext. Enforced by a
-   test that asserts secrets never appear in `repr()` or in any raised message. Inside the library
+1. **`__repr__` never shows a key.** This holds for a `Receipt`, a `Vault`, the readers and each key
+   source of Aegis. Every developer logs objects; in caller-held mode the `Receipt` carries the only copy of the
+   user's key. No exception message, log record or `str()` of Aegis contains a key, a DEK, a derived
+   key or plaintext. Enforced by a test that asserts secrets never appear in `repr()` or in any
+   raised message. The errors of a custom key source are its own. Inside the library
    a key is an `envelope.Secret`, a `bytes` subclass that renders as `<redacted>`, because error
    trackers record local variables too
    ([ADR-0075](decisions.md#adr-0075-redact-keys-in-every-frame)). Keys become plain `bytes` again
@@ -506,9 +507,8 @@ Also:
 - **Logging** goes through `logging.getLogger("aegis")` with a `NullHandler`. The library never
   configures the host's logging and never logs a secret. `DEBUG` records may contain sizes,
   versions, the custody mode, `key_id` and chunk counts — nothing else.
-- **We do not claim to zeroize memory.** Python `bytes` are immutable and the interpreter copies
-  freely; "wiping" a key with `ctypes` would be theatre. Where it is cheap we keep key material
-  in `bytearray` and clear it after use, but the documentation says plainly that a memory-dump
+- **Aegis does not clear keys from memory.** Python `bytes` are immutable and the interpreter copies
+  freely; "wiping" a key with `ctypes` would be theatre. A memory dump can hold keys, and that
   adversary is out of scope ([security.md § 3](security.md#3-what-aegis-does-not-defend-against)).
 
 ## 11. Typing
