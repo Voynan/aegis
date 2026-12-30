@@ -6,13 +6,39 @@ import base64
 import binascii
 import os
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import Protocol
+from typing import Protocol, TypeVar, cast
 
 from .envelope import Secret, kek_id, redact
 from .errors import ConfigurationError, UnknownKek, UsageError
+
+_T = TypeVar("_T")
+
+
+def without_key(source: _T) -> _T:
+    """Empty a raw or base64 key that was passed instead of a key source (ADR-0075)."""
+    if isinstance(source, (bytes, bytearray, memoryview, str)):
+        return cast(_T, Secret())
+    return source
+
+
+class _Name(str):
+    """A variable name or path. It may be a misplaced key, so reports do not show it."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "<redacted>"
+
+
+def _name(value: object) -> _Name:
+    """Any other type becomes empty, which names no variable and no file."""
+    if isinstance(value, os.PathLike):
+        value = os.fspath(value)
+    return _Name(value if isinstance(value, str) else "")
 
 
 @dataclass(frozen=True, repr=False)
@@ -59,7 +85,7 @@ class BytesKey(_LocalKeys):
     def __init__(self, primary: bytes, previous: Sequence[bytes] = ()) -> None:
         # Rebound one by one: no later error finds a key in these variables (ADR-0075).
         primary = redact(primary)
-        previous = [redact(key) for key in previous]
+        previous = [*map(redact, previous)]
         super().__init__((primary, *previous))
 
     @classmethod
@@ -73,6 +99,8 @@ class BytesKey(_LocalKeys):
         Raises:
             ConfigurationError: A key occurs in more than one ring.
         """
+        primary = without_key(primary)
+        previous = [*map(without_key, previous)]
         keys = [key for ring in (primary, *previous) for key in ring._by_id.values()]
         return cls(keys[0], previous=keys[1:])
 
@@ -88,12 +116,11 @@ def _decode(encoded: Secret) -> Secret:
 
 
 def _env_key(name: str) -> Secret:
-    try:
-        # A UnicodeEncodeError would carry the text. _decode refuses the "?" instead.
-        encoded = Secret(os.environ[name].encode("ascii", "replace"))
-    except KeyError:
-        raise ConfigurationError(field="key", reason="missing") from None
-    return _decode(encoded)
+    # Checked first, because a KeyError would carry the name.
+    if name not in os.environ:
+        raise ConfigurationError(field="key", reason="missing")
+    # A UnicodeEncodeError would carry the text. _decode refuses the "?" instead.
+    return _decode(Secret(os.environ[name].encode("ascii", "replace")))
 
 
 class EnvKey(_LocalKeys):
@@ -104,16 +131,19 @@ class EnvKey(_LocalKeys):
     """
 
     def __init__(self, primary: str, previous: Sequence[str] = ()) -> None:
-        super().__init__([_env_key(name) for name in (primary, *previous)])
+        primary = _name(primary)
+        previous = [*map(_name, previous)]
+        super().__init__([*map(_env_key, (primary, *previous))])
 
 
 def _file_key(path: str | os.PathLike[str]) -> Secret:
-    try:
-        with Path(path).open("rb") as source:
-            # 44 base64 characters, optional CRLF, and one byte to detect excess.
-            encoded = Secret(source.read(47))
-    except OSError:
-        raise ConfigurationError(field="key", reason="unreadable") from None
+    encoded = None
+    with suppress(OSError), Path(path).open("rb") as source:
+        # 44 base64 characters, optional CRLF, and one byte to detect excess.
+        encoded = Secret(source.read(47))
+    # The OSError carries the path, so it must not become the context of this error.
+    if encoded is None:
+        raise ConfigurationError(field="key", reason="unreadable")
     ending = b"\r\n" if encoded.endswith(b"\r\n") else b"\n"
     return _decode(Secret(encoded.removesuffix(ending)))
 
@@ -130,7 +160,9 @@ class FileKey(_LocalKeys):
         primary: str | os.PathLike[str],
         previous: Sequence[str | os.PathLike[str]] = (),
     ) -> None:
-        super().__init__([_file_key(path) for path in (primary, *previous)])
+        primary = _name(primary)
+        previous = [*map(_name, previous)]
+        super().__init__([*map(_file_key, (primary, *previous))])
 
 
 @dataclass(frozen=True)
