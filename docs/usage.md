@@ -69,9 +69,9 @@ it. A `Vault` is immutable and safe to use from multiple threads.
 receipt = vault.seal(src, dst, context={...})
 vault.unseal(src, dst, context={...})
 
-# pull — you get a stream to read from; constant memory
-reader = vault.sealed(src, context={...})       # read() returns the sealed container
-reader = vault.unsealed(src, context={...})     # read() returns plaintext; seekable if src is
+# pull — you get a stream to read from; constant memory if you read in parts
+reader = vault.sealed(src, context={...})       # read(size) returns part of the sealed container
+reader = vault.unsealed(src, context={...})     # read(size) returns plaintext; seekable if src is
 
 # bytes — you already hold everything; O(n) memory, by definition
 blob = vault.seal_bytes(data, context={...})
@@ -79,7 +79,8 @@ data = vault.unseal_bytes(blob, context={...})
 ```
 
 Push when you write to a file or a socket you own. Pull when an API wants something to *read
-from*: a storage backend, an HTTP response, a boto3 upload.
+from*: a storage backend, an HTTP response, a boto3 upload. Give `read()` a size, or iterate over
+`reader.chunks()`. As with every Python stream, `read()` without a size returns the whole rest at once.
 
 Use independent streams for input and output. Passing the same object to both
 arguments raises `UsageError` before any I/O. Aegis cannot detect two different
@@ -327,15 +328,16 @@ vault = Vault(key=MyKms(...))
   `wrap` used the key that the file already has while `key_id` names another. The old record stays.
   Refresh the source and retry.
 - **Errors from `unwrap`.** Raise `UnknownKek` for a key id you do not manage, and
-  `KeyMismatch` when your KMS rejects the payload as an invalid ciphertext.
+  `KeyMismatch` when your KMS rejects the payload, as an invalid ciphertext or as one of another key.
+  AWS KMS has an error of its own for each of the two.
 
 Run this check once at startup. It finds a source that cannot open what it wraps, or that ignores
-`aad`. It needs permission to unwrap. A service that seals with `check_wraps=False` should run it
+`aad` or the key ID. It needs permission to unwrap. A service that seals with `check_wraps=False` should run it
 elsewhere, for example at deployment:
 
 ```python
 import os
-from aegis import KeyMismatch, KeySource
+from aegis import KeyMismatch, KeySource, UnknownKek
 
 def check_source(source: KeySource) -> None:
     dek, aad = os.urandom(32), os.urandom(32)
@@ -345,9 +347,17 @@ def check_source(source: KeySource) -> None:
     try:
         source.unwrap(key_id, payload, os.urandom(32))
     except KeyMismatch:
+        pass
+    else:
+        raise RuntimeError("the key source ignores aad")
+    try:
+        source.unwrap(os.urandom(16), payload, aad)
+    except (UnknownKek, KeyMismatch):
         return
-    raise RuntimeError("the key source ignores aad")
+    raise RuntimeError("the key source ignores the key ID")
 ```
+
+A source that ignores the key ID can report a file as rotated while its record still needs the old key.
 
 The master key never enters your process. A worked sketch over AWS KMS is in
 [architecture.md § 6](architecture.md#6-the-custody-seam).
@@ -575,12 +585,18 @@ safe order is:
 
 1. Make a new key the primary, and move the leaked one to `previous`.
 2. When the attacker can no longer write to the storage, check every file against something kept outside
-   it, such as a hash of the sealed file in your database.
-3. Seal again each file that matches and that the attacker may have copied, **instead of** rotating it.
-   Rotate only files that were never copied. When in doubt, seal again. Record the new hash. Do not use
-   `--recursive` over files that you have not checked.
-4. Keep files that do not match aside. Purge or seal again old backups, object versions and replicas,
-   which still open with the leaked key.
+   it, such as a hash in your database.
+3. Treat each file by the evidence that you have. When in doubt, seal again. Record the new hash. Do not
+   use `--recursive` over files that you have not checked.
+
+   | What you kept outside the storage | What to do |
+   |---|---|
+   | A hash of the sealed file, recorded after its last rotation, and it matches | The file is yours. Seal it again if the attacker may have had a copy. Rotate it only if it was never copied |
+   | Only a hash of the plaintext, and it matches | The content is yours, but the attacker may have sealed it with a known data key. Seal it again, and never rotate it |
+   | A hash that does not match, or none | Keep the file aside |
+
+4. Leave the files that you kept aside as they are. Purge or seal again old backups, object versions and
+   replicas, which still open with the leaked key.
 5. Only then remove the leaked key.
 
 [security.md § 5.2](security.md#52-what-rotation-does-and-does-not-do) explains each step.
@@ -924,7 +940,8 @@ KMS returns, up to 4,078 bytes.
 bytes for a local KEK, 105 for caller-held, 123 plus your source's capacity for a KMS.
 
 **Why not just use Fernet?** It loads the whole file into memory, has no envelope
-encryption, no associated data, no rotation story, and base64-encodes its output (+33 %).
+encryption and no associated data, and base64-encodes its output (+33 %). `MultiFernet` can rotate a
+key, but it encrypts the whole token again.
 
 **Can I compress first?** You can, and Aegis will not do it for you: compressing before
 encrypting leaks information about the plaintext through the ciphertext length. If you

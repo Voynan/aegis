@@ -258,9 +258,9 @@ matters: with a wrong key both values differ, and the error must name the key.
 **What it adds.** The chunks already authenticate the context (§ 4.3), but only under keys that
 derive from the DEK. Without the tag, whoever holds the DEK of one file can keep its header and
 encrypt a body that opens under any other context. The tag is part of the core, and the wrap of the
-DEK authenticates the core. Changing the tag therefore needs the KEK, or the right to wrap with the
-external key. With a public-key wrap, such as RSA-OAEP, everyone who has the public key has that
-right.
+DEK authenticates the core. Moving an existing file to another context therefore needs two things: its
+DEK, and the KEK or the right to wrap with the external key. With a public-key wrap, such as RSA-OAEP,
+everyone who has the public key has that right, so the DEK alone is enough.
 
 **What it does not add:**
 
@@ -307,7 +307,7 @@ nonce = nonce_prefix (7 B) ‖ counter (4 B, big-endian) ‖ last_flag (1 B)
         └─ derived, § 3.2 ┘  └─ 0, 1, 2, … ─┘            └ 0x00 or 0x01 ┘
 ```
 
-96 bits in total, as AES-GCM requires. `counter` starts at `0` for the first chunk.
+96 bits in total. Suite `0x01` fixes this length, which NIST SP 800-38D recommends for AES-GCM. `counter` starts at `0` for the first chunk.
 `last_flag` is `0x01` for the final chunk and `0x00` for every other chunk. This is the segment
 nonce layout of Tink's AES-GCM-HKDF streaming.
 
@@ -512,6 +512,9 @@ These four rules are [ADR-0031](decisions.md#adr-0031-the-stream-io-contract-ful
         if len(plain) == 0 and counter > 0                           → UnsealFailed
         emit(plain); break
 ```
+
+`read_exactly(n)` returns at most `n` bytes. It returns fewer only at the end of the input, never because
+one read of the source was short.
 
 Step 1 settles what the call alone decides, before any byte is read. Steps 2–5 settle everything the
 header decides, before any byte of the body is read. Step 3 needs the custody byte, so it cannot

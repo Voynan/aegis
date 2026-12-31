@@ -240,20 +240,23 @@ successful unwrap and commitment verification before restoring a record.
 1. **Stop using the key for new files.** Deploy a new primary and move the leaked key to `previous`.
    Until step 5, a file that the attacker creates still opens.
 2. **Check every stored file, after the attacker can no longer write to the storage.** Compare it with
-   something kept outside the storage, such as a hash in your database. It must be a hash of the
-   sealed file, recorded after its last rotation. Aegis cannot do this check for you. A hash of the
-   plaintext proves only the content: an attacker can seal the same content with a known data key.
-3. **For each file that matches, seal it again or rotate it, never both.**
-   - **Seal it again** if the attacker may have had a copy, or if you only have a hash of the
-     plaintext. The leaked key and a copy give the data key. Rotation would add a header that is valid
-     under the new key, and whoever has both can then replace the content, even after step 5. When in
-     doubt, seal again.
-   - **Rotate it** only if the attacker never had a copy. Do not run `aegis rotate --recursive` over files that
-     you have not checked.
+   something kept outside the storage, such as a hash in your database. Aegis cannot do this check for
+   you.
+3. **Treat each file by the evidence that you have:**
 
-   Both change the stored file, so record its hash again.
-4. **Keep the files that do not match aside.** Do not rotate, seal again or delete them. They may be the
-   attacker's, or yours with an old hash. Purge or seal again the backups, object versions and replicas.
+   | What you kept outside the storage | What to do |
+   |---|---|
+   | A hash of the sealed file, recorded after its last rotation, and it matches | The file is yours. Seal it again if the attacker may have had a copy. Rotate it only if it was never copied |
+   | Only a hash of the plaintext, and it matches | The content is yours, but the attacker may have sealed it with a known data key. Seal it again, and never rotate it |
+   | A hash that does not match, or none | Keep the file aside |
+
+   When in doubt, seal again. The leaked key and a copy of a file give its data key. Rotation would add a
+   header that is valid under the new key, and whoever has both can then replace the content, even after
+   step 5. Never do both to one file, and do not run `aegis rotate --recursive` over files that you have
+   not checked. Sealing again and rotation change the stored file, so record its hash again.
+4. **Leave the files that you kept aside as they are.** Do not rotate, seal again or delete them. They may
+   be the attacker's, or yours with an old hash. Purge or seal again the backups, object versions and
+   replicas.
 5. **Only then remove the leaked key** from `previous`.
 
 ## 6. The streaming trust boundary
@@ -342,6 +345,10 @@ Before 1.0.0, three AI reviews and the maintainer's own cover the release. Two s
 whom the maintainer knows validate it afterwards ([ADR-0073](decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)).
 If you need an audited library
 today, see `age` or Tink.
+
+**AI models helped to write the code and to review it.** Claude wrote part of it under the maintainer's
+direction, and the reviews before 1.0.0 come from Claude, GPT and Grok. AI models can share blind spots, so
+their agreement is weaker evidence than that of independent people.
 
 **One maintainer.** Aegis has a single maintainer, so changes to the cryptographic code are
 merged without a second person's approval. They carry the author's written answers to the review
