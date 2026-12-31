@@ -16,8 +16,8 @@ git-ignored.
 ## 1. Next actions
 
 - [ ] Complete the [M8 evidence](#m8--documentation-and-public-review) before M9.
-  The [hosted benchmarks](../performance.md#hosted-evidence) met every objective on 2026-12-27 and
-  missed P5 and P13 on macOS a day later, so the candidate must be measured again. The
+  The [hosted benchmarks](../performance.md#hosted-evidence) met every objective on 2026-12-27.
+  Two later runs missed P13 on macOS, so the candidate must be measured again. The
   [final review](m8-public-review.md) is still open. M0–M6 are complete.
   M7 belongs to V2.
 
@@ -536,6 +536,7 @@ See [v2-django.md](v2-django.md).
   The [hosted run](../performance.md#hosted-evidence) of 2026-12-27 on `6216ac5` met all six on
   both, with P11 as [ADR-0071](../decisions.md#adr-0071-measure-p11-against-cryptography) defines
   it. P1 sealing passed by only 0.3 points on Ubuntu, so M9 checks the candidate again.
+  With every correction in place, the run of 2026-12-30 met five on both and missed P13 on macOS, with 54.8 ms.
 - [x] Re-verified GIL release at the `cryptography` floor on 2026-12-26. Raw
   AES-GCM did not run in parallel at 44.0.0, so
   [ADR-0069](../decisions.md#adr-0069-raise-the-cryptography-floor-to-500) raised

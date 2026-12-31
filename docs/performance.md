@@ -486,6 +486,35 @@ The import of `cryptography` alone also took more than twice as long as in the s
 AES-GCM took 19.4 µs per segment instead of 10.9 µs, so this macOS host was slow. That explains the miss but does not remove it: a release candidate that
 measures on such a host does not pass.
 
+**With every correction of the reviews, one objective missed on macOS.** The
+[run of 2026-12-30](https://github.com/Voynan/aegis/actions/runs/52879666205) measured `9605093`, with `src/`
+tree `3b1b8b0f`, `benchmarks/` tree `6c7783be` and the same lock. It is the first run with format version 2.
+
+| Objective | Ubuntu | macOS | Target |
+| --- | --- | --- | --- |
+| P1 seal / unseal | 81.7 % / 81.5 % | 75.2 % / 83.7 % | ≥ 75 % |
+| P2 seal / unseal, GiB/s | 2.69 / 2.70 | 2.76 / 2.82 | ≥ 1 |
+| P5 seal, µs | 45.5 / 64.2 | 29.6 / 138.7 | ≤ 50 / 200 |
+| P5 unseal, µs | 47.3 / 66.4 | 29.9 / 177.7 | ≤ 50 / 200 |
+| P8 rotation, µs | 59.9 / 81.9 | 41.6 / 188.2 | ≤ 1,000 |
+| P11 | 84.4 % | 81.4 % | ≥ 75 % |
+| P13, ms | 47.2 | **54.8**, missed | ≤ 50 |
+| `cryptography` import, ms | 13.0 | 17.3 | reference |
+
+Both hosts were slow. Ubuntu ran on an AMD EPYC 7763 instead of a 9V74. Raw AES-GCM took 18.5 µs per segment
+there and 16.2 µs on macOS. To separate the host from the code, we compared `ac511a1` and `9605093`
+side by side on one Apple M1, with CPython 3.14.7:
+
+| Median | `ac511a1` | `9605093` |
+| --- | ---: | ---: |
+| `import aegis`, 60 processes each | 38.6 ms | 38.0 ms |
+| `seal_bytes`, 1 KiB | 24.1 µs | 30.4 µs |
+| `unseal_bytes`, 1 KiB | 24.3 µs | 30.7 µs |
+
+- **The import did not get slower**, so the miss of P13 comes from the host. It still counts as a miss.
+- **A small call costs about 6 µs more** than before the reviews. The context tag of version 2 and the opaque
+  keys are the price. P5 has a margin of 2.7 µs on the slower Ubuntu host.
+
 For a release candidate, match the commit and lock IDs in each `runner.txt` to the candidate
 before using `bench.json`, and record the topology beside the P11 ratio.
 
