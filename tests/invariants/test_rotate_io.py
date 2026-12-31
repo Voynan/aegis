@@ -74,6 +74,7 @@ def test_rotate_order(tmp_path, monkeypatch, rotating_kms, n):
         "write",
         "target",
         "unlink",
+        *(["dir"] if os.name == "posix" else []),
     ]
     assert not journal.exists()
 
