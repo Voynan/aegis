@@ -105,6 +105,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0089](#adr-0089-keep-the-core-symmetric-and-leave-ml-kem-to-key-sources) | Keep the core symmetric and leave ML-KEM to key sources | accepted |
 | [0090](#adr-0090-support-the-four-newest-versions-of-python) | Support the four newest versions of Python | accepted |
 | [0091](#adr-0091-sign-release-tags-with-an-ecdsa-p-384-key) | Sign release tags with an ECDSA P-384 key | accepted |
+| [0092](#adr-0092-extract-once-per-file) | Extract once per file | accepted |
 
 ---
 
@@ -2961,6 +2962,43 @@ a present danger: nobody can forge an Ed25519 signature today, and the dates bin
 - *Keep Ed25519 until 2028.* Nothing to do now, and the same change later, between two patch releases.
 - *RSA with 4096 bits.* The same dates, with longer keys and signatures.
 - *A post-quantum key (ML-DSA).* OpenSSH has one, but GitHub does not document it for signatures.
+
+---
+
+## ADR-0092: Extract once per file
+
+**Status.** Accepted by the maintainer on 2026-12-31.
+
+**Context.** HKDF has two steps: extract, which turns the data key and the salt into one intermediate key, and expand,
+which turns that key into an output. Aegis needs four outputs per file and called the complete HKDF for each one, so it
+extracted four times with the same input. [stack.md § 3.2](stack.md#32-cryptography) accepted that cost while P5 had a
+margin. The corrections of the reviews used the margin up, and the first candidate for 1.0.0 missed P5.
+
+**Decision.**
+- `envelope.schedule(dek, salt, digest)` extracts once and expands four times. It returns the body key, the nonce prefix, the
+  commitment and the context tag.
+- The intermediate key exists only inside `envelope.py`, in a `Secret`
+  ([ADR-0080](#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). No other module receives it.
+- Rotation calls `envelope.commitment(dek, salt)`, because it never opens the body.
+
+**Why.** [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) defines HKDF as these two steps, and
+[file-format.md § 3.2](file-format.md#32-per-file-key-schedule-and-commitment) already says that one extraction is equivalent.
+Every byte of a file stays the same, and so do the checks, their order and the errors. A property test compares each output with a
+complete HKDF, and the frozen vectors pass unchanged.
+
+**Consequences.**
+- On an Apple M1, sealing and opening 1 KiB take about 27 µs instead of 29.5 µs. Rewrapping it takes about 35 µs instead of 46 µs.
+- The intermediate key gives every key of the file, so it is as secret as the data key. The test of
+  [US-013](stories/US-013-public-contract.md) looks for it in the report of a derivation that fails while sealing, opening and
+  rotating.
+- Rotation no longer has the body key in memory.
+- The context hash is computed before the commitment is checked, not after. The commitment is still compared first, so a wrong key
+  is never reported as a wrong context.
+
+**Alternatives considered.**
+- *Give the intermediate key to the callers.* It has the type and the length of a data key, and one used in place of the other gives
+  wrong keys without an error.
+- *Keep four extractions and only loosen P5.* It leaves a cost that brings nothing.
 
 ---
 
