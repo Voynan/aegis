@@ -412,8 +412,10 @@ ten.
 
 A seal and an open each cost about 3 µs more. Throughput does not change.
 [Redacted keys](decisions.md#adr-0075-redact-keys-in-every-frame) then added about 1 µs to each,
-measured the same way: 27.1 µs to seal and 27.8 µs to open at the median. The hosted results below
-came before this change.
+measured the same way: 27.1 µs to seal and 27.8 µs to open at the median. On 2026-12-30
+[opaque keys](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) added about 1 µs
+more to each. In five alternated runs the median went from 26.0 to 27.1 µs to seal, and from 26.1 to
+27.2 µs to open. The hosted results below came before these changes.
 
 ### Hosted evidence
 

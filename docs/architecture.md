@@ -484,9 +484,10 @@ production leaks:
    user's key. No exception message, log record or `str()` of Aegis contains a key, a DEK, a derived
    key or plaintext. Enforced by a test that asserts secrets never appear in `repr()` or in any
    raised message. The errors of a custom key source are its own. Inside the library
-   a key is an `envelope.Secret`, a `bytes` subclass that renders as `<redacted>`, because error
+   a key is an `envelope.Secret`, an object that gives its value only to `bytes()`, because error
    trackers record local variables too
-   ([ADR-0075](decisions.md#adr-0075-redact-keys-in-every-frame)). Keys become plain `bytes` again
+   ([ADR-0080](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). Aegis
+   makes that call only inside the expression that uses the key. Keys become plain `bytes` again
    only where they leave: receipts, `read_key()`, `generate_kek()` and `KeySource.wrap()`.
 2. **`unseal_to_path()` writes atomically and durably.** In streaming mode, if authentication
    fails at the last chunk, partial plaintext has already been written to the destination — and
