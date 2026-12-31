@@ -232,6 +232,20 @@ def _rewrap_remote(world, wrapped):
     world.external.rewrap(BytesIO(world.remote), BytesIO())
 
 
+def _finished(world, use, source=BytesIO):
+    """Use a caller-held reader that already gave out the whole container."""
+    reader = world.caller.sealed(source(world.data), context=CONTEXT)
+    reader.read()
+    assert reader.receipt is not None
+    use(reader)
+
+
+class _FailingClose(BytesIO):
+    def close(self):
+        super().close()
+        raise OSError("close")
+
+
 def _failing_keys():
     yield OLD
     raise OSError("load")
@@ -300,12 +314,28 @@ CASES = {
         lambda w: EnvKey("GOOD", [TEXT]),
     ),
     "EnvKey, raw key": (ConfigurationError, lambda w: EnvKey(OLD)),
+    "EnvKey, value with a null character": (
+        ConfigurationError,
+        lambda w: EnvKey(TEXT + "\0"),
+    ),
+    "EnvKey, value that has no encoding": (
+        ConfigurationError,
+        lambda w: EnvKey(TEXT + "\ud800"),
+    ),
     "FileKey, value as a path": (ConfigurationError, lambda w: FileKey(TEXT)),
     "FileKey, value as a previous path": (
         ConfigurationError,
         lambda w: FileKey(w.path / "good", [TEXT]),
     ),
     "FileKey, raw key": (ConfigurationError, lambda w: FileKey(OLD)),
+    "FileKey, value with a null character": (
+        ConfigurationError,
+        lambda w: FileKey(TEXT + "\0"),
+    ),
+    "FileKey, value that has no encoding": (
+        ConfigurationError,
+        lambda w: FileKey(TEXT + "\ud800"),
+    ),
     "EnvKey, duplicate": (ConfigurationError, lambda w: EnvKey("GOOD", ["GOOD"])),
     "EnvKey, cut text": (ConfigurationError, lambda w: EnvKey("CUT")),
     "EnvKey, accent": (ConfigurationError, lambda w: EnvKey("ACCENT")),
@@ -409,6 +439,18 @@ CASES = {
     "sealed, caller key, source fails": (
         OSError,
         lambda w: w.caller.sealed(BrokenSource(w.data, 65_536), context=CONTEXT).read(),
+    ),
+    "sealed, caller key, read after close": (
+        ValueError,
+        lambda w: _finished(w, lambda reader: (reader.close(), reader.read())),
+    ),
+    "sealed, caller key, wrong size after the end": (
+        ValueError,
+        lambda w: _finished(w, lambda reader: reader.chunks(0)),
+    ),
+    "sealed, caller key, source does not close": (
+        OSError,
+        lambda w: _finished(w, lambda reader: reader.close(), _FailingClose),
     ),
     "rotate, damaged record": (KeyMismatch, _rotate_damaged),
     "rewrap, damaged record": (

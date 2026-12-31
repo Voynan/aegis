@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from dataclasses import dataclass
 from io import SEEK_CUR, SEEK_END, SEEK_SET, RawIOBase, UnsupportedOperation
 from operator import index as to_index
@@ -144,13 +144,14 @@ class SealedReader(_Reader):
         self._parts = parts
         # The vault adds the data key when it draws it, in caller custody only.
         self._drawn = drawn
-        self._receipt: Receipt | None = None
+        # A function, because the receipt holds the data key as plain bytes (ADR-0080).
+        self._receipt: Callable[[], Receipt] | None = None
         self._owns_source = True
 
     @property
     def receipt(self) -> Receipt | None:
         """Return the receipt after successful EOF, or None otherwise."""
-        return self._receipt
+        return self._receipt() if self._receipt is not None else None
 
     @property
     def key(self) -> bytes | None:
@@ -161,12 +162,13 @@ class SealedReader(_Reader):
         return bytes(self._drawn[0]) if self._drawn else None
 
     def _refill(self) -> bytes:
-        if self.receipt is not None:
+        if self._receipt is not None:
             return b""
         try:
             return next(self._parts)
         except StopIteration as done:
-            self._receipt = cast(Receipt, done.value)
+            receipt = cast(Receipt, done.value)
+            self._receipt = lambda: receipt
             return b""
 
 
