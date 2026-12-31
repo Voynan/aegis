@@ -131,23 +131,23 @@ Low. The grades are a proposal by Claude, which also helped to write the code. T
 | ID | Grade | Finding | Answer |
 | --- | --- | --- | --- |
 | S-01 | Medium | Keys reach Rollbar, Elastic APM and Raygun | Keys are objects without readable bytes. [ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes), [#52](https://github.com/Voynan/aegis/pull/52) |
-| S-02 | Medium | `seal` reports success for a file that nobody can open | `seal` opens an external record before it writes. [ADR-0081](../decisions.md#adr-0081-open-the-wrapped-key-before-sealing), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-03 | Medium | The steps after a key leak contradict each other | One table by the evidence at hand, in both guides. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-04 | Low | A source with `seekable = False` as a value fails after the header | It counts as a pipe. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-05 | Low | A usage error can come after data was read and written | Text corrected. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-02 | Medium | `seal` reports success for a file that nobody can open | `seal` opens an external record before it writes. [ADR-0081](../decisions.md#adr-0081-open-the-wrapped-key-before-sealing), [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-03 | Medium | The steps after a key leak contradict each other | One table by the evidence at hand, in both guides. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-04 | Low | A source with `seekable = False` as a value fails after the header | It counts as a pipe. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-05 | Low | A usage error can come after data was read and written | Text corrected. [#53](https://github.com/Voynan/aegis/pull/53) |
 | S-06 | Low | A key inside a list, a tuple or a dictionary is still shown | Dropped before the check that refuses it. [ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes), [#52](https://github.com/Voynan/aegis/pull/52) |
-| S-07 | Low | A power cut can undo a rotation that reported success | The directory is synced after the journal is deleted. [ADR-0083](../decisions.md#adr-0083-sync-every-file-that-the-command-creates), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-08 | Low | New master keys and sealed containers are not synced | The command syncs them. [ADR-0083](../decisions.md#adr-0083-sync-every-file-that-the-command-creates), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-09 | Low | Rotation is silent about `*.aegis-rotate` files, and can delete one that is not a journal | It counts them, and deletes only journals. [ADR-0082](../decisions.md#adr-0082-delete-only-journals-and-report-reserved-names), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-10, S-11 | Low | `aegis inspect` is silent when both outputs share one file, and does not name a failed output | One log can take both, and the message names the output. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-12 | Low | 23 changes that break a documented rule and no test catches | One test for each. The nightly mutation run covers five more modules. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-13 | Low | The vectors skip the limits of the external record and some context values | Three more cases. The reviewed ones did not change. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-14, S-15 | Low | The startup check and the AWS sketch miss a wrong key | Both examples corrected and run. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-16 | Low | The README and security.md do not say that Claude helped to write the code | They do now. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-17 to S-24 | Low | Errors in the texts | Texts corrected. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-25 | Low | Exit code 1 means both "damaged file" and "the program crashed" | A damaged file gives 7. [ADR-0084](../decisions.md#adr-0084-give-damaged-files-an-exit-code-of-their-own), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-26 | Low | Nothing stops a release whose vectors were not frozen | The release checks it. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
-| S-27 | Low | Two tests fail when the terminal forces colours | The tests ignore that setting. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-07 | Low | A power cut can undo a rotation that reported success | The directory is synced after the journal is deleted. [ADR-0083](../decisions.md#adr-0083-sync-every-file-that-the-command-creates), [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-08 | Low | New master keys and sealed containers are not synced | The command syncs them. [ADR-0083](../decisions.md#adr-0083-sync-every-file-that-the-command-creates), [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-09 | Low | Rotation is silent about `*.aegis-rotate` files, and can delete one that is not a journal | It counts them, and deletes only journals. [ADR-0082](../decisions.md#adr-0082-delete-only-journals-and-report-reserved-names), [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-10, S-11 | Low | `aegis inspect` is silent when both outputs share one file, and does not name a failed output | One log can take both, and the message names the output. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-12 | Low | 23 changes that break a documented rule and no test catches | One test for each. The nightly mutation run covers five more modules. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-13 | Low | The vectors skip the limits of the external record and some context values | Three more cases. The reviewed ones did not change. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-14, S-15 | Low | The startup check and the AWS sketch miss a wrong key | Both examples corrected and run. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-16 | Low | The README and security.md do not say that Claude helped to write the code | They do now. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-17 to S-24 | Low | Errors in the texts | Texts corrected. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-25 | Low | Exit code 1 means both "damaged file" and "the program crashed" | A damaged file gives 7. [ADR-0084](../decisions.md#adr-0084-give-damaged-files-an-exit-code-of-their-own), [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-26 | Low | Nothing stops a release whose vectors were not frozen | The release checks it. [#53](https://github.com/Voynan/aegis/pull/53) |
+| S-27 | Low | Two tests fail when the terminal forces colours | The tests ignore that setting. [#53](https://github.com/Voynan/aegis/pull/53) |
 
 ## Evidence still needed
 
