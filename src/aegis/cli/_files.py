@@ -127,6 +127,52 @@ def sync_directory(path: Path) -> None:
         os.close(directory)
 
 
+# A permission, a read-only volume, a descriptor or a volume that cannot be synced.
+_REFUSED = {
+    errno.EACCES,
+    errno.EPERM,
+    errno.EROFS,
+    errno.EBADF,
+    errno.EINVAL,
+    errno.ENOTSUP,
+    errno.ENOTTY,
+}
+
+
+@contextmanager
+def _where_allowed() -> Iterator[None]:
+    """Go on where the system refuses a sync. A real I/O error still counts."""
+    try:
+        yield
+    except OSError as error:
+        if error.errno not in _REFUSED:
+            raise
+
+
+def sync_output(output: BinaryIO) -> None:
+    """Send a finished output to the medium if it is a regular file."""
+    try:
+        fd = output.fileno()
+    except OSError:
+        return
+    if stat.S_ISREG(os.fstat(fd).st_mode):
+        sync(fd)
+
+
+def sync_key_file(path: str) -> None:
+    """Rotation makes files depend on this key, so the key must be durable first."""
+    if not stat.S_ISREG(os.stat(path).st_mode):
+        return
+    with _where_allowed():
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            sync(fd)
+        finally:
+            os.close(fd)
+    with _where_allowed():
+        sync_directory(Path(os.path.realpath(path)).parent)
+
+
 def _write(output: BinaryIO, data: bytes) -> None:
     while data:
         written: object = output.write(data)
@@ -276,3 +322,7 @@ def seal_output(
             output.flush()
         else:
             _seal_after_key(vault, src, output, context, key_out, named=dst != "-")
+        sync_output(output)
+    if dst != "-":
+        with place(dst, "standard output"), _where_allowed():
+            sync_directory(Path(dst).parent)

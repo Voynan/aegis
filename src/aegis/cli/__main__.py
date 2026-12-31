@@ -35,6 +35,8 @@ from ._files import (
     reject_aliases,
     require_stdout,
     seal_output,
+    sync_key_file,
+    sync_output,
     write_key,
 )
 from ._messages import describe
@@ -81,6 +83,7 @@ def keygen(force: bool) -> int:
         return 2
     with place("-", "standard output"):
         write_key(output, base64.b64encode(Vault.generate_kek()) + b"\n")
+        sync_output(output)
     return 0
 
 
@@ -247,6 +250,9 @@ def rotate(
         require_file_name(path)
         _rotation.check_target(target, paths)
     vault = local_vault(key_env, key_file, previous_env, previous_file)
+    if key_file is not None:
+        with option("--key-file"):
+            sync_key_file(key_file)
     if recursive:
         return _rotation.rotate_tree(
             vault, target, key_paths=paths, fail_fast=fail_fast
