@@ -587,10 +587,10 @@ def test_key_that_cannot_be_opened_for_the_sync(rotation, monkeypatch, name):
 
 
 @pytest.mark.req("US-021.AC5")
-@pytest.mark.xfail(not POSIX, strict=True, reason="the key is open only for reading")
 def test_system_accepts_the_sync_of_a_key(rotation, monkeypatch):
     # The command goes on after a refused sync, so a refusal would stay unseen.
     path, folder, _ = rotation
+    key = (folder / "new.key").read_bytes()
     refused, sync = [], _files.sync
 
     def observe(fd):
@@ -604,6 +604,7 @@ def test_system_accepts_the_sync_of_a_key(rotation, monkeypatch):
     command = ["rotate", str(path), "--key-file", str(folder / "new.key")]
     assert main([*command, "--previous-file", str(folder / "old.key")]) == 0
     assert refused == []
+    assert (folder / "new.key").read_bytes() == key
 
 
 @pytest.mark.req("US-021.AC5")
