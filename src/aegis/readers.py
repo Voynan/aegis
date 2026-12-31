@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, BinaryIO, SupportsBytes, cast
 
 from . import stream
 from .errors import TruncatedFile, UnsealFailed
+from .info import can_seek
 
 if TYPE_CHECKING:
     from _typeshed import WriteableBuffer
@@ -180,7 +181,7 @@ class UnsealedReader(_Reader):
     ):
         super().__init__(src)
         self._size: int | None = None
-        if getattr(src, "seekable", lambda: False)():
+        if can_seek(src):
             body_key, nonce_prefix, aad = inputs
             self._inputs = stream.body_cipher(body_key), nonce_prefix, aad
             self._body_start = src.tell()

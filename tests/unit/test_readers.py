@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
+import aegis
 from aegis import (
     BytesKey,
     ContextMismatch,
@@ -46,6 +47,39 @@ def test_pipe_reader(fragmented_reader):
     assert reader.read(65536) == data[:-1]
     with pytest.raises(UnsealFailed):
         reader.read(1)
+
+
+@pytest.mark.req("US-012.AC2", "US-010.AC3")
+@pytest.mark.parametrize("value", [False, True, None, "no"])
+def test_seekable_that_is_not_a_method(value):
+    # Only read() is required, so an attribute that cannot be called means a pipe.
+    data = b"z" * 65537
+    src = Pipe(VAULT.seal_bytes(data, context={}))
+    src.seekable = value
+    info = aegis.inspect(src)
+    assert (info.plaintext_size, info.size_consistent) == (65537, True)
+    src = Pipe(src.getvalue())
+    src.seekable = value
+    with VAULT.unsealed(src, context={}) as reader:
+        assert reader.size is None
+        assert reader.read() == data
+
+
+@pytest.mark.req("US-012.AC2", "US-010.AC3")
+@pytest.mark.parametrize("use", ["inspect", "unsealed"])
+def test_seekable_that_fails(use):
+    src = BytesIO(VAULT.seal_bytes(b"data", context={}))
+    src.close()
+
+    class Closed(BytesIO):
+        def seekable(self):
+            return src.seekable()
+
+    closed = Closed(VAULT.seal_bytes(b"data", context={}))
+    with pytest.raises(ValueError, match="closed file"):
+        aegis.inspect(closed) if use == "inspect" else VAULT.unsealed(
+            closed, context={}
+        )
 
 
 @pytest.mark.req("US-012.AC2")

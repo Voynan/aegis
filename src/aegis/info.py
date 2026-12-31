@@ -24,6 +24,12 @@ class Writable(Protocol):
         ...
 
 
+def can_seek(src: object) -> bool:
+    """Ask the source. Without a callable seekable(), it is read forward only."""
+    seekable = getattr(src, "seekable", None)
+    return callable(seekable) and bool(seekable())
+
+
 def _read(src: BinaryIO, size: int) -> bytes:
     part: object = src.read(size)
     if not isinstance(part, bytes) or len(part) > size:
@@ -99,7 +105,7 @@ def inspect(src: Readable) -> FileInfo:
     header = _read_header(source)
     size = fmt.CORE_LEN + header.core.custody_len
     body_len = 0
-    if getattr(src, "seekable", lambda: False)():
+    if can_seek(src):
         body_start = source.tell()
         body_len = source.seek(0, SEEK_END) - body_start
     else:

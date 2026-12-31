@@ -35,7 +35,7 @@ defines the measurements.
 | `envelope.py` | Key schedule (body key, nonce prefix, commitment), context tag, `kek_id`, local DEK wrap. **Crypto, pure** | `cryptography`, `format`, `errors` | frozen vectors |
 | `stream.py` | STREAM: chunking, nonces, the final-chunk flag, truncation classification. **Crypto, pure** | `cryptography`, `errors` | `BytesIO`, frozen vectors |
 | `keys.py` | Key configuration: `EnvKey`, `FileKey`, `BytesKey`, `CallerHeld`, the `KeySource` protocol | `envelope`, `errors` | a fake environment, temp files |
-| `readers.py` | Pull-style readers over `stream.py`, seekable when the source is | `stream`, `format`, `errors` | `BytesIO`, properties |
+| `readers.py` | Pull-style readers over `stream.py`, seekable when the source is | `stream`, `info`, `format`, `errors` | `BytesIO`, properties |
 | `info.py` | `inspect()`: the header and size-derived numbers, never decrypts | `format`, `errors` | raw bytes |
 | `rotate.py` | In-place custody rewrite with its journal, and `rewrap` | `format`, `envelope`, `keys`, `disk`, `errors` | temp files |
 | `vault.py` | Orchestrates the above and draws all randomness. Reads like prose | all of the above, including `rotate` at M5 | integration |
