@@ -73,6 +73,13 @@ def test_upgrade_advice(version, suite, advised):
     assert ("upgrade" in str(error)) is advised
 
 
+@pytest.mark.req("US-011.AC9")
+def test_wrap_advice():
+    # The author of a key source meets this error in the first seal.
+    error = errors.UsageError(field="payload", reason="invalid_wrap")
+    assert "key source" in str(error)
+
+
 @pytest.mark.req("US-004.AC3")
 @pytest.mark.parametrize(
     ("ids", "mode"), [((b"a" * 16,), None), ((), 1), ((b"a" * 16, b"b" * 16), 2)]
