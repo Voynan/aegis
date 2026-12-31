@@ -187,7 +187,7 @@ def test_typed_context(run_cli):
     assert (opened.returncode, opened.stdout) == (0, payload)
     args[2] = "--context"
     wrong_type = run_cli("unseal", *args, data=other, env=ENV)
-    assert wrong_type.returncode == 1
+    assert wrong_type.returncode == 7
     assert not wrong_type.stdout
 
 
@@ -251,7 +251,7 @@ def test_pipe_failure(run_cli):
     blob = Vault(key=BytesKey(KEY)).seal_bytes(payload, context={})
     tampered = blob[:-1] + bytes([blob[-1] ^ 1])
     damaged = run_cli("unseal", data=tampered, env=ENV)
-    assert damaged.returncode == 1
+    assert damaged.returncode == 7
     assert damaged.stdout == payload[:65536]
     assert payload[:64] not in damaged.stderr
 

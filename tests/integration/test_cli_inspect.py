@@ -84,10 +84,10 @@ def test_cli_status(run_cli, args, payload, code):
 @pytest.mark.parametrize(
     ("error", "code"),
     [
-        (aegis.UnsealFailed(), 1),
-        (aegis.KeyMismatch(reason="unwrap"), 1),
-        (aegis.ContextMismatch(), 1),
-        (aegis.TruncatedFile(), 1),
+        (aegis.UnsealFailed(), 7),
+        (aegis.KeyMismatch(reason="unwrap"), 7),
+        (aegis.ContextMismatch(), 7),
+        (aegis.TruncatedFile(), 7),
         (aegis.UsageError(field="key", reason="custody"), 2),
         (aegis.MalformedHeader(field="core", reason="short"), 3),
         (aegis.NotAnAegisFile(reason="empty"), 3),

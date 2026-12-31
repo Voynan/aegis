@@ -9,7 +9,8 @@ from io import BytesIO, TextIOWrapper
 
 import pytest
 
-from aegis import BytesKey, FileKey, Vault
+from aegis import BytesKey, FileKey, UnsealFailed, Vault
+from aegis.cli import _exit_code
 from aegis.cli.__main__ import main
 
 
@@ -236,6 +237,27 @@ def test_without_click(tmp_path, start, setup, code, expected, absent):
     assert expected in result.stderr
     assert absent not in result.stderr
     assert bool(result.stderr) == bool(expected)
+
+
+@pytest.mark.req("US-018.AC5")
+def test_a_broken_installation_is_not_a_damaged_file(tmp_path):
+    start = "from aegis.cli.__main__ import main; sys.exit(main())"
+    result = subprocess.run(  # noqa: S603 - this interpreter and a literal program
+        [
+            sys.executable,
+            "-c",
+            f"import sys; sys.modules['cryptography'] = None; {start}",
+            "unseal",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    assert "Traceback" in result.stderr
+    assert result.returncode == 1
+    assert result.returncode != _exit_code(UnsealFailed())
 
 
 @pytest.mark.req("US-018.AC6")

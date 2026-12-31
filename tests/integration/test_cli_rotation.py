@@ -88,7 +88,7 @@ def specimen(kind, sources):
         ("caller", 0, "skipped_caller_held"),
         ("external", 0, "skipped_external"),
         ("unknown", 4, None),
-        ("wrap", 1, None),
+        ("wrap", 7, None),
         ("other", 3, None),
         ("malformed", 3, None),
         ("unsupported", 3, None),

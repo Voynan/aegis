@@ -109,7 +109,7 @@ def test_named_outputs_unseal(tmp_path, monkeypatch, failure):
     dest.write_bytes(ORIGINAL)
     assert (
         main(["unseal", str(src), str(dest)])
-        == {None: 0, "auth": 1, "directory": 6}[failure]
+        == {None: 0, "auth": 7, "directory": 6}[failure]
     )
     assert dest.read_bytes() == (ORIGINAL if failure == "auth" else PAYLOAD)
     assert set(tmp_path.iterdir()) == {src, dest}
@@ -251,7 +251,7 @@ def test_caller_output_raw(tmp_path, monkeypatch, capsysbinary):
 @pytest.mark.req("US-020.AC3", "US-018.AC5")
 @pytest.mark.parametrize(
     ("change", "expected"),
-    [("short", 2), ("long", 2), ("wrong", 1), ("missing", 6), ("correct", 0)],
+    [("short", 2), ("long", 2), ("wrong", 7), ("missing", 6), ("correct", 0)],
 )
 def test_caller_input(run_cli, tmp_path, change, expected):
     dst = BytesIO()
