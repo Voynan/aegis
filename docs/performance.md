@@ -592,6 +592,27 @@ The p99 of P5 still had a limit of 200 µs in that commit, and the second macOS 
 of 118.1 and 98.0 µs there, six times its own median, so the limit became a ratio too. P2, P8, P11 and P13 met their targets on every
 host. Of the raw cipher, P1 would have been 66.5 % and 68.4 % on the Intel host.
 
+**The candidate that became 1.0.0 met every objective on both runners.** The
+[run of 2026-12-31](https://github.com/Voynan/aegis/actions/runs/53054893256) measured `073f1b0`, with `src/` tree `5147fe47`, `benchmarks/` tree
+`91acb49d` and `uv.lock` blob `61dd6a5c`. Ubuntu counted on its first start and macOS on its third.
+
+| Objective | Ubuntu | macOS | Target |
+| --- | --- | --- | --- |
+| P1 seal / unseal | 93.2 % / 94.1 % | 90.2 % / 88.3 % | ≥ 80 % of `cryptography` |
+| P2 seal / unseal, GiB/s | 5.29 / 5.33 | 2.46 / 1.99 | ≥ 1 |
+| P5 seal / unseal | 51.7 % / 44.7 % | 58.5 % / 52.0 % | ≥ 40 % of `cryptography` |
+| P5 at the p99, seal / unseal | 56.6 % / 52.1 % | 51.8 % / 47.6 % | ≥ 30 % of `cryptography` |
+| P5 seal, µs | 29.6 / 44.7 | 27.4 / 213.2 | p50 ≤ 100 |
+| P5 unseal, µs | 32.6 / 47.4 | 27.5 / 198.1 | p50 ≤ 100 |
+| P8 rotation, µs | 32.4 / 47.6 | 30.0 / 188.2 | ≤ 1,000 |
+| P11 | 91.9 % | 94.5 % | ≥ 75 % |
+| P13, ms | 28.1 | 28.8 | ≤ 50 |
+| `cryptography` import, ms | 10.6 | 11.5 | reference |
+
+Ubuntu ran on an Intel Xeon Platinum 8573C. On macOS the p99 of `seal_bytes` would have missed the old limit of 200 µs, and that
+of `cryptography` alone was 110.5 µs. The first two macOS hosts did not count, with 19.7 and 20.8 ms for the import of
+`cryptography`. They missed only P13, with 52.9 and 51.3 ms.
+
 For a release candidate, match the commit and lock IDs in each `runner.txt` to the candidate
 before using `bench.json`, and record the topology beside the P11 ratio.
 

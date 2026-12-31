@@ -15,10 +15,10 @@ git-ignored.
 
 ## 1. Next actions
 
-- [ ] Release 1.0.0 with the approved plan of [M9](#m9--10). The [M8 evidence](#m8--documentation-and-public-review) is complete.
-  The [hosted benchmarks](../performance.md#hosted-evidence) met every objective on 2026-12-27.
-  Three later runs missed P13 on slow macOS hosts, so the candidate must be measured again. M0–M6 and M8 are complete.
-  M7 belongs to V2.
+- [ ] 👤 Two senior engineers validate [1.0.0](https://pypi.org/project/aegis-voynan/1.0.0/). Corrections ship as 1.0.x. M0–M6, M8 and
+  [M9](#m9--10) are complete. M7 belongs to V2.
+- [ ] Give the type checks in `tests/unit/test_package.py` and `tests/unit/test_keys.py` a cache of their own. They share `.mypy_cache`
+  with `uv run mypy`, and mypy can stop with `database is locked` when both run at once.
 
 ### Completed prerequisites
 
@@ -49,7 +49,7 @@ git-ignored.
 | M6 — CLI | **done** — 2026-12-21 | — |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
 | M8 — Docs and public review | **done** 2026-12-31 | [Evidence](#m8--documentation-and-public-review) |
-| M9 — 1.0 | in progress — spec and plan approved, 2026-12-31 | — |
+| M9 — 1.0 | **done** 2026-12-31 | [Evidence](#m9--10) |
 
 ## 3. Decisions
 
@@ -556,22 +556,22 @@ See [v2-django.md](v2-django.md).
 
 - [x] Spec and plan(s) in `docs/dev/superpowers/` (git-ignored, ADR-0039), written with superpowers and
   approved before any other task — 2026-12-31.
-- [ ] Every gate green on every matrix cell, slow invariants included.
-- [ ] The benchmarks meet every objective on both reference runners for the release candidate
+- [x] Every gate green on every matrix cell, slow invariants included — [CI of `073f1b0`](https://github.com/Voynan/aegis/actions/runs/53054525869), 2026-12-31.
+- [x] The benchmarks meet every objective on both reference runners for the release candidate
   ([performance.md § 6](../performance.md#6-gates)), each on a host that counts (ADR-0088). The first candidate, `8141400`,
-  met all six on macOS and [missed P1 and P5 on Ubuntu](../performance.md#hosted-evidence), so it was not released. Read the run
-  of the next one before approving the `pypi` environment. Nothing in `release.yml` waits for it.
+  met all six on macOS and [missed P1 and P5 on Ubuntu](../performance.md#hosted-evidence), so it was not released.
+  The second, `073f1b0`, [met all six on both](https://github.com/Voynan/aegis/actions/runs/53054893256).
 - [x] Extract once per file ([ADR-0092](../decisions.md#adr-0092-extract-once-per-file)), and measure P1 and P5 against
   `cryptography` on the same job ([ADR-0093](../decisions.md#adr-0093-measure-p1-and-p5-against-cryptography)).
-- [ ] The frozen vectors pass against the built wheel and the published one (`verify-published`).
+- [x] The frozen vectors pass against the built wheel and the published one — `verify-published` on 12 cells, [release run](https://github.com/Voynan/aegis/actions/runs/53056239358).
 - [x] `CHANGELOG.md` starting at 1.0.0; README says the library is not independently audited.
 - [x] Change the classifier in `pyproject.toml` from `1 - Planning` to `5 - Production/Stable`.
 - [x] Choose the key type of the release tag with the [dates of NIST](../security.md#42-quantum-computers) in mind:
   ECDSA P-384 ([ADR-0091](../decisions.md#adr-0091-sign-release-tags-with-an-ecdsa-p-384-key)).
 - [x] 👤 Yanked `0.0.0` on PyPI on 2026-12-31, so that `pip` never picks the empty package
   ([ADR-0090](../decisions.md#adr-0090-support-the-four-newest-versions-of-python)).
-- [ ] A signed tag on a commit of `main` with its own passed `ci-ok` triggers `release.yml`;
-  `pip install aegis-voynan` works on a clean machine on Python 3.12–3.15.
+- [x] A signed tag on a commit of `main` with its own passed `ci-ok` triggers `release.yml`;
+  `pip install aegis-voynan` works on a clean machine on Python 3.12–3.15. The tag is `v1.0.0`, on `073f1b0`.
 - [ ] 👤 After 1.0.0, two senior engineers validate the project. Corrections ship as 1.0.x.
 
 ## 5. Invariants to keep true all the way to 1.0
