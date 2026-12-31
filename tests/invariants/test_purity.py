@@ -129,7 +129,7 @@ def check_imports(module, source):
         "rotate": {"disk", "keys", "format", "envelope", "errors"},
         "info": {"errors", "format"},
         "keys": {"envelope", "errors"},
-        "readers": {"stream", "format", "errors"},
+        "readers": {"info", "stream", "format", "errors"},
         "vault": {
             "disk",
             "keys",
