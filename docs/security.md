@@ -290,11 +290,11 @@ convenient one:
 - **Error trackers.** Many of them record the local variables of every frame by default. Aegis keeps
   its keys in objects that such a tool cannot read
   ([ADR-0080](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). A test walks
-  64 failing calls and finds no key. We also gave these calls to Sentry 2.78.0 and 3.1.0, Rollbar
+  71 failing calls and finds no key. We also gave these calls to Sentry 2.78.0 and 3.1.0, Rollbar
   1.5.0, Elastic APM 6.26.3 and Raygun 8.0.0, and no report showed one. We did not run other
-  trackers. Three things stay visible: your plaintext, the variables of your own code, and a custom
-  key source. The source also appears in frames of Aegis, and a plain `@dataclass` shows every field.
-  Hiding only its `repr()` is not enough for every tracker.
+  trackers. Four things stay visible: your plaintext, the variables of your own code, the path that you
+  give to `CallerHeld.read_key()`, and a custom key source. The source also appears in frames of Aegis,
+  and a plain `@dataclass` shows every field. Hiding only its `repr()` is not enough for every tracker.
   [usage.md § 6](usage.md#6-errors-and-what-to-do-about-each) lists the settings that record no variables.
 - Logging goes through `logging.getLogger("aegis")` with a `NullHandler`. The library never
   configures the host's logging.

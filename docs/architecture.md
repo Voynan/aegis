@@ -488,7 +488,8 @@ production leaks:
    trackers record local variables too
    ([ADR-0080](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). Aegis
    makes that call only inside the expression that uses the key. Keys become plain `bytes` again
-   only where they leave: receipts, `read_key()`, `generate_kek()` and `KeySource.wrap()`.
+   only where they leave: receipts, `SealedReader.key`, `read_key()`, `generate_kek()` and
+   `KeySource.wrap()`.
 2. **`unseal_to_path()` writes atomically and durably.** In streaming mode, if authentication
    fails at the last chunk, partial plaintext has already been written to the destination — and
    the low-level API cannot clean up a stream the caller owns. So the safe path is offered as

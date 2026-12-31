@@ -2524,19 +2524,22 @@ a tuple or a dictionary that was passed as a key source was shown too.
 **Decision.**
 - `envelope.Secret` is no longer a `bytes` object. It keeps the value inside a function and gives it
   only to `bytes()`. The private type for names and paths works the same way.
-- Aegis calls `bytes()` on a key only inside the expression that hands it to `cryptography`, to
-  `hashlib` or to the caller. It never stores the result in a variable.
+- The library calls `bytes()` on a key only inside the expression that hands it to `cryptography`, to
+  a function of the standard library written in C, or to the caller. It does not store the result in a
+  variable. `generate_kek()` holds the new key that it returns. The command holds the key of
+  `--key-in`, and catches its own errors.
+- A reader keeps a finished receipt inside a function too, because `Receipt.key` is plain `bytes`.
 - Only a value that can be a key source stays in a variable of a constructor. Everything else is
   dropped before the check that refuses it.
 - Keys go through `binascii` and not through `base64`, whose functions are written in Python and
   have frames of their own.
 - The test looks for a key in the content of bytes and text, in containers and in the attributes of
-  Aegis objects, and no longer only in the `repr()`. It walks 64 failing calls.
+  Aegis objects, and no longer only in the `repr()`. It walks 71 failing calls.
 
 **Why.** A tracker can only send what it can read. No setting and no list of tracker names is needed.
 
 **Consequences.**
-- With Rollbar 1.5.0, Elastic APM 6.26.3, Raygun 8.0.0, and Sentry 2.78.0 and 3.1.0, none of the 64
+- With Rollbar 1.5.0, Elastic APM 6.26.3, Raygun 8.0.0, and Sentry 2.78.0 and 3.1.0, none of the 71
   calls shows a key. No other tracker was run.
 - A tool that calls `bytes()` on unknown objects, or that opens the closure of a function, still finds
   a key. So does anything that reads the memory of the process.
