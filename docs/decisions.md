@@ -76,7 +76,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0060](#adr-0060-report-operational-io-failures-with-exit-code-6) | Report operational I/O failures with exit code 6 | accepted — amended by [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) |
 | [0061](#adr-0061-create-sealed-output-exclusively) | Create sealed output exclusively | accepted |
 | [0062](#adr-0062-measure-seekable-inputs-through-the-public-inspection-api) | Measure seekable inputs through the public inspection API | accepted |
-| [0063](#adr-0063-define-the-three-key-methods) | Define the three key methods | accepted |
+| [0063](#adr-0063-define-the-three-key-methods) | Define the three key methods | accepted — amended by [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) |
 | [0064](#adr-0064-interpret-cli-paths-and-context) | Interpret CLI paths and context | accepted |
 | [0065](#adr-0065-protect-sealed-output-and-caller-keys) | Protect sealed output and caller keys | accepted — amended by [0078](#adr-0078-save-the-callers-key-before-the-container) |
 | [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted — amended by [0082](#adr-0082-delete-only-journals-and-report-reserved-names) |
@@ -2683,7 +2683,8 @@ key.
 
 **Status.** Accepted by the maintainer on 2026-12-30. Amends
 [ADR-0036](#adr-0036-inspect-and-the-cli-contract),
-[ADR-0060](#adr-0060-report-operational-io-failures-with-exit-code-6) and
+[ADR-0060](#adr-0060-report-operational-io-failures-with-exit-code-6),
+[ADR-0063](#adr-0063-define-the-three-key-methods) and
 [ADR-0079](#adr-0079-settle-the-public-contract-of-10).
 
 **Context.** Exit code 1 meant that a file did not authenticate. Python also exits with 1 when a program
@@ -2711,11 +2712,13 @@ other codes stay the same.
 
 **Context.** ADR-0073 asks for three AI reviews before 1.0.0. In the second round, the filter of OpenAI
 stopped GPT 6.3 Astra twice. It ran after the maintainer added a statement of purpose and authorisation to
-the start message, and it still declined the attacks that the prompt asks for. Its report says that it is
-not a complete review.
+the start message, and it still declined the attacks that the prompt asks for. Its report says: "Do not
+count it as a complete adversarial sign-off under ADR-0073." It advised to publish the format after
+corrections to its text, and not to publish the release.
 
-**Decision.** The review counts as the third one, with its limits in the
-[review record](dev/m8-public-review.md#second-round). Claude Opus 5.6 and Grok 4.7 made every attack of
+**Decision.** Against the advice of the report, the review counts as the third one. Its limits and its
+verdict are in the [review record](dev/m8-public-review.md#second-round). Each of its findings has an answer
+there. Claude Opus 5.6 and Grok 4.7 made every attack of
 the prompt.
 
 **Why.** The part that it did is evidence of its own. It wrote a decoder from the format text that matches
@@ -2723,6 +2726,8 @@ every vector, and it found eleven points. Another run would meet the same filter
 
 **Consequences.**
 - Two models tried the attacks in the second round, and not three.
+- The corrections came after the reviews. No external model has read the corrected code, only one
+  Claude agent for each plan.
 - Whoever reads the record sees which part is missing.
 
 **Alternatives considered.**

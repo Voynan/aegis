@@ -393,8 +393,9 @@ Two rules that keep it true:
 
 Throughput is bounded by AES-GCM, which is hardware-accelerated on any CPU with AES-NI or ARMv8
 crypto extensions, and by chunk overhead, which at 64 KiB is negligible. The fixed cost per file
-is two random draws, four HKDF derivations and a fifth for a local wrap, one wrap or unwrap, both when
-`seal` checks an external wrap, and a few hashes and constant-time comparisons. Targets, the measured baseline and the release gates are in
+is two random draws, four HKDF derivations, one wrap or unwrap, and a few hashes and constant-time
+comparisons. A local wrap takes a fifth derivation. When `seal` checks an external wrap, it also unwraps
+and derives three more. Targets, the measured baseline and the release gates are in
 [performance.md](performance.md).
 
 ## 8. Concurrency
