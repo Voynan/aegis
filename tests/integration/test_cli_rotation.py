@@ -263,6 +263,20 @@ def test_rotate_mixed_tree(
         "recovered": 1,
         "failures": 0,
     }
+    # Scripts may read the fields by position.
+    assert list(summary(counts)) == [
+        "total",
+        "rotated",
+        "already_current",
+        "skipped_caller_held",
+        "skipped_external",
+        "skipped_non_aegis",
+        "skipped_link",
+        "skipped_special",
+        "skipped_journal",
+        "failures",
+        "recovered",
+    ]
     primary = Vault(key=BytesKey(NEW))
     for path in (root / "a" / "one", root / "e", root / "f"):
         assert primary.unseal_bytes(path.read_bytes(), context=CTX) == PAYLOAD
