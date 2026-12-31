@@ -28,7 +28,7 @@ jobs:
         with:
           version: "0.13.2"
           enable-cache: false
-      - name: Signed, equal to the version, and on a tested commit of main
+      - name: Signed, equal to the version, frozen, and on a tested commit of main
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -58,6 +58,9 @@ jobs:
             --jq '[.check_runs[].conclusion] | length > 0 and all(. == "success")') || passed=error
           if [ "$passed" != "true" ]; then
             failures+=("ci-ok did not pass on $GITHUB_SHA")
+          fi
+          if [ ! -f tests/vectors/v2.json ] || [ -e tests/candidate ]; then
+            failures+=("the version 2 vectors are not frozen: they must be in tests/vectors, and tests/candidate must be gone")
           fi
           if [ "${#failures[@]}" -gt 0 ]; then
             printf '::error::%s\n' "${failures[@]}"
