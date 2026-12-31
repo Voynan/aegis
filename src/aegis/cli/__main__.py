@@ -28,7 +28,9 @@ from ._files import (
     binary_stdout,
     data_input,
     diagnostic,
+    echo,
     place,
+    protect_input,
     protect_reports,
     reject_aliases,
     require_stdout,
@@ -77,7 +79,8 @@ def keygen(force: bool) -> int:
     if not force and not output.isatty():
         diagnostic("Use --force to write a key to a non-terminal.")
         return 2
-    write_key(output, base64.b64encode(Vault.generate_kek()) + b"\n")
+    with place("-", "standard output"):
+        write_key(output, base64.b64encode(Vault.generate_kek()) + b"\n")
     return 0
 
 
@@ -184,26 +187,26 @@ def inspect_command(src: str) -> int:
     to EOF. Chunk and plaintext counts are unauthenticated size estimates.
     """
     require_stdout()
-    reject_aliases(src, "-", ())
+    protect_input(src)
     with place(src, "standard input"), data_input(src, header_only=True) as source:
         info = inspect(source)
     custody = ("caller-held", "local KEK", "external")[info.custody]
-    click.echo(f"file              {ascii(src)[1:-1]}")
-    click.echo(f"version           {info.version}")
-    click.echo(
+    echo(f"file              {ascii(src)[1:-1]}")
+    echo(f"version           {info.version}")
+    echo(
         f"suite             {info.suite}  (AES-256-GCM / HKDF-SHA256 / STREAM / 64 KiB)"
     )
-    click.echo(f"custody           {custody}")
+    echo(f"custody           {custody}")
     if info.key_id is not None:
-        click.echo(f"key_id            {info.key_id.hex()}")
-    click.echo(f"header            {info.header_size} bytes")
-    click.echo(f"size consistent   {'yes' if info.size_consistent else 'no'}")
+        echo(f"key_id            {info.key_id.hex()}")
+    echo(f"header            {info.header_size} bytes")
+    echo(f"size consistent   {'yes' if info.size_consistent else 'no'}")
     label = "(from the file size, not authenticated)"
     chunks = str(info.chunks) if info.chunks is not None else "unavailable"
     size = info.plaintext_size
     plaintext = f"{size} bytes" if size is not None else "unavailable"
-    click.echo(f"chunks            {chunks}  {label}")
-    click.echo(f"plaintext         {plaintext}  {label}")
+    echo(f"chunks            {chunks}  {label}")
+    echo(f"plaintext         {plaintext}  {label}")
     return 0
 
 
