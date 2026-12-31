@@ -11,8 +11,7 @@ and justified.
 > **Version 2, 2026-12-29.** The header now binds each file to its context
 > ([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)). Version 2 is the
 > only version that Aegis writes and reads. No release wrote version 1 (§ 8.1). The
-> reference vectors are a candidate until their review ends (§ 9), and version 2 can still change
-> until then.
+> [reference vectors](#9-reference-vectors) were frozen on 2026-12-30, and version 2 no longer changes.
 
 It builds on three public standards: HKDF ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)),
 AES-GCM ([NIST SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)) and SHA-256
@@ -725,10 +724,11 @@ wrapping key on 2026-12-12
 
 ## 9. Reference vectors
 
-**The version 2 vectors are a candidate.** The [generator](../tests/candidate/generate_v2.py) follows
-this document and never imports Aegis. Run it with Python and `cryptography` to write `v2.json` beside
-it. Until the final review ends, the file is not frozen and is not in the repository. The
-[compatibility tests](../tests/unit/test_frozen_vectors.py) pin its SHA-256 and consume every entry.
+**The [version 2 vectors](../tests/vectors/v2.json) are frozen since 2026-12-30.** The
+[generator](../tests/vectors/generate_v2.py) follows this document, never imports Aegis and
+refuses to write over the file. The [compatibility tests](../tests/unit/test_frozen_vectors.py) pin the SHA-256 of the
+file and consume every entry. The [review record](dev/m8-vector-review.md) has the digest, the byte offsets
+and the independent decoders.
 
 The file is a JSON object. Every field that ends in `_hex` holds bytes as lowercase hexadecimal.
 
@@ -747,16 +747,17 @@ The file is a JSON object. Every field that ends in `_hex` holds bytes as lowerc
 | `name`, `mode` | An identifier, and `caller-held`, `local-kek` or `external` |
 | `dek_hex`, `salt_hex` | The inputs that a real seal draws at random |
 | `kek_hex` | `local-kek` only: the master key |
-| `key_id_hex`, `capacity` | `external` only: the ID and the capacity of the source |
+| `key_id_hex`, `capacity` | `external` only: the ID and the capacity of the source. The token can be shorter than the capacity. Its length is the `payload_len` of the container |
 | `context` | A list of `[key, type, value]`. The type is `str`, `bytes`, `int`, `bool` or `null`. The value of a `bytes` entry is hexadecimal. An `int` is a number, or a decimal string where many JSON readers would lose digits |
 | `body_key_hex`, `nonce_prefix_hex`, `commitment_hex`, `context_tag_hex` | The derived values |
 | `plaintext_hex`, `expected_container_hex` | The content and the whole container |
 
 **`large`** has the same fields, but describes the content by `plaintext_rule` and `size`, and the
 container by `container_size` and `container_sha256`. A reader whose counter stops at 1 or wraps at
-256 cannot open it.
+256 cannot open it. No vector reaches chunk 65,536, because that file would have 4 GiB, so check that the counter
+has 32 bits.
 
 **Each entry of `negative`** has a `name`, the `container_hex`, the exact exception in `error`, and in
-`inputs` the name of the case that supplies the vault, the key and the context. Two entries replace
+`inputs` the name of the case that supplies the vault, the key and the context. Four entries replace
 one of these: `caller_key_hex` is the key to use instead of the DEK, and `context` is the context to
 use instead of that of the case.

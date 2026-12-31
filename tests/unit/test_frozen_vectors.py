@@ -1,7 +1,7 @@
 """Compatibility checks shared by the source matrix and installed-wheel release job.
 
-Version 1 is frozen and no longer readable. Version 2 is a candidate until its review
-ends, so its generator is pinned here and its JSON is not in the repository.
+Both reference files are frozen. Version 1 is no longer readable. The container of the
+long case of version 2 is not in its file, so the generator builds it here.
 """
 
 import importlib.util
@@ -18,8 +18,9 @@ import aegis
 from aegis import context, envelope
 
 TESTS = Path(__file__).resolve().parents[1]
-GENERATOR = TESTS / "candidate" / "generate_v2.py"
-CANDIDATE_SHA256 = "8442238e4784a4a42c0f31b974f927108dbdbd3f166b2f73b340d3fcaa290e3f"
+GENERATOR = TESTS / "vectors" / "generate_v2.py"
+REFERENCE_V2 = TESTS / "vectors" / "v2.json"
+V2_SHA256 = "c0397ab778a2570efde6f76ba9c3557b56ff0f260e82a4d5ca1b42004646efc6"
 REFERENCE_V1 = TESTS / "vectors" / "v1.json"
 V1_SHA256 = "d3d0c116cdda7f3c6f65f73c517de42ed607285b7a1c6cabb09ac5c6608edde4"
 MODES = ("caller-held", "local-kek", "external")
@@ -28,19 +29,39 @@ SIZED = tuple(f"{mode}/{size}" for mode in MODES for size in SIZES)
 LIMITS = ("external/capacity-1", "external/capacity-4078", "caller-held/context-limits")
 NAMES = SIZED + LIMITS
 ERROR_GROUPS = {
-    "NotAnAegisFile": ("empty-file", "bad-magic"),
+    "UsageError": (
+        "local-file-in-caller-vault",
+        "external-file-in-caller-vault",
+        "caller-file-in-local-vault",
+        "caller-file-in-external-vault",
+    ),
+    "NotAnAegisFile": (
+        "empty-file",
+        "bad-magic",
+        "bad-last-magic-byte",
+        "short-bad-magic",
+    ),
     "MalformedHeader": (
         "magic-prefix",
+        "missing-version",
+        "missing-suite",
         "unknown-custody",
         "caller-length",
         "local-length",
+        "local-padding",
         "local-payload-length",
+        "local-payload-length-complete",
         "external-too-short",
+        "external-without-payload-length",
         "external-too-long",
+        "external-too-long-complete",
         "empty-payload",
+        "empty-payload-complete",
         "oversized-payload",
         "nonzero-padding",
+        "nonzero-last-padding",
         "zero-key-id",
+        "zero-external-key-id",
         "short-core",
         "short-record",
     ),
@@ -51,7 +72,12 @@ ERROR_GROUPS = {
         "boundary-cut",
         "nonfinal-short-tail",
     ),
-    "UnknownKek": ("unknown-local-key", "unknown-external-key"),
+    "UnknownKek": (
+        "unknown-local-key",
+        "unknown-external-key",
+        "external-file-in-local-vault",
+        "local-file-in-external-vault",
+    ),
     "KeyMismatch": (
         "commitment",
         "wrong-caller-key",
@@ -60,8 +86,23 @@ ERROR_GROUPS = {
         "context-tag-local",
         "context-tag-external",
     ),
-    "ContextMismatch": ("context-tag-caller", "wrong-context"),
-    "UnsealFailed": ("empty-trailing-chunk", "final-short-tail", "invalid-short-tail"),
+    "ContextMismatch": (
+        "context-tag-caller",
+        "wrong-context",
+        "decomposed-key",
+        "composed-key",
+    ),
+    "UnsealFailed": (
+        "empty-trailing-chunk",
+        "final-short-tail",
+        "invalid-short-tail",
+        "damaged-first-chunk",
+        "damaged-final-chunk",
+        "damaged-full-chunk",
+        "cut-inside-chunk",
+        "short-nonfinal-chunk",
+        "data-after-the-end",
+    ),
 }
 ERRORS = {name: kind for kind, names in ERROR_GROUPS.items() for name in names}
 
@@ -125,7 +166,7 @@ def inputs(case):
 
 @pytest.fixture(scope="module")
 def generator():
-    assert GENERATOR.is_file(), "missing candidate"
+    assert GENERATOR.is_file(), "missing v2 generator"
     spec = importlib.util.spec_from_file_location("generate_v2", GENERATOR)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -133,13 +174,8 @@ def generator():
 
 
 @pytest.fixture(scope="module")
-def raw(generator):
-    return (json.dumps(generator.corpus(), indent=2) + "\n").encode("utf-8")
-
-
-@pytest.fixture(scope="module")
-def corpus(raw):
-    return json.loads(raw)
+def corpus():
+    return json.loads(REFERENCE_V2.read_bytes())
 
 
 @pytest.fixture(scope="module")
@@ -173,9 +209,13 @@ def test_version_1_is_refused(source):
 
 
 @pytest.mark.req("US-014.AC2")
-def test_reference_inventory(raw, corpus):
-    assert sha256(raw).hexdigest() == CANDIDATE_SHA256
+def test_reference_inventory():
+    assert REFERENCE_V2.is_file(), "missing v2 reference corpus"
+    raw = REFERENCE_V2.read_bytes()
+    assert sha256(raw).hexdigest() == V2_SHA256
+    corpus = json.loads(raw)
     assert corpus["format_version"] == 2
+    assert corpus["note"].startswith("FROZEN.")
     assert sorted(case["name"] for case in corpus["cases"]) == sorted(NAMES)
     assert sorted((c["name"], c["error"]) for c in corpus["negative"]) == sorted(
         ERRORS.items()
@@ -196,6 +236,12 @@ def test_reference_inventory(raw, corpus):
             and {"\uff5e", "\U0001f600"} <= {key for key, _, _ in c["context"]}
             for c in group
         )
+
+
+@pytest.mark.req("US-014.AC2")
+def test_reference_provenance(corpus, generator):
+    """The generator, which never imports Aegis, still gives every value of the file."""
+    assert generator.corpus() == corpus
 
 
 @pytest.mark.req("US-014.AC2")

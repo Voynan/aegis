@@ -1,7 +1,7 @@
-"""Produce the version 2 candidate. All key material here is public test data.
+"""Produce the v2 reference once, by hand. All key material here is public test data.
 
-This file follows docs/file-format.md and never imports Aegis. The candidate can
-still change. Its JSON is written by hand when needed and is not committed.
+This file follows docs/file-format.md and never imports Aegis. The container of the
+long case is not in the JSON. The tests build it here and check its SHA-256.
 """
 
 import hmac
@@ -40,6 +40,9 @@ LIMITS_CONTEXT = [
 ]
 # The same context with one type changed: True becomes 1.
 OTHER_CONTEXT = [["\U0001f600", "int", 1], *TYPED_CONTEXT[1:]]
+# Two keys that look the same. A reader that normalizes keys confuses them.
+COMPOSED_KEY = [["caf\u00e9", "int", 1]]
+DECOMPOSED_KEY = [["cafe\u0301", "int", 1]]
 
 
 def digest(data):
@@ -88,6 +91,14 @@ def encode_body(parts, key, prefix, core, entries):
     return bytes(body)
 
 
+def local_record(kek, dek, salt, core):
+    custody_aad = digest(b"aegis-custody-v2\0" + core)
+    key_id = digest(b"aegis-kek-id\0" + kek)[:16]
+    wrap_key = derive(kek, salt, b"aegis-dek-wrap-v2" + custody_aad, 32)
+    payload = AESGCM(wrap_key).encrypt(bytes(12), dek, custody_aad + key_id)
+    return key_id + len(payload).to_bytes(2, "big") + payload
+
+
 def build(mode, name, plain, entries, capacity=40, payload_len=32):
     """Return the inputs, the derived values and the container of one file."""
     dek = digest(b"kat-v2-dek/" + name.encode("ascii"))
@@ -99,18 +110,15 @@ def build(mode, name, plain, entries, capacity=40, payload_len=32):
     record_length = {"caller-held": 0, "local-kek": 66, "external": 18 + capacity}[mode]
     core = b"AEG\0\x02\x01" + bytes([MODES.index(mode)]) + salt + commitment + tag
     core += record_length.to_bytes(2, "big")
-    custody_aad = digest(b"aegis-custody-v2\0" + core)
     extra = {}
     record = b""
     if mode == "local-kek":
         kek = bytes(range(32))
-        key_id = digest(b"aegis-kek-id\0" + kek)[:16]
-        wrap_key = derive(kek, salt, b"aegis-dek-wrap-v2" + custody_aad, 32)
-        payload = AESGCM(wrap_key).encrypt(bytes(12), dek, custody_aad + key_id)
-        record = key_id + len(payload).to_bytes(2, "big") + payload
+        record = local_record(kek, dek, salt, core)
         extra["kek_hex"] = kek.hex()
     elif mode == "external":
         key_id = b"Aegis KAT source"
+        custody_aad = digest(b"aegis-custody-v2\0" + core)
         token = digest(b"aegis-kat-external\0" + dek + custody_aad)
         payload = (token * (payload_len // 32 + 1))[:payload_len]
         record = key_id + payload_len.to_bytes(2, "big") + payload
@@ -164,6 +172,7 @@ def large():
 
 
 def rejections(cases):
+    """Each input breaks one rule. The names with "complete" break no other rule."""
     by_name = {c["name"]: c for c in cases}
     small = "caller-held/1"
     local = "local-kek/1"
@@ -181,13 +190,13 @@ def rejections(cases):
     def flip(name, offset):
         return replace(name, offset, bytes([blob(name)[offset] ^ 1]))
 
-    def encrypt(name, core, parts, entries):
+    def encrypt(name, core, parts, entries, record=b""):
         """Encrypt a body with the keys of a case, under a core and a context."""
         c = by_name[name]
         key, prefix = (
             bytes.fromhex(c[f]) for f in ("body_key_hex", "nonce_prefix_hex")
         )
-        return core + encode_body(parts, key, prefix, core, entries)
+        return core + record + encode_body(parts, key, prefix, core, entries)
 
     full_plain = bytes.fromhex(by_name[full]["plaintext_hex"])
     noncanonical = encrypt(
@@ -199,6 +208,21 @@ def rejections(cases):
     short_tail = blob(multi)[: CORE + SEGMENT + 16 + 5]
     damaged = bytearray(short_tail)
     damaged[CORE + SEGMENT] ^= 1
+    # Two files that open in a reader without the limits of custody_len.
+    core = blob(local)[:103] + b"\0\x43"
+    fields = ("kek_hex", "dek_hex", "salt_hex")
+    record = local_record(*(bytes.fromhex(by_name[local][f]) for f in fields), core)
+    padded = encrypt(local, core, [b"\0"], TYPED_CONTEXT, record + b"\0")
+    _, too_long = build(
+        "external", external, b"\0", TYPED_CONTEXT, capacity=4079, payload_len=4079
+    )
+    _, composed = build("caller-held", small, b"\0", COMPOSED_KEY)
+    _, decomposed = build("caller-held", small, b"\0", DECOMPOSED_KEY)
+    # Under the rules of an external record, this last byte would be padding.
+    short_wrap = bytearray(replace(local, 121, b"\0\x2f"))
+    short_wrap[170] = 0
+    # Chunk 0 is short, and its flag says that another one follows.
+    nonfinal = encrypt(small, blob(small)[:CORE], [b"\0", b""], TYPED_CONTEXT)
     malformed = "MalformedHeader"
     rows = [
         ("empty-file", small, b"", "NotAnAegisFile"),
@@ -241,6 +265,46 @@ def rejections(cases):
         ("empty-trailing-chunk", full, noncanonical, "UnsealFailed"),
         ("final-short-tail", full, blob(full) + bytes(5), "UnsealFailed"),
         ("invalid-short-tail", multi, bytes(damaged), "UnsealFailed"),
+        ("short-bad-magic", small, b"PK", "NotAnAegisFile"),
+        ("bad-last-magic-byte", small, replace(small, 3, b"\x01"), "NotAnAegisFile"),
+        ("missing-version", small, b"AEG\0", malformed),
+        ("missing-suite", small, b"AEG\0\x02", malformed),
+        ("local-padding", local, padded, malformed),
+        ("local-payload-length-complete", local, bytes(short_wrap), malformed),
+        (
+            "external-without-payload-length",
+            external,
+            replace(external, 103, b"\0\x11"),
+            malformed,
+        ),
+        ("external-too-long-complete", external, too_long, malformed),
+        (
+            "empty-payload-complete",
+            external,
+            replace(external, 121, bytes(34)),
+            malformed,
+        ),
+        ("nonzero-last-padding", external, flip(external, 162), malformed),
+        (
+            "zero-external-key-id",
+            external,
+            replace(external, CORE, bytes(16)),
+            malformed,
+        ),
+        ("local-file-in-caller-vault", small, blob(local), "UsageError"),
+        ("external-file-in-caller-vault", small, blob(external), "UsageError"),
+        ("caller-file-in-local-vault", local, blob(small), "UsageError"),
+        ("caller-file-in-external-vault", external, blob(small), "UsageError"),
+        ("external-file-in-local-vault", local, blob(external), "UnknownKek"),
+        ("local-file-in-external-vault", external, blob(local), "UnknownKek"),
+        ("decomposed-key", small, composed, "ContextMismatch"),
+        ("composed-key", small, decomposed, "ContextMismatch"),
+        ("damaged-first-chunk", multi, flip(multi, CORE), "UnsealFailed"),
+        ("damaged-final-chunk", small, flip(small, CORE + 16), "UnsealFailed"),
+        ("damaged-full-chunk", full, flip(full, CORE), "UnsealFailed"),
+        ("cut-inside-chunk", multi, blob(multi)[: CORE + 1000], "UnsealFailed"),
+        ("short-nonfinal-chunk", small, nonfinal[: CORE + 17], "UnsealFailed"),
+        ("data-after-the-end", full, blob(full) + bytes(32), "UnsealFailed"),
     ]
     out = []
     for name, source, data, error in rows:
@@ -254,6 +318,10 @@ def rejections(cases):
             item["caller_key_hex"] = bytes(range(32)).hex()
         if name == "wrong-context":
             item["context"] = OTHER_CONTEXT
+        if name == "decomposed-key":
+            item["context"] = DECOMPOSED_KEY
+        if name == "composed-key":
+            item["context"] = COMPOSED_KEY
         out.append(item)
     return out
 
@@ -264,8 +332,11 @@ def corpus():
     fields, container = _large()
     return {
         "format_version": 2,
-        "generated": "2026-12-29",
-        "note": "CANDIDATE. It can change until its review ends.",
+        "generated": "2026-12-30",
+        "note": (
+            "FROZEN. Regenerating this file is a format change. "
+            "See docs/file-format.md §8."
+        ),
         "external_fixture": (
             "Public test lookup. Token = SHA256(ASCII(aegis-kat-external) || 00 || "
             "DEK || custody_aad), repeated and cut at the payload_len of the record. "

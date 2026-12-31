@@ -99,6 +99,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0083](#adr-0083-sync-every-file-that-the-command-creates) | Sync every file that the command creates | accepted |
 | [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) | Give damaged files an exit code of their own | accepted |
 | [0085](#adr-0085-count-the-partial-second-review-by-gpt) | Count the partial second review by GPT | accepted |
+| [0086](#adr-0086-accept-and-freeze-the-version-2-vectors) | Accept and freeze the version 2 vectors | accepted |
 
 ---
 
@@ -2735,6 +2736,40 @@ every vector, and it found eleven points. Another run would meet the same filter
 **Alternatives considered.**
 - *Replace GPT with another model.* No other model of this class was available to the maintainer.
 - *Wait until the model accepts the task.* It has no date.
+
+---
+
+## ADR-0086: Accept and freeze the version 2 vectors
+
+**Status.** Accepted by the maintainer on 2026-12-30.
+
+**Context.** [ADR-0074](#adr-0074-bind-each-file-to-its-context-in-the-header) kept the version 2 vectors as a
+candidate until the second review ended. That review found nothing that changes the bytes of the format. It asked for
+cases at the limits of the external record and of the context values, and the candidate got three. A last check then
+broke a decoder one rule at a time, and showed that several wrong decoders passed all 35 rejections.
+
+**Decision.** `tests/vectors/v2.json` is frozen, with the SHA-256 in the [review record](dev/m8-vector-review.md).
+The maintainer accepts the 18 cases, the 35 rejections and the long file that three AI models read, and also the
+three cases and the 25 rejections that came after them. The maintainer confirms that no private report about the
+format is open.
+
+**Why.** The promise of the library is that a file of today opens in later versions. Only bytes that can no longer
+change give that promise a test. In the second round two models attacked this format and three wrote a decoder
+for it, and none asked for other bytes.
+
+**Consequences.**
+- A change to a field, an offset, a label, the chunk size or the encoding of the context needs format version 3 and
+  a new file. The guard of `ci.yml` refuses every change to the frozen files and their generators.
+- A case that the file lacks can still come later, in a new file, as long as it follows the same rules.
+- If the maintainer's final review finds a flaw in the format, 1.0.0 needs version 3 too.
+- `release.yml` replays both files against the built wheel.
+
+**Alternatives considered.**
+- *Freeze after the maintainer's final review of the release*
+  ([ADR-0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)). A finding in the format would then
+  cost no version number. The maintainer chose to review last, when the bytes no longer move.
+- *Freeze only what the reviewers read.* Decoders without the limits of the external record, or that call every
+  damaged end a cut file, would pass.
 
 ---
 

@@ -32,9 +32,6 @@ mutants/
 # Hypothesis — failures are pinned as @example(...) instead (ADR-0037, Q17)
 .hypothesis/
 
-# the version 2 candidate, written by hand from its generator until it is frozen
-tests/candidate/v2.json
-
 # personal notes, and the milestone specs and plans (ADR-0039)
 docs/dev/notes.md
 docs/dev/diary/

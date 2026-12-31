@@ -423,8 +423,8 @@ floor job is the one exception: it installs the published floors without the loc
   only status check the `main` ruleset requires, so the matrix can change without touching
   the ruleset.
 - The `tests/vectors/` guard fails on any change there except an addition, renames included
-  (`git diff --no-renames --diff-filter=a`). The guard covers the frozen v1
-  reference and its generator, and later the v2 reference.
+  (`git diff --no-renames --diff-filter=a`). The guard covers the frozen
+  references of versions 1 and 2 and their generators.
 - No long-lived PyPI token exists. Publishing goes through `pypa/gh-action-pypi-publish` over
   OIDC, which also produces the PEP 740 attestations. It is kept rather than `uv publish`
   for that reason.

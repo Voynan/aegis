@@ -175,7 +175,7 @@ cell; there is no code path anywhere in the repository that rewrites it.
 The final review of M8 then found a weakness that only new bytes could remove. Format version 2
 replaces the frozen version 1 before any release
 ([ADR-0074](decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)), and its
-vectors are frozen at the end of M8.
+vectors are frozen since 2026-12-30 ([review record](dev/m8-vector-review.md)).
 
 ## M5 — `rotate.py`
 

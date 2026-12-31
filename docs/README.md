@@ -91,8 +91,8 @@ to [ADR-0033](decisions.md#adr-0033-context-values-must-have-an-exactly-accepted
 
 It also added pull-style and seekable readers, and moved the Django adapter to V2. Version 1 of the
 format was frozen under [ADR-0013](decisions.md#adr-0013-freeze-the-format-at-milestone-m4) and never
-released. Version 2 replaces it. Its vectors are not frozen yet, and
-[file-format.md § 9](file-format.md#9-reference-vectors) has their status.
+released. Version 2 replaces it. Its [vectors](file-format.md#9-reference-vectors) are frozen since
+2026-12-30.
 
 ## Open questions
 

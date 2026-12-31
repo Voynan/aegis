@@ -97,8 +97,8 @@ The snapshot is [`1719581690a274d97a30f4e41d60d41f236bea41`](https://github.com/
 | [File format](https://github.com/Voynan/aegis/blob/1719581690a274d97a30f4e41d60d41f236bea41/docs/file-format.md) | `a1e611b1f194575a688f144e18be4009725aed83` |
 | [Candidate vectors](https://github.com/Voynan/aegis/blob/1719581690a274d97a30f4e41d60d41f236bea41/tests/candidate/generate_v2.py) | `ee55e37bf5b6c4892a929b03a47a4d5c407134b5` |
 
-`stream.py` is the same file as in the first round. The candidate vectors are written by the script and
-are not frozen. After this snapshot, `stream.py` and `envelope.py` changed only in how they hold a key
+`stream.py` is the same file as in the first round. At that commit the vectors were a
+candidate. They were [frozen](m8-vector-review.md) later. After this snapshot, `stream.py` and `envelope.py` changed only in how they hold a key
 ([ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)).
 
 ## Answers
@@ -164,6 +164,6 @@ record the affected artifact, format impact, safe reference, verified fix or
 written response, and status. Keep sensitive details in the
 [private reporting channel](../security.md#8-reporting-a-vulnerability).
 
-The public issue list showed no open issues on 2026-12-27. Private status
-remains unconfirmed. The maintainer still needs to confirm that no open
-finding affects the format before M8 can close.
+The public issue list showed no open issues on 2026-12-27. On 2026-12-30 the private reporting channel of GitHub held
+no report, and the maintainer confirmed that no private report about the format is open. The maintainer's own review
+is the last one before M8 can close.
