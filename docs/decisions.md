@@ -2615,6 +2615,8 @@ The user read a clean summary and could retire the old key.
   followed by zeros if the label is not complete. Rotation deletes it once the record on disk opens,
   as before. Any other content raises `UsageError(field="path", reason="journal")`, and nothing
   changes.
+- A caller-held file has no record, so no journal can belong to it. Rotation does not read the file
+  beside it and skips it as before.
 - `aegis seal` refuses an output or a `--key-out` file whose name ends in `.aegis-rotate`, in any
   letter case, with `UsageError(field="dst", reason="reserved")`.
 - A recursive run prints a `skipped_journal` line for each reserved name that is still there when the
@@ -2626,6 +2628,10 @@ The user read a clean summary and could retire the old key.
 **Consequences.**
 - The summary has one more field. This is possible only before 1.0.
 - A journal whose first block holds old data of the disk is no longer deleted. The user has to remove it.
+- A file beside such a journal, or beside any other file under the reserved name, fails with code 2, even
+  if it is already under the primary key. In a recursive run, a `skipped_journal` line for the name follows.
+- An empty file under the reserved name, or one that starts with 16 zero bytes, looks like a journal after
+  a crash. Rotation still deletes it.
 - `aegis rotate` on one file that has a reserved name still works, as the library does.
 
 **Alternatives considered.**

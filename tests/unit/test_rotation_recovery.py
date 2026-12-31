@@ -257,7 +257,8 @@ def test_deleted_journal_cannot_come_back(rotation, monkeypatch, case):
 @pytest.mark.parametrize(
     ("fault", "at"),
     [
-        *product(["cut", "zeros"], [0, 1, 8, 14, 15, 16, 17, 18, 30, 84, 115]),
+        # The last four bytes and not one, which can be a zero by chance.
+        *product(["cut", "zeros"], [0, 1, 8, 14, 15, 16, 17, 18, 30, 84, 112]),
         ("lost start", 16),
         ("lost start", 100),
     ],
@@ -347,6 +348,22 @@ def test_damaged_journal_beside_caller_held(rotation, kind):
     assert vault.rotate(path) == RotationResult(
         outcome="skipped_caller_held", recovered=False
     )
+    assert path.read_bytes() == sealed.getvalue()
+    assert journal.read_bytes() == backup
+
+
+@pytest.mark.req("US-016.AC9")
+@pytest.mark.parametrize("content", [b"my own notes", bytes(5000), None])
+def test_other_file_beside_caller_held(rotation, content):
+    # Rotation has nothing to do here, so the file beside it cannot stop it.
+    path, journal, vault, _, _ = rotation
+    sealed = BytesIO()
+    Vault(key=CallerHeld()).seal(BytesIO(DATA), sealed, context=CTX)
+    path.write_bytes(sealed.getvalue())
+    if content is not None:
+        journal.write_bytes(content)
+    backup = journal.read_bytes()
+    assert vault.rotate(path).outcome == "skipped_caller_held"
     assert path.read_bytes() == sealed.getvalue()
     assert journal.read_bytes() == backup
 

@@ -324,7 +324,7 @@ vault = Vault(key=MyKms(...))
   `Vault(key=MyKms(...), check_wraps=False)`
   ([ADR-0081](decisions.md#adr-0081-open-the-wrapped-key-before-sealing)). Rotation always unwraps,
   with the old key and with the new one, because it opens each new record before it replaces the old one.
-- **When rotation raises `UsageError` with the reason `invalid_wrap`.** The new record did not open, or
+- **When sealing or rotation raises `UsageError` with the reason `invalid_wrap`.** The new record did not open, or
   `wrap` used the key that the file already has while `key_id` names another. The old record stays.
   Refresh the source and retry.
 - **Errors from `unwrap`.** Raise `UnknownKek` for a key id you do not manage, and
@@ -564,7 +564,9 @@ If interrupted, keep the journal and retry with the relevant keys available. The
 and restores the saved record if needed. A successful call reports
 `recovered=True` when it resolved a valid journal, even if only cleanup
 remained. A journal that a crash left incomplete is never applied. Aegis deletes it once the
-record on disk opens, and the flag stays false. Another file under that name is never deleted.
+record on disk opens, and the flag stays false. A file under that name that is empty or starts with 16 zero
+bytes looks the same and is deleted too. Any other file stays, and rotation fails with `UsageError` and
+the reason `journal`.
 [Recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 
 If neither record verifies, you get the original error for the file on disk.
@@ -750,7 +752,8 @@ depth first. It reports and skips symbolic links, directory junctions and
 special files. The vault owns `*.aegis-rotate` journals, including equivalent
 spellings on a case-insensitive volume. A run reports each one that is still there after its file was
 handled as `skipped_journal`. Look at it before you retire the old key: it is a leftover, or a file
-that somebody gave this name. `aegis seal` refuses such a name for its outputs
+that somebody gave this name. If the file itself failed with `code=2 error=UsageError`, rotation cannot use
+the content as a journal. Move it out of the tree and run again. `aegis seal` refuses such a name for its outputs
 ([ADR-0082](decisions.md#adr-0082-delete-only-journals-and-report-reserved-names)). Keep key files
 outside the tree and away from journal names. File and traversal errors
 count as failures. The run continues
