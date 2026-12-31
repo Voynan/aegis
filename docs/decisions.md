@@ -101,6 +101,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0085](#adr-0085-count-the-partial-second-review-by-gpt) | Count the partial second review by GPT | accepted |
 | [0086](#adr-0086-accept-and-freeze-the-version-2-vectors) | Accept and freeze the version 2 vectors | accepted |
 | [0087](#adr-0087-load-only-the-modules-that-an-import-needs) | Load only the modules that an import needs | accepted |
+| [0088](#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed) | Count a benchmark run only on a host of normal speed | accepted |
 
 ---
 
@@ -2802,6 +2803,52 @@ alone takes 7.8 ms of that.
 - *Delay only `tempfile`.* The import takes 31.6 ms. That leaves less margin on a slow host, to keep a handler that does
   nothing.
 - *Write the temporary file without `tempfile`.* Aegis would have to choose names and permissions safely by itself.
+
+---
+
+## ADR-0088: Count a benchmark run only on a host of normal speed
+
+**Status.** Accepted by the maintainer on 2026-12-31. Changes the rule "one run decides" of
+[performance.md § 5](performance.md#5-how-it-is-measured).
+
+**Context.** GitHub gives `macos-latest` hosts of very different speeds. P2, P5, P8 and P13 have
+absolute targets, so the host can decide the verdict. Each run also times the import of `cryptography` alone, without any
+code of Aegis:
+
+| macOS run | `cryptography` alone | `import aegis` | Slowest p99 of P5 | Verdict |
+| --- | ---: | ---: | ---: | --- |
+| 2026-12-27, `6216ac5` | 9.5 ms | 33.1 ms | 30.5 µs | all met |
+| 2026-12-28, `ac511a1` | 21.3 ms | 77.2 ms | 201.9 µs | P5 and P13 missed |
+| 2026-12-30, `9605093` | 17.3 ms | 54.8 ms | 177.7 µs | P13 missed |
+| 2026-12-30, `5a285ff` | 25.6 ms | 63.2 ms | 467.5 µs | P5 and P13 missed |
+
+The last run came after [ADR-0087](#adr-0087-load-only-the-modules-that-an-import-needs), which made the import a
+third faster on one machine. On `ubuntu-latest` the reference took between 9.6 and 13.1 ms, and every one of these runs passed.
+
+**Decision.** A run counts on a reference runner only when the median import of `cryptography` alone takes at most
+15 ms there. `bench.json` says so in `valid_host`.
+
+- The first run of a commit on such a host decides every benchmark objective for that runner, pass or miss.
+- A run on a slower host decides nothing, also when it meets every target. Start that runner again.
+- Record each run of a release candidate, with its reference, also those that do not count.
+
+No target changes.
+
+**Why.** The targets describe the code on a normal machine. The rule looks only at a number that Aegis cannot
+influence, and it was fixed before the release candidate exists, so nobody can repeat a run until Aegis looks good.
+
+**Consequences.**
+- A release candidate can need several runs. One of these four macOS runs would count.
+- The limit rests on few runs. If no macOS host meets it for a long time, it needs a new decision, and not an
+  exception.
+- A host can pass the limit and still disturb a later measurement. That miss counts.
+- The runs before this decision keep the verdicts of their day.
+
+**Alternatives considered.**
+- *Make P13 a ratio to the import of `cryptography`*, as [ADR-0071](#adr-0071-measure-p11-against-cryptography) did for
+  P11. It would need no repeated runs, but it changes a target and leaves the p99 of P5 to the host.
+- *Raise the targets on macOS.* They would then describe the slowest host of GitHub, and hide a real loss of speed.
+- *Use a machine of our own.* It gives steady numbers, but nobody else could repeat them.
 
 ---
 

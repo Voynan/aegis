@@ -52,7 +52,8 @@ Measure the elapsed time of `import aegis` including `cryptography` in at
 least twenty fresh interpreters. Alternate them with as many that import only the
 parts of `cryptography` that Aegis uses. Exclude process startup. Report the median of
 `import aegis` in milliseconds for [P13](../performance.md#3-objectives), and the other
-median beside it as a reference.
+median beside it as a reference. Report whether that reference is at most 15 ms, because the run counts only then
+([ADR-0088](../decisions.md#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed)).
 
 ### NFR-007 — Avoid repeated per-chunk work
 

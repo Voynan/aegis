@@ -9,6 +9,8 @@ import pytest
 
 ROUNDS = 20  # even, so that each case runs first equally often
 
+REFERENCE_LIMIT_MS = 15  # on a slower host the whole run does not count (ADR-0088)
+
 # What importing Aegis loads from cryptography. It shows how much of P13 is not ours.
 REFERENCE = """
 from cryptography.exceptions import InvalidTag
@@ -52,9 +54,14 @@ def _batch():
 
 
 def summarize(rows):
-    """Reduce the rounds to the P13 verdict and the reported reference."""
+    """Reduce the rounds to P13, its reference and whether the host counts."""
     medians = {name: median(row[name] for row in rows) / 1_000_000 for name in CASES}
-    return {"median_ms": medians["aegis"], "reference_ms": medians["cryptography"]}
+    reference = medians["cryptography"]
+    return {
+        "median_ms": medians["aegis"],
+        "reference_ms": reference,
+        "valid_host": reference <= REFERENCE_LIMIT_MS,
+    }
 
 
 @pytest.mark.req("NFR-006")

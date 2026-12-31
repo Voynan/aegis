@@ -157,8 +157,10 @@ benchmarks/
   93.0 % while the median was 48.4 %. P1 and P2 use 21 pairs, P11 twelve rounds, and the
   verdict is the median. For P1 it is the median of the per-pair ratios, not the ratio of
   two medians. The artifact keeps every sample.
-- **One run decides.** Each reference runner measures once and its medians count, pass or
-  miss. Only a job that never got a runner is started again.
+- **The first run on a normal host decides.** A run counts only when importing `cryptography` alone takes at most
+  15 ms, the median of 20 ([ADR-0088](decisions.md#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed)).
+  `valid_host` in the P13 entry says so. The first such run of a commit counts for its runner, pass or miss. A runner that
+  got a slower host, or no host, is started again.
 - **Same-job reference.** Each P11 round also times `cryptography` alone. Each worker reads
   64 KiB segments from its own source, encrypts them and writes to the same kind of sink as a
   seal, without a header, AAD, read-ahead or final flag. The two sides swap order on every
@@ -178,7 +180,8 @@ benchmarks/
   p50 and p99. Never the mean alone.
 - **Import time:** 20 fresh interpreters, taking the median. As many others import only the
   parts of `cryptography` that Aegis uses, and the two alternate. That reference shows how much
-  of P13 is `cryptography`. The rest is Aegis and the standard library. It decides nothing.
+  of P13 is `cryptography`. The rest is Aegis and the standard library. The reference decides whether the host
+  counts, and never the verdict of P13.
 - **Output:** `pytest-benchmark` JSON, uploaded as a workflow artifact on every run, with
   a trend kept across releases.
 - The blocking tests run in `tests/`. In particular,
@@ -196,7 +199,7 @@ intervals. The plugin's outer time can include an entire pair or batch.
 | P2 | Divide `bytes_per_sample` in GiB by the median of `public_ns` in seconds. It equals `gib_s`. |
 | P5, P8 | Read `p50_us` and `p99_us` from 20,000 calls per case after 100 warm-up calls. |
 | P11 | Each row of `samples` holds `order` and, for `seal`, `same_job` and `raw`, the results of one and of four workers as bytes, wall ns and CPU ns. Divide the four-worker wall time of `same_job` by that of `seal` and take the median over the rows. It equals `ratio`. Four times the wall time of one worker, divided by that of four, gives a speedup. The medians are `speedup`, `same_job_speedup` and `raw_speedup`, and none of them decides P11. |
-| P13 | Each row of `samples_ns` holds `aegis` and `cryptography`, each timed in its own interpreter. Divide the median of `aegis` by 1,000,000. It equals `median_ms`, and the median of `cryptography` equals `reference_ms`. Each child times only the import, and `aegis` includes `cryptography`. |
+| P13 | Each row of `samples_ns` holds `aegis` and `cryptography`, each timed in its own interpreter. Divide the median of `aegis` by 1,000,000. It equals `median_ms`, and the median of `cryptography` equals `reference_ms`. `valid_host` is true when that is at most 15. Each child times only the import, and `aegis` includes `cryptography`. |
 
 ### Local M5 measurement
 
@@ -517,7 +520,27 @@ side by side on one Apple M1, with CPython 3.14.7:
 
 **The import then became a third faster.** Aegis no longer loads `logging`, and loads `tempfile` only in
 `unseal_to_path` ([ADR-0087](decisions.md#adr-0087-load-only-the-modules-that-an-import-needs)). On the same Apple M1 the
-median went from 38.2 to 25.2 ms. The next hosted run has to confirm P13.
+median went from 38.2 to 25.2 ms.
+
+**The hosted run confirms it on Ubuntu.** The
+[next run](https://github.com/Voynan/aegis/actions/runs/52887620534) measured `5a285ff`, with `src/` tree `cb7ec5b2`
+and the same benchmarks and lock.
+
+| Objective | Ubuntu | macOS, slow host | Target |
+| --- | --- | --- | --- |
+| P1 seal / unseal | 81.8 % / 81.7 % | 80.9 % / 84.7 % | ≥ 75 % |
+| P2 seal / unseal, GiB/s | 2.72 / 2.71 | 2.54 / 2.83 | ≥ 1 |
+| P5 seal, µs | 44.7 / 67.5 | 36.1 / **467.5**, missed | ≤ 50 / 200 |
+| P5 unseal, µs | 47.2 / 67.7 | 32.3 / **291.6**, missed | ≤ 50 / 200 |
+| P8 rotation, µs | 59.9 / 96.1 | 44.4 / 307.0 | ≤ 1,000 |
+| P11 | 83.2 % | 89.4 % | ≥ 75 % |
+| P13, ms | 33.9 | **63.2**, missed | ≤ 50 |
+| `cryptography` import, ms | 13.1 | 25.6 | reference |
+
+Ubuntu got the same processor model as in the run before, and `cryptography` took the same time, so the fall from 47.2 to
+33.9 ms comes from the code. The macOS host was the slowest of the four that have a reference. This run led to
+[ADR-0088](decisions.md#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed). By that rule it would not count on
+macOS, so P13 is still unconfirmed there after ADR-0087.
 
 For a release candidate, match the commit and lock IDs in each `runner.txt` to the candidate
 before using `bench.json`, and record the topology beside the P11 ratio.
@@ -528,7 +551,7 @@ before using `bench.json`, and record the topology beside the P11 ratio.
 |---|---|---|---|
 | Blocking test | P3, P4, P6, P7, P9, P10, P12, P14 | every PR, every matrix cell | fails the PR |
 | Benchmark | P1, P2, P5, P8, P11, P13 | weekly, on release tags, manually | the maintainer opens an issue for a miss |
-| Release check | all benchmarks | the release candidate, on both reference runners | **blocks the release** — 1.0 and every minor |
+| Release check | all benchmarks | the release candidate, on a [host that counts](#5-how-it-is-measured) of both reference runners | **blocks the release** — 1.0 and every minor |
 
 **Regression rule.** A P1 drop of more than 10 percentage points against the previous release
 is investigated before release, even if still above target.
