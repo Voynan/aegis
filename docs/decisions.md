@@ -104,6 +104,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0088](#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed) | Count a benchmark run only on a host of normal speed | accepted |
 | [0089](#adr-0089-keep-the-core-symmetric-and-leave-ml-kem-to-key-sources) | Keep the core symmetric and leave ML-KEM to key sources | accepted |
 | [0090](#adr-0090-support-the-four-newest-versions-of-python) | Support the four newest versions of Python | accepted |
+| [0091](#adr-0091-sign-release-tags-with-an-ecdsa-p-384-key) | Sign release tags with an ECDSA P-384 key | accepted |
 
 ---
 
@@ -2926,6 +2927,40 @@ older version later than to withdraw one after 1.0.
 - *Five versions.* It keeps the promise of ADR-0023 and makes every run longer.
 - *Keep 3.11 installable and test it on Linux only.* No new job, but a weaker promise than for the other versions.
 - *Leave 3.15 out.* `pip` would still install Aegis on it, untested.
+
+---
+
+## ADR-0091: Sign release tags with an ECDSA P-384 key
+
+**Status.** Accepted by the maintainer on 2026-12-31.
+
+**Context.** `release.yml` publishes only from a tag whose signature GitHub reports as verified. The tag `v0.0.0` was
+signed with an Ed25519 key that is used for nothing else. On 2026-12-30 NIST deprecated elliptic curves below 384 bits, Ed25519
+among them, and disallows them after 2027 ([transition timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines)).
+Curves from 384 bits and RSA from 2048 bits are deprecated after 2028, and planned to be disallowed after 2032.
+
+**Decision.** From 1.0.0, an ECDSA P-384 key in SSH format signs the tags. It is used only for Aegis and has a passphrase, and
+only the maintainer holds it. The Ed25519 key signs nothing more. It stays registered on GitHub, so that
+`v0.0.0` keeps its mark.
+
+**Why.** [security.md § 4.2](security.md#42-quantum-computers) shows these dates to users, so the project follows them too.
+The key can then sign the 1.x releases for years without another change. GitHub also
+[recommends P-384 for new SSH keys](https://github.com/github/docs/commit/fc210608) since 2026-12-09. This is not an answer to
+a present danger: nobody can forge an Ed25519 signature today, and the dates bind US federal agencies.
+
+**Consequences.**
+- GitHub does not document which curves it verifies in a signature. A commit signed with the new key must show as verified
+  on the branch of the release pull request, before the merge. On `main` it cannot, because a rebase merge drops
+  signatures. If GitHub does not verify it, the key becomes RSA with 4096 bits, by a new decision.
+- `release.yml` accepts any signature that GitHub verifies, so the maintainer checks the key of the tag before the push
+  ([contributing.md § 9](contributing.md#9-releasing)).
+- The attestations on PyPI use a key that Sigstore chooses. Aegis cannot change it.
+- A lost key or passphrase costs no release. The maintainer registers another one.
+
+**Alternatives considered.**
+- *Keep Ed25519 until 2028.* Nothing to do now, and the same change later, between two patch releases.
+- *RSA with 4096 bits.* The same dates, with longer keys and signatures.
+- *A post-quantum key (ML-DSA).* OpenSSH has one, but GitHub does not document it for signatures.
 
 ---
 

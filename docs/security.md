@@ -356,6 +356,9 @@ convenient one:
 - Coordinated disclosure: we aim to ship a fix within **90 days** and will credit you in
   the advisory unless you prefer otherwise.
 
+**Supported versions:** the latest 1.x release receives security fixes. A fix ships as a new patch release, not for
+older ones. `0.0.0` holds no code.
+
 **In scope:** anything that breaks a guarantee in § 2. That includes:
 - recovering plaintext without the key;
 - forging or mutating a file so that it decrypts;
@@ -375,7 +378,9 @@ those upstream) and findings that require an already-compromised host.
   from us. CI pins for reproducibility.
 - Releases are built and published from CI with **trusted publishing** (OIDC) — no
   long-lived PyPI token exists.
-- Artifacts carry provenance attestations; tags are signed.
+- Artifacts carry provenance attestations. Tags are signed, from 1.0.0 with an ECDSA P-384 key
+  ([ADR-0091](decisions.md#adr-0091-sign-release-tags-with-an-ecdsa-p-384-key)).
+- After each release, CI installs it from PyPI and checks that the wheel is the tested one, byte by byte.
 - No native code of our own; wheels are pure Python.
 
 ## 10. Audit status

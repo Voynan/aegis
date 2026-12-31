@@ -12,5 +12,12 @@ Include a description, the affected versions, and a reproduction if you have one
 - Coordinated disclosure: a fix within **90 days**, with credit in the advisory unless you
   prefer otherwise.
 
+## Supported versions
+
+The latest 1.x release receives security fixes. A fix ships as a new patch release, so update to
+get it. `0.0.0` holds no code.
+
+## Scope
+
 What is in scope, and what is not:
 [docs/security.md § 8](https://github.com/Voynan/aegis/blob/main/docs/security.md#8-reporting-a-vulnerability).
