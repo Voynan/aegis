@@ -178,7 +178,18 @@ def test_import_verdict_is_the_median_of_each_case():
         for ours, reference in ((90, 20), (50, 10), (30, 60))
     ]
     verdict = load("bench_import").summarize(rows)
-    assert verdict == {"median_ms": 50.0, "reference_ms": 20.0}
+    assert verdict == {"median_ms": 50.0, "reference_ms": 20.0, "valid_host": False}
+
+
+@pytest.mark.req("NFR-006")
+@pytest.mark.parametrize(
+    ("aegis_ms", "reference_ms", "valid"),
+    [(99, 15, True), (10, 15.001, False), (49, 9, True)],
+)
+def test_only_the_reference_decides_if_the_host_counts(aegis_ms, reference_ms, valid):
+    # A slow Aegis on a good host counts, and a fast one on a slow host does not.
+    row = {"aegis": aegis_ms * 10**6, "cryptography": reference_ms * 10**6}
+    assert load("bench_import").summarize([row])["valid_host"] is valid
 
 
 @pytest.mark.req("NFR-006")

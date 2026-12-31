@@ -235,7 +235,7 @@ and [context and milestone evidence](https://github.com/Voynan/aegis/pull/20).
 1. Every gate green on every matrix cell, including the slow invariants.
 2. Frozen vectors pass **against the built wheel**, not only the source tree.
 3. The benchmarks meet every objective on both reference runners for the candidate
-   ([performance.md § 6](performance.md#6-gates)). `release.yml` does not wait for that run, so
+   ([performance.md § 6](performance.md#6-gates)). Start a runner again when `valid_host` is false in its `bench.json`. `release.yml` does not wait for that run, so
    read it before approving the `pypi` environment.
 4. CHANGELOG updated; version bumped per SemVer.
 5. Signed tag on a commit of `main`; CI publishes via PyPI trusted publishing (OIDC). No human holds

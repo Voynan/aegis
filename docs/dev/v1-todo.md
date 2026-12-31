@@ -17,7 +17,7 @@ git-ignored.
 
 - [ ] Complete the [M8 evidence](#m8--documentation-and-public-review) before M9.
   The [hosted benchmarks](../performance.md#hosted-evidence) met every objective on 2026-12-27.
-  Two later runs missed P13 on macOS, so the candidate must be measured again. The
+  Three later runs missed P13 on slow macOS hosts, so the candidate must be measured again. The
   [final review](m8-public-review.md) is still open. M0–M6 are complete.
   M7 belongs to V2.
 
@@ -539,7 +539,10 @@ See [v2-django.md](v2-django.md).
   it. P1 sealing passed by only 0.3 points on Ubuntu, so M9 checks the candidate again.
   With every correction in place, the run of 2026-12-30 met five on both and missed P13 on macOS, with 54.8 ms.
 - [x] Load only the modules that an import needs
-  ([ADR-0087](../decisions.md#adr-0087-load-only-the-modules-that-an-import-needs)), a third less time locally.
+  ([ADR-0087](../decisions.md#adr-0087-load-only-the-modules-that-an-import-needs)), a third less time locally and 28 % less
+  on Ubuntu, where P13 now takes 33.9 ms.
+- [x] Count a benchmark run only on a host of normal speed
+  ([ADR-0088](../decisions.md#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed)).
 - [x] Re-verified GIL release at the `cryptography` floor on 2026-12-26. Raw
   AES-GCM did not run in parallel at 44.0.0, so
   [ADR-0069](../decisions.md#adr-0069-raise-the-cryptography-floor-to-500) raised
@@ -552,7 +555,8 @@ See [v2-django.md](v2-django.md).
   approved before any other task.
 - [ ] Every gate green on every matrix cell, slow invariants included.
 - [ ] The benchmarks meet every objective on both reference runners for the release candidate
-  ([performance.md § 6](../performance.md#6-gates)). Read that run before approving the `pypi`
+  ([performance.md § 6](../performance.md#6-gates)), each on a host that counts (ADR-0088). P13 has not passed on
+  macOS since ADR-0087. Read that run before approving the `pypi`
   environment. Nothing in `release.yml` waits for it.
 - [ ] The frozen vectors pass against the built wheel and the published one.
 - [ ] `CHANGELOG.md` starting at 1.0.0; README says the library is not independently audited.
