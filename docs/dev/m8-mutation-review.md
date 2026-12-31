@@ -301,3 +301,25 @@ These are the survivors, by reason:
 | A value that nothing reads again: the first item of `chunks`, a block after `close`, the name that replaces a key. | `readers.py`, `keys.py` |
 | `realpath` without `strict`. Opening the file then fails with the same error. | `vault.py`: `rotate` |
 | `O_BINARY` exists only on Windows, and this run was on macOS. | `rotate.py`: `_commit` |
+
+## Accounting after the single extraction
+
+[ADR-0092](../decisions.md#adr-0092-extract-once-per-file) changed the key schedule in `envelope.py` and its callers in
+`vault.py` and `rotate.py`. We ran mutmut on these three modules on 2026-12-31 with CPython 3.14.8 and mutmut 3.10.0 on
+macOS.
+
+| Input | Git blob |
+| --- | --- |
+| [`envelope.py`](../../src/aegis/envelope.py) | `a05e122a6994e2a89b4434125712838c175d841d` |
+| [`vault.py`](../../src/aegis/vault.py) | `79befa8e18da48240303d4305a2162967cbc0e53` |
+| [`rotate.py`](../../src/aegis/rotate.py) | `8e787fa95cbe730d5c64caf563aad15fa5e96e91` |
+
+| Module | Killed | Explained survivors | Total |
+| --- | ---: | ---: | ---: |
+| `envelope.py` | 167 | 0 | 167 |
+| `vault.py` | 615 | 20 | 635 |
+| `rotate.py` | 329 | 27 | 356 |
+
+Every mutant of the functions that changed was killed: the whole of `envelope.py`, and `_seal_parts`, `_open_body` and
+`verify`. The survivors are in other functions, for the reasons in the table above. Mutmut could not classify eight mutants while the
+machine was busy. Run again alone, seven were killed and one was a survivor that the table explains.

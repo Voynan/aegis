@@ -334,12 +334,17 @@ convenient one:
   its keys in objects that hold no readable bytes
   ([ADR-0080](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). A tool that
   opens the closures of functions, or calls `bytes()` on objects that it does not know, still finds them. A test walks
-  71 failing calls and finds no key. We also gave these calls to Sentry 2.78.0 and 3.1.0, Rollbar
+  84 failing calls and finds no key. We also gave these calls to Sentry 2.78.0 and 3.1.0, Rollbar
   1.5.0, Elastic APM 6.26.3 and Raygun 8.0.0, and no report showed one. We did not run other
   trackers. Four things stay visible: your plaintext, the variables of your own code, the path that you
   give to `CallerHeld.read_key()`, and a custom key source. The source also appears in frames of Aegis,
   and a plain `@dataclass` shows every field. Hiding only its `repr()` is not enough for every tracker.
   [usage.md § 6](usage.md#6-errors-and-what-to-do-about-each) lists the settings that record no variables.
+- **An exception from a signal handler can show a key.** A task timeout or `KeyboardInterrupt` can stop Python between any
+  two instructions, also while a key moves from `cryptography` into the object that hides it. The report of that exception then holds
+  the key. When we interrupted a loop that sealed and opened files of one byte, 1.4 % of the reports had one. Larger files make it
+  rarer, because Aegis handles their keys for a smaller part of the time. Aegis cannot prevent it without
+  blocking your signals. If your workers use such timeouts, configure the tracker to record no variables.
 - **The command.** A failed `aegis` command can hold the key of `--key-in`, or a new master key of `keygen`, in its
   variables until the process ends. It catches its own errors, so a tracker that records only uncaught errors does not
   see them.
