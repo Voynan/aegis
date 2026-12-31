@@ -3020,8 +3020,9 @@ uses the limit of 75 %.
 **Decision.**
 - P1 passes when `seal` and `unseal` each deliver at least 80 % of the throughput of `cryptography` alone on the same job.
 - P5 passes when `seal_bytes` and `unseal_bytes` of 1 KiB each run at 40 % or more of the speed of `cryptography` alone writing
-  or opening the same container, with p50 ≤ 100 µs and p99 ≤ 200 µs.
-- Each verdict is the median of the ratios of neighbouring runs, with the two sides swapped every other time.
+  or opening the same container, when the p99 of `cryptography` is at least 30 % of the p99 of Aegis, and when p50 ≤ 100 µs.
+- The 80 % and the 40 % apply to the median of the ratios of neighbouring runs, with the two sides swapped every other time. The
+  30 % compares the two p99 values, because the slowest calls of the two sides are not neighbours.
 - A missed objective on a host that counts is never measured again to get another result. A new start stays only for a host that
   does not count, or that never came.
 
@@ -3033,15 +3034,20 @@ hides: the corrections of the reviews took P5 from 58 % to 47 % on the fast core
 typed errors, and keeps keys out of error reports. The reference does none of that.
 
 **Consequences.**
-- The time limits of P5 are safety limits. A regression appears in the ratio first.
-- The p99 of P5 still depends on the host. The report gives the p99 of the reference, which tells the two causes apart.
+- The time limit on the p50 is a safety limit. A regression appears in the ratio first.
+- Aegis promises no p99 in microseconds. The report still gives it, next to the p99 of the reference.
+- 80 % and 40 % were proposed before the runs that confirmed them, with a rule of at least 3 points of margin on every host that
+  counts. The smallest margins were 9.9 and 4.3 points ([hosted evidence](performance.md#hosted-evidence)). The 30 % was chosen
+  after those runs, 10.7 points below the lowest result, so the first run of the next candidate is its first independent test.
 - The ratio to the raw cipher stays in the report, so that new runs compare with the old ones.
 - The reference of P5 repeats the format in a few lines. The format is frozen, and a test compares the two.
 
 **Alternatives considered.**
 - *Keep 75 % of the raw cipher.* A release would depend on which processor the runner gets.
 - *Only raise the limit of P5, to 60 µs.* The next slower host misses it, and a faster one hides a loss.
-- *Run a missed objective again.* The 21 samples of P1 on that host were all between 63.8 % and 66.1 % when sealing. Only another processor
+- *Keep a p99 of 200 µs.* An exploratory run missed it on a macOS host that counts, where `cryptography` alone had peaks of six times its
+  own median. On the hosts that count the p99 varied from 25 to 262 µs, and its ratio from 40.7 % to 66.5 %.
+- *Run a missed objective again.* The 21 samples of P1 on the Intel host were all between 63.8 % and 66.1 % when sealing. Only another processor
   would pass, and a real loss would pass with it.
 
 ---

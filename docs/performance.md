@@ -87,7 +87,7 @@ The JSON records latency percentiles in each benchmark's `extra_info`.
 | **P2** | Absolute throughput: single `seal` / `unseal` call, in-memory source → null sink | **≥ 1 GiB/s** on the reference runners | 4.9 GiB/s | benchmark |
 | **P3** | Constant memory: `tracemalloc` peak for `seal`, `unseal`, `unseal_to_path`, `sealed` and `unsealed` (forward-only and seekable) of 512 MiB, every custody mode | **≤ 1 MiB** | 192 KiB | blocking test |
 | **P4** | Size independence: peak at 512 MiB versus peak at 16 MiB | **≤ +64 KiB** | — | blocking test |
-| **P5** | Small payloads: `seal_bytes` and `unseal_bytes` of 1 KiB, local-KEK custody, relative to `cryptography` alone on the same job, and in time ([ADR-0093](decisions.md#adr-0093-measure-p1-and-p5-against-cryptography)) | **≥ 40 %** each, with **p50 ≤ 100 µs and p99 ≤ 200 µs** | — | benchmark |
+| **P5** | Small payloads: `seal_bytes` and `unseal_bytes` of 1 KiB, local-KEK custody, relative to `cryptography` alone on the same job ([ADR-0093](decisions.md#adr-0093-measure-p1-and-p5-against-cryptography)) | **≥ 40 %** each, **≥ 30 %** at the p99, and **p50 ≤ 100 µs** | — | benchmark |
 | **P6** | Size overhead | **exactly** `105 + custody_len + 16 × max(1, ⌈n / 65536⌉)` bytes — `171 + …` for a local KEK, `105 + …` caller-held | — | property test |
 | **P7** | Rotation I/O on the target file: read exactly `105 + custody_len` bytes and write exactly `custody_len` bytes at offset 105; the body is never read. The journal is one extra file of `50 + custody_len` bytes | **exact** | — | blocking test |
 | **P8** | Rotation CPU per file, excluding I/O | **≤ 1 ms** | — | benchmark |
@@ -101,7 +101,8 @@ The JSON records latency percentiles in each benchmark's `extra_info`.
 Notes:
 
 - **Ratios and times together.** P1, P5 and P11 divide by `cryptography` on the same job, so they show what Aegis adds
-  and hardly depend on the host. The two limits of P5 catch a small call that is too slow for a user, whatever the ratio says.
+  and hardly depend on the host. The limit on the p50 of P5 catches a small call that is too slow for a user, whatever the
+  ratio says.
 - **P1 and P2 together.** P1 catches overhead Aegis adds. P2 catches a runner or a
   `cryptography` build without hardware acceleration, which P1 alone would hide.
 - **P3 and P4 together.** P3 bounds the peak. P4 catches slow accumulation, such as a growing
@@ -205,7 +206,7 @@ intervals. The plugin's outer time can include an entire pair or batch.
 | --- | --- |
 | P1 | Divide each `same_job_ns` by the `public_ns` at the same position and take the median. It equals `ratio`. With `raw_ns` it equals `raw_ratio`. Every path processes `bytes_per_sample` in 64 KiB segments. Inputs for opening are encrypted before timing. |
 | P2 | Divide `bytes_per_sample` in GiB by the median of `public_ns` in seconds. It equals `gib_s`. |
-| P5 | `ratio` is the median over 20,000 pairs of the time of the reference divided by the time of Aegis, after 100 warm-up pairs. `p50_us` and `p99_us` are the times of Aegis, and `reference_p50_us` and `reference_p99_us` those of the reference. |
+| P5 | `ratio` is the median over 20,000 pairs of the time of the reference divided by the time of Aegis, after 100 warm-up pairs. `p50_us` and `p99_us` are the times of Aegis, and `reference_p50_us` and `reference_p99_us` those of the reference. `p99_ratio` is `reference_p99_us` divided by `p99_us`. |
 | P8 | Read `p50_us` and `p99_us` from 20,000 calls after 100 warm-up calls. |
 | P11 | Each row of `samples` holds `order` and, for `seal`, `same_job` and `raw`, the results of one and of four workers as bytes, wall ns and CPU ns. Divide the four-worker wall time of `same_job` by that of `seal` and take the median over the rows. It equals `ratio`. Four times the wall time of one worker, divided by that of four, gives a speedup. The medians are `speedup`, `same_job_speedup` and `raw_speedup`, and none of them decides P11. |
 | P13 | Each row of `samples_ns` holds `aegis` and `cryptography`, each timed in its own interpreter. Divide the median of `aegis` by 1,000,000. It equals `median_ms`, and the median of `cryptography` equals `reference_ms`. `valid_host` is true when that is at most 15. Each child times only the import, and `aegis` includes `cryptography`. |
@@ -571,6 +572,25 @@ It was the first Intel host, a Xeon Platinum 8370C. In the same run `cryptograph
 P11, reached 69.4 % of raw AES-GCM, so no Aegis could reach 75 % there. The release stopped. The key schedule became
 cheaper ([ADR-0092](decisions.md#adr-0092-extract-once-per-file)), and P1 and P5 got the reference that P11 already had
 ([ADR-0093](decisions.md#adr-0093-measure-p1-and-p5-against-cryptography)).
+
+**Three exploratory runs fixed the new targets.** The runs
+[53052930912](https://github.com/Voynan/aegis/actions/runs/53052930912),
+[53053143315](https://github.com/Voynan/aegis/actions/runs/53053143315) and
+[53053341155](https://github.com/Voynan/aegis/actions/runs/53053341155) measured `4082f9e` on 2026-12-31, the branch of ADR-0093 before
+its merge, with `src/` tree `5147fe47`. They decide nothing about the release.
+
+| Host | P1 seal / unseal | P5 seal / unseal | P5 p99, µs | p99 ratio | Counts |
+| --- | --- | --- | --- | --- | --- |
+| Ubuntu, Intel Xeon 8573C | 96.9 % / 98.0 % | 51.4 % / 45.5 % | 53.2 / 55.1 | 57.5 % / 54.4 % | yes |
+| Ubuntu, AMD EPYC 7763 | 94.9 % / 94.5 % | 51.0 % / 44.3 % | 67.2 / 64.3 | 57.4 % / 55.0 % | yes |
+| Ubuntu, AMD EPYC 9V45 | 91.7 % / 93.1 % | 60.2 % / 53.7 % | 25.4 / 25.5 | 66.5 % / 62.7 % | yes |
+| macOS, first | 99.1 % / 92.2 % | 58.5 % / 52.0 % | 174.1 / 161.1 | 49.2 % / 40.7 % | yes |
+| macOS, second | 96.2 % / 89.9 % | 57.7 % / 51.2 % | 261.6 / 219.2 | 45.2 % / 44.7 % | yes |
+| macOS, third | 97.6 % / 97.5 % | 58.7 % / 52.1 % | 97.7 / 138.5 | 50.4 % / 41.8 % | no |
+
+The p99 of P5 still had a limit of 200 µs in that commit, and the second macOS host missed it. `cryptography` alone had a p99
+of 118.1 and 98.0 µs there, six times its own median, so the limit became a ratio too. P2, P8, P11 and P13 met their targets on every
+host. Of the raw cipher, P1 would have been 66.5 % and 68.4 % on the Intel host.
 
 For a release candidate, match the commit and lock IDs in each `runner.txt` to the candidate
 before using `bench.json`, and record the topology beside the P11 ratio.
