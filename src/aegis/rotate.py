@@ -84,12 +84,12 @@ class _Rotation:
     """Per-call custody and binary stream operations supplied by the vault."""
 
     source: _LocalKeys | CallerHeld | KeySource
-    recover: Callable[[fmt.Header, bytes | None], bytes]
-    wrap: Callable[[fmt.Core, bytes], fmt.CustodyRecord]
+    recover: Callable[[fmt.Header, envelope.Secret | None], envelope.Secret]
+    wrap: Callable[[fmt.Core, envelope.Secret], fmt.CustodyRecord]
     read: Callable[[BinaryIO, int], bytes]
     write: Callable[[BinaryIO, bytes], None]
 
-    def verify(self, header: fmt.Header) -> bytes:
+    def verify(self, header: fmt.Header) -> envelope.Secret:
         """Check the recovered key against the original core."""
         dek = self.recover(header, None)
         keys = envelope.schedule(dek, header.core.salt)
@@ -101,7 +101,9 @@ class _Rotation:
             raise UsageError(field="key", reason="capacity")
         return dek
 
-    def replacement(self, header: fmt.Header, dek: bytes) -> tuple[Outcome, fmt.Header]:
+    def replacement(
+        self, header: fmt.Header, dek: envelope.Secret
+    ) -> tuple[Outcome, fmt.Header]:
         """Rewrap the verified data key if the primary changed, and open the result."""
         if header.record is None or isinstance(self.source, CallerHeld):
             raise UsageError(field="key", reason="custody")
@@ -143,7 +145,7 @@ class _Rotation:
 
     def reconcile(
         self, target: BinaryIO, journal: Path, core: fmt.Core, raw: bytes, saved: bytes
-    ) -> tuple[fmt.Header, bytes]:
+    ) -> tuple[fmt.Header, envelope.Secret]:
         """Prefer a verified disk record, including after interrupted cleanup."""
         if len(saved) != core.custody_len:
             raise UsageError(field="path", reason="journal")

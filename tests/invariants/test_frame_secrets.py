@@ -52,14 +52,37 @@ def _forms(key):
     )
 
 
+def _attributes(value):
+    """Return what an Aegis object holds, as a tracker that walks attributes sees it."""
+    if type(value).__module__.partition(".")[0] != aegis.__name__:
+        return []
+    slots = [
+        name for kind in type(value).__mro__ for name in vars(kind).get("__slots__", ())
+    ]
+    return [
+        getattr(value, name, None) for name in [*slots, *getattr(value, "__dict__", ())]
+    ]
+
+
 def _rendered(value):
-    """Render a local as trackers do: a container also item by item."""
+    """Render a local in every way that a tracker does.
+
+    Some call repr() or str(). Others read the content of bytes and text, whatever
+    their class says, open containers, or walk the attributes of an object.
+    """
     yield repr(value)
+    yield str(value)
+    if isinstance(value, (bytes, bytearray)):
+        yield repr(memoryview(value).tobytes())
+    elif isinstance(value, str):
+        yield "".join(value)
     if isinstance(value, Mapping):
         value = [*value.keys(), *value.values()]
     if isinstance(value, (list, tuple, set, frozenset)):
         for item in value:
             yield from _rendered(item)
+    for item in _attributes(value):
+        yield from _rendered(item)
 
 
 def exposed(error, secrets=SECRETS):
@@ -254,6 +277,23 @@ CASES = {
         AttributeError,
         lambda w: BytesKey.from_sources(BytesKey(NEW), [OLD]),
     ),
+    "raw key in a list as a source": (ConfigurationError, lambda w: Vault(key=[OLD])),
+    "raw key in a tuple as a source": (ConfigurationError, lambda w: Vault(key=(OLD,))),
+    "raw key in a dict as a source": (
+        ConfigurationError,
+        lambda w: Vault(key={"primary": OLD}),
+    ),
+    "raw key instead of previous rings": (
+        AttributeError,
+        lambda w: BytesKey.from_sources(BytesKey(NEW), previous=OLD),
+    ),
+    "raw key in a list as a ring": (
+        AttributeError,
+        lambda w: BytesKey.from_sources([OLD]),
+    ),
+    "raw key in a list as a key": (ConfigurationError, lambda w: BytesKey([OLD])),
+    "EnvKey, value in a list": (ConfigurationError, lambda w: EnvKey([TEXT])),
+    "FileKey, value in a list": (ConfigurationError, lambda w: FileKey([TEXT])),
     "EnvKey, value as a name": (ConfigurationError, lambda w: EnvKey(TEXT)),
     "EnvKey, value as a previous name": (
         ConfigurationError,
@@ -419,6 +459,28 @@ def test_failed_call_hides_keys(world, case):
     assert exposed(caught.value, world.secrets) == set()
 
 
+class _HiddenBytes(bytes):
+    def __repr__(self):
+        return "<redacted>"
+
+    __str__ = __repr__
+
+
+class _HiddenText(str):
+    def __repr__(self):
+        return "<redacted>"
+
+    __str__ = __repr__
+
+
+def _holder(key):
+    """An object of the package that keeps a key where anyone can read it."""
+    kind = type("Holder", (), {"__slots__": ("value",), "__module__": "aegis.planted"})
+    holder = kind()
+    holder.value = key
+    return holder
+
+
 def _planted(function):
     """Move a function into a file of the package, as a new bug would be."""
     code = function.__code__.replace(co_filename=str(PACKAGE / "planted.py"))
@@ -451,6 +513,9 @@ def _outer(key):
         lambda key: [(key,)],
         lambda key: {"k": key},
         lambda key: envelope.FileKeys(key, b"", b""),
+        _HiddenBytes,
+        lambda key: _HiddenText(base64.b64encode(key).decode()),
+        _holder,
     ],
     ids=[
         "bytes",
@@ -462,6 +527,9 @@ def _outer(key):
         "nested",
         "mapping",
         "named tuple",
+        "bytes that hide only their repr",
+        "text that hides only its repr",
+        "attribute",
     ],
 )
 def test_walker_finds_a_plain_key(shape, key):

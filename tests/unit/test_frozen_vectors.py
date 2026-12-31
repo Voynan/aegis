@@ -198,8 +198,8 @@ def test_reference_writer(cases, name):
     case = cases[name]
     dek, salt = (bytes.fromhex(case[field]) for field in ("dek_hex", "salt_hex"))
     derived = envelope.schedule(dek, salt)
-    assert derived.body_key.hex() == case["body_key_hex"]
-    assert derived.nonce_prefix.hex() == case["nonce_prefix_hex"]
+    assert bytes(derived.body_key).hex() == case["body_key_hex"]
+    assert bytes(derived.nonce_prefix).hex() == case["nonce_prefix_hex"]
     assert derived.commitment.hex() == case["commitment_hex"]
     vault, binding, _ = inputs(case)
     digest = context.context_hash(context.canonicalize(binding))

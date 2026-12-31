@@ -61,7 +61,9 @@ def test_seal_material(mode, custody_source, monkeypatch, partial_sink):
         assert receipt.key_id == (header.record.key_id if header.record else None)
         if mode == "local":
             assert (
-                envelope.unwrap_local(bytes(range(32)), core, header.record.payload)
+                bytes(
+                    envelope.unwrap_local(bytes(range(32)), core, header.record.payload)
+                )
                 == dek
             )
         if mode == "external":

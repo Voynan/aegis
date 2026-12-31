@@ -1,6 +1,8 @@
 """Synthetic v2 values calculated from literal core bytes with Node HKDF and AES-GCM."""
 
 import hmac
+import pickle
+from pickle import PicklingError
 
 import pytest
 
@@ -47,14 +49,16 @@ def case(request):
 def test_schedule_literals(case):
     dek, expected, _, _ = case
     keys = envelope.schedule(dek, SALT)
-    assert tuple(keys) == expected
-    assert (keys.body_key, keys.nonce_prefix, keys.commitment) == expected
+    assert tuple(map(bytes, keys)) == expected
+    assert tuple(map(bytes, (keys.body_key, keys.nonce_prefix))) == expected[:2]
+    # The header holds the commitment, so it is not a secret.
+    assert keys.commitment == expected[2]
 
 
 @pytest.mark.req("US-007.AC1")
 def test_schedule_rendering(case):
     dek, expected, _, _ = case
-    keys = envelope.FileKeys(*expected)
+    keys = envelope.schedule(dek, SALT)
     for rendered in (str(keys), repr(keys)):
         for secret in (dek, *expected[:2]):
             assert secret.hex() not in rendered
@@ -136,7 +140,7 @@ def test_wrap_local_payload(case):
 @pytest.mark.req("US-007.AC4")
 def test_unwrap_local_literals(case):
     dek, _, core, expected = case
-    assert envelope.unwrap_local(KEK, core, expected) == dek
+    assert bytes(envelope.unwrap_local(KEK, core, expected)) == dek
 
 
 @pytest.mark.req("US-007.AC4")
@@ -159,10 +163,35 @@ def test_unwrap_local_rejection(case, transplant):
 @pytest.mark.req("US-007.AC8")
 def test_secret_renders_redacted():
     key = envelope.Secret(KEK)
-    assert key == KEK
     assert type(bytes(key)) is bytes
+    assert bytes(key) == KEK
+    assert len(key) == 32
     assert repr(key) == str(key) == f"{key}" == "<redacted>"
     assert repr([key]) == "[<redacted>]"
+
+
+@pytest.mark.req("US-013.AC6")
+def test_secret_is_not_readable():
+    key = envelope.Secret(KEK)
+    # Some trackers print the content of bytes and text without calling repr().
+    assert not isinstance(key, (bytes, bytearray, str))
+    with pytest.raises(TypeError):
+        memoryview(key)
+    with pytest.raises(TypeError):
+        iter(key)
+    with pytest.raises((TypeError, AttributeError, PicklingError)):
+        pickle.dumps(key)
+
+
+@pytest.mark.req("US-013.AC6")
+def test_secret_equality():
+    key = envelope.Secret(KEK)
+    assert key == envelope.Secret(KEK)
+    assert key != envelope.Secret(SALT)
+    assert key != envelope.Secret(KEK[:-1])
+    assert key != KEK
+    with pytest.raises(TypeError):
+        hash(key)
 
 
 @pytest.mark.req("US-007.AC8")
@@ -178,12 +207,11 @@ def test_secret_renders_redacted():
     ids=["none", "str", "bytearray", "memoryview", "subclass"],
 )
 def test_redact_refuses_other_types(value):
-    assert envelope.redact(value) == b""
+    assert bytes(envelope.redact(value)) == b""
 
 
 @pytest.mark.req("US-007.AC8")
 def test_redact_keeps_bytes():
-    for value in (KEK, envelope.Secret(KEK)):
-        result = envelope.redact(value)
-        assert result == KEK
-        assert type(result) is envelope.Secret
+    result = envelope.redact(KEK)
+    assert type(result) is envelope.Secret
+    assert bytes(result) == KEK

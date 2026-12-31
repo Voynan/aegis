@@ -1,8 +1,9 @@
 """Deterministic v2 file-key derivation and local custody."""
 
 import hmac
+from collections.abc import Callable
 from hashlib import sha256
-from typing import NamedTuple
+from typing import NamedTuple, SupportsBytes
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
@@ -13,45 +14,60 @@ from . import format as fmt
 from .errors import ContextMismatch, KeyMismatch
 
 
-class Secret(bytes):
-    """Key bytes that error reports show as redacted (ADR-0075)."""
+class Secret:
+    """Key bytes that error reports cannot read (ADR-0080).
 
-    __slots__ = ()
+    Call bytes() on it only inside the expression that needs the key. A variable
+    with the result would show the key in the report of a failed call.
+    """
+
+    __slots__ = ("_open",)
+    _open: Callable[[], bytes]
+
+    def __init__(self, value: bytes = b"") -> None:
+        # A tool that walks attributes finds a function here, and no bytes.
+        self._open = lambda: value
+
+    def __bytes__(self) -> bytes:
+        return self._open()
+
+    def __len__(self) -> int:
+        return len(self._open())
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Secret):
+            return NotImplemented
+        return hmac.compare_digest(bytes(self), bytes(other))
+
+    __hash__ = None  # type: ignore[assignment]
 
     def __repr__(self) -> str:
         return "<redacted>"
 
-    __str__ = __repr__
-
 
 def redact(value: object) -> Secret:
-    """Wrap exact bytes. Any other type becomes empty, so a length check refuses it."""
-    if type(value) is bytes or type(value) is Secret:
-        return Secret(value)
-    return Secret()
+    """Hold exact bytes. Any other type becomes empty, so a length check refuses it."""
+    return Secret(value) if type(value) is bytes else Secret()
 
 
 class FileKeys(NamedTuple):
     """Per-file outputs in v2 schedule order."""
 
-    body_key: bytes
-    nonce_prefix: bytes
+    body_key: Secret
+    nonce_prefix: Secret
     commitment: bytes
 
-    def __repr__(self) -> str:
-        return "FileKeys(<redacted>)"
+
+def _derive(key: SupportsBytes, salt: bytes, info: bytes, length: int) -> Secret:
+    return Secret(HKDF(hashes.SHA256(), length, salt, info).derive(bytes(key)))
 
 
-def _derive(key: bytes, salt: bytes, info: bytes, length: int) -> Secret:
-    return Secret(HKDF(hashes.SHA256(), length, salt, info).derive(key))
-
-
-def schedule(dek: bytes, salt: bytes) -> FileKeys:
+def schedule(dek: SupportsBytes, salt: bytes) -> FileKeys:
     """Derive the body key, nonce prefix and stored commitment."""
     return FileKeys(
         _derive(dek, salt, fmt.INFO_BODY_KEY, 32),
         _derive(dek, salt, fmt.INFO_NONCE_PREFIX, 7),
-        _derive(dek, salt, fmt.INFO_COMMITMENT, 32),
+        bytes(_derive(dek, salt, fmt.INFO_COMMITMENT, 32)),
     )
 
 
@@ -61,9 +77,9 @@ def check_commitment(actual: bytes, expected: bytes) -> None:
         raise KeyMismatch(reason="commitment")
 
 
-def context_tag(dek: bytes, salt: bytes, digest: bytes) -> bytes:
+def context_tag(dek: SupportsBytes, salt: bytes, digest: bytes) -> bytes:
     """Bind the file to the hash of its canonical context."""
-    return _derive(dek, salt, fmt.INFO_CONTEXT + digest, 32)
+    return bytes(_derive(dek, salt, fmt.INFO_CONTEXT + digest, 32))
 
 
 def check_context(actual: bytes, expected: bytes) -> None:
@@ -72,25 +88,25 @@ def check_context(actual: bytes, expected: bytes) -> None:
         raise ContextMismatch
 
 
-def kek_id(kek: bytes) -> bytes:
+def kek_id(kek: SupportsBytes) -> bytes:
     """Return the identifier of a local KEK."""
-    return sha256(fmt.L_KEK_ID + kek).digest()[:16]
+    return sha256(fmt.L_KEK_ID + bytes(kek)).digest()[:16]
 
 
-def _local_cipher(kek: bytes, core: fmt.Core) -> tuple[AESGCM, bytes]:
+def _local_cipher(kek: SupportsBytes, core: fmt.Core) -> tuple[AESGCM, bytes]:
     digest = sha256(fmt.L_CUSTODY + core.to_bytes()).digest()
     wrapping_key = _derive(kek, core.salt, fmt.INFO_DEK_WRAP + digest, 32)
-    return AESGCM(wrapping_key), digest + kek_id(kek)
+    return AESGCM(bytes(wrapping_key)), digest + kek_id(kek)
 
 
-def wrap_local(kek: bytes, core: fmt.Core, dek: bytes) -> bytes:
+def wrap_local(kek: SupportsBytes, core: fmt.Core, dek: SupportsBytes) -> bytes:
     """Wrap the DEK that the supplied core commits to."""
     cipher, aad = _local_cipher(kek, core)
     # The wrapping key binds the committed core, including during rewrap (ADR-0043).
-    return cipher.encrypt(bytes(12), dek, aad)
+    return cipher.encrypt(bytes(12), bytes(dek), aad)
 
 
-def unwrap_local(kek: bytes, core: fmt.Core, payload: bytes) -> Secret:
+def unwrap_local(kek: SupportsBytes, core: fmt.Core, payload: bytes) -> Secret:
     """Recover the local DEK or report failed custody authentication."""
     cipher, aad = _local_cipher(kek, core)
     try:
