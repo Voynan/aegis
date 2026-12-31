@@ -227,3 +227,28 @@ The other three modules did not change.
 Tests killed 836 of 851 mutants. One new mutant survived that run: it changed the text of a
 rendered key. The assertion now pins the exact text. A second run killed 837, and the 14
 survivors are the ones explained above.
+
+## Accounting after the opaque keys
+
+[ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) replaced the key
+type in `envelope.py` and changed two lines of `stream.py`. We repeated the commands for these two
+modules on 2026-12-30 with CPython 3.11.17 and mutmut 3.10.0. The other two did not change.
+
+| Input | Git blob |
+| --- | --- |
+| [`envelope.py`](../../src/aegis/envelope.py) | `236950c48287f522e78543ba03e8019913e3a557` |
+| [`stream.py`](../../src/aegis/stream.py) | `b4a29adf3c5a5d5fbf88670032ba283d21a1a5f2` |
+| [Envelope tests](../../tests/unit/test_envelope.py) | `cb41fd5e3bb68487041fa7814a7226b095005e59` |
+| [Vector tests](../../tests/unit/test_frozen_vectors.py) | `83e9c34dd5d898da7c780377cf8220aaf4a78d85` |
+
+| Module | Killed | Explained survivors | Total |
+| --- | ---: | ---: | ---: |
+| `context.py` | 185 | 4 | 189 |
+| `format.py` | 274 | 5 | 279 |
+| `envelope.py` | 139 | 0 | 139 |
+| `stream.py` | 254 | 2 | 256 |
+| **All** | **852** | **11** | **863** |
+
+The three former survivors of `envelope.py` changed the text of a `repr()` that no longer exists.
+The key type hides itself, so the tuple of derived keys needs no method of its own. The two
+survivors of `stream.py` are the ones explained above, now `x_write_all` 27 and `x__nonce` 7.

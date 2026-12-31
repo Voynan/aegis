@@ -88,11 +88,12 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0072](#adr-0072-make-each-block-cheaper-without-moving-a-check) | Make each block cheaper without moving a check | accepted |
 | [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) | Release 1.0 on three AI reviews and the maintainer's own | accepted |
 | [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) | Bind each file to its context in the header | accepted |
-| [0075](#adr-0075-redact-keys-in-every-frame) | Redact keys in every frame | accepted |
+| [0075](#adr-0075-redact-keys-in-every-frame) | Redact keys in every frame | accepted — key type superseded by [0080](#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) |
 | [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) | Check a new wrap before it replaces the old one | accepted |
 | [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) | Keep recovery evidence and sync to the medium | accepted |
 | [0078](#adr-0078-save-the-callers-key-before-the-container) | Save the caller's key before the container | accepted |
 | [0079](#adr-0079-settle-the-public-contract-of-10) | Settle the public contract of 1.0 | accepted |
+| [0080](#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) | Keep keys in objects that hold no readable bytes | accepted |
 
 ---
 
@@ -2505,6 +2506,49 @@ convert the type once.
 **Alternatives considered.**
 - *Export the protocols.* No caller needs their names to pass a stream.
 - *Freeze the texts.* Every clearer message would be a breaking change.
+
+---
+
+## ADR-0080: Keep keys in objects that hold no readable bytes
+
+**Status.** Accepted by the maintainer on 2026-12-30. Supersedes the key type of
+[ADR-0075](#adr-0075-redact-keys-in-every-frame). The rest of that decision stays.
+
+**Context.** ADR-0075 made a key a subclass of `bytes` that hides its `repr()` and `str()`. That is
+enough for a tracker that calls one of the two, such as Sentry. Others read the content of every
+`bytes` or `str` object, subclasses included. The second review gave the 56 failing calls of the test
+to real trackers with their default settings: Rollbar 1.5.0 showed a key in 45, Elastic APM 6.26.3 in
+9 and Raygun 8.0.0 in 4. The test missed it because it looked only at `repr()`. A key inside a list,
+a tuple or a dictionary that was passed as a key source was shown too.
+
+**Decision.**
+- `envelope.Secret` is no longer a `bytes` object. It keeps the value inside a function and gives it
+  only to `bytes()`. The private type for names and paths works the same way.
+- Aegis calls `bytes()` on a key only inside the expression that hands it to `cryptography`, to
+  `hashlib` or to the caller. It never stores the result in a variable.
+- Only a value that can be a key source stays in a variable of a constructor. Everything else is
+  dropped before the check that refuses it.
+- Keys go through `binascii` and not through `base64`, whose functions are written in Python and
+  have frames of their own.
+- The test looks for a key in the content of bytes and text, in containers and in the attributes of
+  Aegis objects, and no longer only in the `repr()`. It walks 64 failing calls.
+
+**Why.** A tracker can only send what it can read. No setting and no list of tracker names is needed.
+
+**Consequences.**
+- With Rollbar 1.5.0, Elastic APM 6.26.3, Raygun 8.0.0, and Sentry 2.78.0 and 3.1.0, none of the 64
+  calls shows a key. No other tracker was run.
+- A tool that calls `bytes()` on unknown objects, or that opens the closure of a function, still finds
+  a key. So does anything that reads the memory of the process.
+- Public values do not change. `Receipt.key`, `SealedReader.key`, `CallerHeld.read_key()`,
+  `Vault.generate_kek()` and the `dek` of a key source are plain `bytes`.
+- A small file costs about 1 µs more to seal and to open.
+
+**Alternatives considered.**
+- *Wrap the key only where a call can fail.* Each new line could undo it.
+- *Encrypt or mask the bytes in memory.* The mask would be in the same report.
+- *Document the settings of each tracker.* The default would stay unsafe. The documents do name them,
+  because plaintext and the caller's own variables stay visible.
 
 ---
 

@@ -447,13 +447,18 @@ Aegis does not normalize it. In a caller-held file, a damaged header gives this 
   `CallerHeld()`, or `key=` passed to a server-custody vault → `UsageError`;
 - a file wrapped by your KMS opened with a local key, or the reverse → `UnknownKek`.
 
-**Sending errors to a tracker.** Aegis shows its keys as `<redacted>` in the variables that Sentry and
-similar tools record. Your plaintext and your own variables, such as a `key` that you pass to
-`unseal()`, stay visible. Turn off captured variables where that matters:
+**Sending errors to a tracker.** The keys inside Aegis do not show in the variables that a tracker
+records. We checked this with Sentry, Rollbar, Elastic APM and Raygun
+([security.md § 7](security.md#7-secret-hygiene-in-the-library)). Your plaintext and your own
+variables, such as a `key` that you pass to `unseal()`, stay visible. Turn off captured variables
+where that matters:
 
 ```python
 sentry_sdk.init(dsn=..., include_local_variables=False)                        # sentry-sdk 2
 sentry_sdk.init(dsn=..., data_collection={"stack_frame_variables": False})     # sentry-sdk 3
+rollbar.init(..., locals={"enabled": False})                                   # rollbar 1.5
+elasticapm.Client(..., collect_local_variables="off")                          # elastic-apm 6.26
+raygunprovider.RaygunSender(..., config={"transmit_local_variables": False})   # raygun4py 8.0
 ```
 
 **What you can rely on.** In every 1.x version the error classes, their attributes, and each `field` and

@@ -287,13 +287,15 @@ convenient one:
 - No exception message, log record or `str()` of Aegis contains a key, a data key, a derived key, or
   plaintext. Enforced by a test. The errors of a custom key source are its own, and Aegis does
   not redact them.
-- **Error trackers.** Sentry and similar tools record the local variables of every frame by default.
-  Keys inside Aegis show there as `<redacted>`, in every failing call that a test walks
-  ([ADR-0075](decisions.md#adr-0075-redact-keys-in-every-frame)). Three things stay visible: your
-  plaintext, the variables of your own code, and a custom key source. Its `repr()` also appears in
-  frames of Aegis, so hide its secrets there: a plain `@dataclass` shows every field. To record no
-  variables at all, use `include_local_variables=False` in `sentry_sdk.init()` with `sentry-sdk` 2,
-  or `data_collection={"stack_frame_variables": False}` with `sentry-sdk` 3.
+- **Error trackers.** Many of them record the local variables of every frame by default. Aegis keeps
+  its keys in objects that such a tool cannot read
+  ([ADR-0080](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). A test walks
+  64 failing calls and finds no key. We also gave these calls to Sentry 2.78.0 and 3.1.0, Rollbar
+  1.5.0, Elastic APM 6.26.3 and Raygun 8.0.0, and no report showed one. We did not run other
+  trackers. Three things stay visible: your plaintext, the variables of your own code, and a custom
+  key source. The source also appears in frames of Aegis, and a plain `@dataclass` shows every field.
+  Hiding only its `repr()` is not enough for every tracker.
+  [usage.md § 6](usage.md#6-errors-and-what-to-do-about-each) lists the settings that record no variables.
 - Logging goes through `logging.getLogger("aegis")` with a `NullHandler`. The library never
   configures the host's logging.
 - No blanket `except Exception` anywhere in the library.
