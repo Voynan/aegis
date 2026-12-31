@@ -15,10 +15,9 @@ git-ignored.
 
 ## 1. Next actions
 
-- [ ] Complete the [M8 evidence](#m8--documentation-and-public-review) before M9.
+- [ ] Write the spec and the plans of [M9](#m9--10). The [M8 evidence](#m8--documentation-and-public-review) is complete.
   The [hosted benchmarks](../performance.md#hosted-evidence) met every objective on 2026-12-27.
-  Three later runs missed P13 on slow macOS hosts, so the candidate must be measured again. The
-  [final review](m8-public-review.md) is still open. M0–M6 are complete.
+  Three later runs missed P13 on slow macOS hosts, so the candidate must be measured again. M0–M6 and M8 are complete.
   M7 belongs to V2.
 
 ### Completed prerequisites
@@ -49,7 +48,7 @@ git-ignored.
 | M5 — `rotate` | **done** — 2026-12-20 | — |
 | M6 — CLI | **done** — 2026-12-21 | — |
 | M7 — Django adapter | **moved to V2** (ADR-0034, [v2-django.md](v2-django.md)) | — |
-| M8 — Docs and public review | **in progress** since 2026-12-26 | [Outstanding evidence](#m8--documentation-and-public-review) |
+| M8 — Docs and public review | **done** 2026-12-31 | [Evidence](#m8--documentation-and-public-review) |
 | M9 — 1.0 | not started | M8 |
 
 ## 3. Decisions
@@ -525,8 +524,12 @@ See [v2-django.md](v2-django.md).
   `release.yml` refuse a tag without the frozen file.
 - [x] [Freeze the version 2 vectors](m8-vector-review.md) on 2026-12-30
   ([ADR-0086](../decisions.md#adr-0086-accept-and-freeze-the-version-2-vectors)).
-- [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
-  finding in writing, and confirm that no open finding, public or private, touches the format.
+- [x] Get a [third review](m8-public-review.md#third-round) of the corrections from a model outside the project, and
+  correct its five points.
+- [x] 👤 Review the code and the [reports](m8-public-review.md#the-maintainers-review). Every
+  finding has a written answer, and no open finding, public or private, touches the format.
+- [x] Check the algorithms against the post-quantum guidance of NIST
+  ([ADR-0089](../decisions.md#adr-0089-keep-the-core-symmetric-and-leave-ml-kem-to-key-sources)).
 - [x] [Mutation review](m8-mutation-review.md) of `stream.py`, `envelope.py`,
   `format.py` and `context.py` on 2026-12-26, repeated after ADR-0070, ADR-0072, ADR-0074,
   ADR-0075 and ADR-0080. Tests kill 852 of 863 mutants. All 11 survivors are explained. Five more
@@ -561,6 +564,7 @@ See [v2-django.md](v2-django.md).
 - [ ] The frozen vectors pass against the built wheel and the published one.
 - [ ] `CHANGELOG.md` starting at 1.0.0; README says the library is not independently audited.
 - [ ] Change the classifier in `pyproject.toml` from `1 - Planning` to `5 - Production/Stable`.
+- [ ] Choose the key type of the release tag with the [dates of NIST](../security.md#42-quantum-computers) in mind.
 - [ ] A signed tag on a commit of `main` with its own passed `ci-ok` triggers `release.yml`;
   `pip install aegis-voynan` works on a clean machine on Python 3.11–3.14.
 - [ ] 👤 After 1.0.0, two senior engineers validate the project. Corrections ship as 1.0.x.

@@ -380,18 +380,26 @@ those upstream) and findings that require an already-compromised host.
 
 ## 10. Audit status
 
-**Not audited.** An independent AI agent reviewed the draft format at `fcf4f57`, before the
+**Reviewed in depth, not independently audited.** The maintainer, a professional developer, took part in every stage:
+approved each specification and plan, made each recorded decision and closed each review. The project has more than
+2,300 automated tests, full branch coverage of its cryptographic modules, simulations of crashes and attacks, and
+rounds of review by three AI models. Every finding has a [written answer](dev/m8-public-review.md#answers). No person
+outside the project has reviewed it in full yet.
+
+An independent AI agent reviewed the draft format at `fcf4f57`, before the
 crypto modules existed. The maintainer, who is also the author, was the sole human reviewer of the
 [M2 implementation](dev/m2-implementation-review.md) and the
 [M4 vectors](dev/m4-vector-review.md). He reported three AI reviews for each.
-Before 1.0.0, three AI reviews and the maintainer's own cover the release. Two senior engineers
+Before 1.0.0, the three AI reviews and the [maintainer's own](dev/m8-public-review.md#the-maintainers-review) cover the
+release. Two senior engineers
 whom the maintainer knows validate it afterwards ([ADR-0073](decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)).
 If you need an audited library
 today, see `age` or Tink.
 
 **AI models helped to write the code and to review it.** Claude wrote part of it under the maintainer's
 direction, and the reviews before 1.0.0 come from Claude, GPT and Grok. AI models can share blind spots, so
-their agreement is weaker evidence than that of independent people.
+their agreement is weaker evidence than that of independent people. Outside reviews and reports from real use are
+welcome: § 8 says how to report a vulnerability.
 
 **One maintainer.** Aegis has a single maintainer, so changes to the cryptographic code are
 merged without a second person's approval. They carry the author's written answers to the review
