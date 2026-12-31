@@ -15,10 +15,10 @@ Measure local-key sealing and opening of a 1 KiB payload separately after warm-u
 Next to each call, time `cryptography` alone on the same job: writing or opening a
 real container of one chunk, with the same derivations, the same wrap and the same two
 comparisons. Swap which of the two runs first on every other pair, and take at least
-20,000 pairs per operation. Report the median of the per-pair ratios, and p50 and p99
-of both in microseconds, with the runtime and machine details.
-[P5](../performance.md#3-objectives) sets a target for the ratio and a limit for the
-p50 and p99 of Aegis.
+20,000 pairs per operation. Report the median of the per-pair ratios, the p99 of the
+reference divided by the p99 of Aegis, and p50 and p99 of both in microseconds, with the
+runtime and machine details. [P5](../performance.md#3-objectives) sets a target for both
+ratios and a limit for the p50 of Aegis.
 
 ### NFR-003 — Measure rotation CPU cost
 
