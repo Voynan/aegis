@@ -44,6 +44,7 @@ from ._options import (
     parse_context,
     previous_options,
     primary_options,
+    refuse_journal_name,
     require_file_name,
     single_key,
 )
@@ -111,6 +112,9 @@ def seal(
     Keep the context names, types and values for unseal.
     """
     reject_aliases(src, dst, key_paths(key_env, key_file, key_out=key_out))
+    refuse_journal_name(dst)
+    with option("--key-out"):
+        refuse_journal_name(key_out or "")
     if caller_held != (key_out is not None):
         raise UsageError(field="key", reason="pair")
     context = parse_context(**values)

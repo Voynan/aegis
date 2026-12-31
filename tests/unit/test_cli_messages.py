@@ -346,8 +346,8 @@ def test_message_for_an_unusable_journal(folder, capsys):
     journal.mkdir()
     assert main(["rotate", "sealed", "--key-env", "GOOD"]) == 2
     assert capsys.readouterr().err == (
-        "The .aegis-rotate journal beside the file cannot be used. "
-        "Nothing was changed.\n"
+        "The .aegis-rotate file beside this file is not a journal that rotation "
+        "can use. Nothing was changed.\n"
     )
 
 

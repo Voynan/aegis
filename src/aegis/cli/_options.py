@@ -76,6 +76,12 @@ def require_file_name(path: str) -> None:
         raise UsageError(field="path", reason="file_required")
 
 
+def refuse_journal_name(path: str) -> None:
+    """Rotation owns these names, and would skip or misread a file that has one."""
+    if path.lower().endswith(".aegis-rotate"):
+        raise UsageError(field="dst", reason="reserved")
+
+
 def key_paths(
     key_env: str | None,
     key_file: str | None,

@@ -338,6 +338,24 @@ def test_seal_rejects_directory_spelling(tmp_path, run_cli, args):
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.req("US-020.AC5")
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["plain", "report.aegis-rotate"],
+        ["plain", "report.AEGIS-ROTATE"],
+        ["plain", "out", "--caller-held", "--key-out", "user.aegis-rotate"],
+    ],
+)
+def test_seal_refuses_a_journal_name(tmp_path, run_cli, args):
+    # Rotation would skip such a container and could take a small file for a journal.
+    (tmp_path / "plain").write_bytes(PAYLOAD)
+    result = run_cli("seal", *args, env=ENV if len(args) == 2 else {})
+    assert result.returncode == 2
+    assert b".aegis-rotate" in result.stderr
+    assert [path.name for path in tmp_path.iterdir()] == ["plain"]
+
+
 @pytest.mark.req("US-020.AC3", "US-019.AC2")
 @pytest.mark.parametrize("option", ["--key-in", "--key-file", "--previous-file"])
 def test_directory_spelling_is_not_a_key(tmp_path, run_cli, option):

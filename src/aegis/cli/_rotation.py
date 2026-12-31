@@ -77,21 +77,20 @@ def report_paths(
         yield root
         yield _journal(root)
         return
-    for path, kind, _ in walk(root, include_journals=True):
-        if kind in ("target", "journal"):
+    for path, kind, _ in walk(root):
+        if kind in ("target", "skipped_journal"):
             yield path
 
 
-def walk(
-    root: Path, *, include_journals: bool = False
-) -> Iterator[tuple[Path, str, OSError | None]]:
+def walk(root: Path) -> Iterator[tuple[Path, str, OSError | None]]:
     """Visit a sorted depth-first prefix, without following links."""
     pending = [(root, _is_journal(root))]
     while pending:
         path, journal = pending.pop()
         if journal:
-            if include_journals:
-                yield path, "journal", None
+            # The target comes first and usually removes its journal.
+            if os.path.lexists(path):
+                yield path, "skipped_journal", None
             continue
         try:
             info = os.lstat(path)
@@ -117,6 +116,7 @@ _OUTCOMES = (
     "skipped_non_aegis",
     "skipped_link",
     "skipped_special",
+    "skipped_journal",
     "failures",
 )
 
