@@ -69,6 +69,11 @@ def test_transport(tmp_path, monkeypatch, kind, suffix):
         base64.b64encode(KEK)[:-1],
         base64.b64encode(KEK[:-1]),
         base64.b64encode(KEK) + b"=",
+        base64.b64encode(KEK) + b"A",
+        # The decoder of the standard library skips these characters.
+        base64.b64encode(KEK)[:20] + b"\n" + base64.b64encode(KEK)[20:],
+        base64.b64encode(KEK)[:20] + b"-" + base64.b64encode(KEK)[20:],
+        base64.urlsafe_b64encode(b"\xff" * 3 + KEK[3:]),
     ],
 )
 def test_bad_transport(tmp_path, monkeypatch, value):
@@ -79,8 +84,18 @@ def test_bad_transport(tmp_path, monkeypatch, value):
         path.write_bytes(value)
         monkeypatch.setenv(name, value.decode())
     for source, arg in [(keys.FileKey, path), (keys.EnvKey, name)]:
-        with pytest.raises(errors.ConfigurationError):
+        with pytest.raises(errors.ConfigurationError) as caught:
             source(arg)
+        if value and len(value) > 44:
+            assert caught.value.reason == "encoding"
+
+
+@pytest.mark.req("US-009.AC3")
+def test_equal_rings():
+    ring = keys.BytesKey(KEK, previous=[PREVIOUS])
+    assert ring == keys.BytesKey(KEK, previous=[PREVIOUS])
+    assert ring != keys.BytesKey(PREVIOUS, previous=[KEK])
+    assert ring != keys.BytesKey(KEK)
 
 
 @pytest.mark.req("US-009.AC3")
@@ -103,8 +118,8 @@ def test_lookup_snapshot(tmp_path, monkeypatch, kind):
         previous = [PREVIOUS]
         ring = keys.BytesKey(KEK, previous=previous)
         previous.clear()
-    assert ring._primary == KEK
-    assert ring._lookup(kek_id(PREVIOUS)) == PREVIOUS
+    assert bytes(ring._primary) == KEK
+    assert bytes(ring._lookup(kek_id(PREVIOUS))) == PREVIOUS
     with pytest.raises(errors.UnknownKek) as caught:
         ring._lookup(bytes(16))
     assert caught.value.file_key_id == bytes(16)
@@ -208,8 +223,8 @@ def test_combine_sources(monkeypatch, tmp_path):
     raw = keys.BytesKey(ordered[4])
     ring = keys.BytesKey.from_sources(primary, previous=[file_ring, raw])
     assert ring._key_ids == tuple(kek_id(k) for k in ordered)
-    assert ring._primary == ordered[0]
-    assert all(ring._lookup(kek_id(k)) == k for k in ordered)
+    assert bytes(ring._primary) == ordered[0]
+    assert all(bytes(ring._lookup(kek_id(k))) == k for k in ordered)
     assert all(repr(k) not in repr(ring) for k in ordered)
     old = Vault(key=keys.BytesKey(ordered[3])).seal_bytes(b"old", context={})
     assert Vault(key=ring).unseal_bytes(old, context={}) == b"old"

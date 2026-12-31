@@ -6,7 +6,7 @@ from collections.abc import Generator, Iterator, Sequence
 from dataclasses import dataclass
 from io import SEEK_CUR, SEEK_END, SEEK_SET, RawIOBase, UnsupportedOperation
 from operator import index as to_index
-from typing import TYPE_CHECKING, BinaryIO, cast
+from typing import TYPE_CHECKING, BinaryIO, SupportsBytes, cast
 
 from . import stream
 from .errors import TruncatedFile, UnsealFailed
@@ -138,7 +138,7 @@ class SealedReader(_Reader):
         self,
         src: BinaryIO,
         parts: Generator[bytes, None, Receipt],
-        drawn: Sequence[bytes],
+        drawn: Sequence[SupportsBytes],
     ):
         super().__init__(src)
         self._parts = parts
@@ -173,7 +173,9 @@ class SealedReader(_Reader):
 class UnsealedReader(_Reader):
     """Stream authenticated plaintext, with random access on seekable input."""
 
-    def __init__(self, src: BinaryIO, inputs: tuple[bytes, bytes, bytes]):
+    def __init__(
+        self, src: BinaryIO, inputs: tuple[SupportsBytes, SupportsBytes, bytes]
+    ):
         super().__init__(src)
         self._size: int | None = None
         if getattr(src, "seekable", lambda: False)():

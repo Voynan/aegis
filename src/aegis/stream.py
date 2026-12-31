@@ -1,7 +1,7 @@
-"""Sequential and indexed processing of the v1 STREAM body."""
+"""Sequential and indexed processing of the v2 STREAM body."""
 
 from collections.abc import Iterator
-from typing import BinaryIO
+from typing import BinaryIO, SupportsBytes
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -49,18 +49,18 @@ def write_all(dst: BinaryIO, data: bytes) -> None:
 MAX_CHUNKS = 2**32
 
 
-def _nonce(prefix: bytes, index: int, last: bool) -> bytes:
-    return prefix + index.to_bytes(4, "big") + (b"\x01" if last else b"\x00")
+def _nonce(prefix: SupportsBytes, index: int, last: bool) -> bytes:
+    return bytes(prefix) + index.to_bytes(4, "big") + (b"\x01" if last else b"\x00")
 
 
-def body_cipher(body_key: bytes) -> AESGCM:
+def body_cipher(body_key: SupportsBytes) -> AESGCM:
     """Prepare the cipher that one body uses for all of its chunks."""
-    return AESGCM(body_key)
+    return AESGCM(bytes(body_key))
 
 
 def encrypt_chunk(
     cipher: AESGCM,
-    nonce_prefix: bytes,
+    nonce_prefix: SupportsBytes,
     aad: bytes,
     data: bytes,
     *,
@@ -76,7 +76,7 @@ def encrypt_chunk(
 
 def decrypt_chunk(
     cipher: AESGCM,
-    nonce_prefix: bytes,
+    nonce_prefix: SupportsBytes,
     aad: bytes,
     data: bytes,
     *,
@@ -99,8 +99,8 @@ BLOCK_SIZE = SEGMENT_SIZE + TAG_SIZE
 
 
 def iter_encrypt(
-    body_key: bytes,
-    nonce_prefix: bytes,
+    body_key: SupportsBytes,
+    nonce_prefix: SupportsBytes,
     aad: bytes,
     src: BinaryIO,
     *,
@@ -124,8 +124,8 @@ def iter_encrypt(
 
 
 def iter_decrypt(
-    body_key: bytes,
-    nonce_prefix: bytes,
+    body_key: SupportsBytes,
+    nonce_prefix: SupportsBytes,
     aad: bytes,
     src: BinaryIO,
     *,
@@ -160,8 +160,8 @@ def iter_decrypt(
 
 
 def encrypt(
-    body_key: bytes,
-    nonce_prefix: bytes,
+    body_key: SupportsBytes,
+    nonce_prefix: SupportsBytes,
     aad: bytes,
     src: BinaryIO,
     dst: BinaryIO,
@@ -174,8 +174,8 @@ def encrypt(
 
 
 def decrypt(
-    body_key: bytes,
-    nonce_prefix: bytes,
+    body_key: SupportsBytes,
+    nonce_prefix: SupportsBytes,
     aad: bytes,
     src: BinaryIO,
     dst: BinaryIO,

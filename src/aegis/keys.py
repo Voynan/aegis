@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import base64
 import binascii
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,17 +17,24 @@ from .errors import ConfigurationError, UnknownKek, UsageError
 _T = TypeVar("_T")
 
 
-def without_key(source: _T) -> _T:
-    """Empty a raw or base64 key that was passed instead of a key source (ADR-0075)."""
-    if isinstance(source, (bytes, bytearray, memoryview, str)):
-        return cast(_T, Secret())
-    return source
+def only_source(value: _T) -> _T:
+    """Empty what cannot be a key source. It may be a key, or hold one (ADR-0080)."""
+    if isinstance(value, (_LocalKeys, CallerHeld)) or hasattr(value, "key_id"):
+        return value
+    return cast(_T, Secret())
 
 
-class _Name(str):
-    """A variable name or path. It may be a misplaced key, so reports do not show it."""
+class _Name:
+    """A variable name or path. It may be a misplaced key, so reports cannot read it."""
 
-    __slots__ = ()
+    __slots__ = ("_open",)
+    _open: Callable[[], str]
+
+    def __init__(self, text: str) -> None:
+        self._open = lambda: text
+
+    def __fspath__(self) -> str:
+        return self._open()
 
     def __repr__(self) -> str:
         return "<redacted>"
@@ -41,29 +47,33 @@ def _name(value: object) -> _Name:
     return _Name(value if isinstance(value, str) else "")
 
 
+def _is_weak(key: Secret) -> bool:
+    printable = all(32 <= value <= 126 for value in bytes(key))
+    return printable or len(set(bytes(key))) < 16
+
+
 @dataclass(frozen=True, repr=False)
 class _LocalKeys:
-    _primary: bytes
-    _by_id: Mapping[bytes, bytes]
+    _primary: Secret
+    _by_id: Mapping[bytes, Secret]
 
-    def __init__(self, keys: Sequence[bytes]) -> None:
+    def __init__(self, keys: Sequence[Secret]) -> None:
         for key in keys:
             if len(key) != 32:
                 raise ConfigurationError(field="key", reason="length")
-            if all(32 <= value <= 126 for value in key) or len(set(key)) < 16:
+            if _is_weak(key):
                 raise ConfigurationError(field="key", reason="entropy")
-        if len(set(keys)) != len(keys):
+        by_id = {kek_id(key): key for key in keys}
+        if len(by_id) != len(keys):
             raise ConfigurationError(field="key", reason="duplicate")
         object.__setattr__(self, "_primary", keys[0])
-        object.__setattr__(
-            self, "_by_id", MappingProxyType({kek_id(k): k for k in keys})
-        )
+        object.__setattr__(self, "_by_id", MappingProxyType(by_id))
 
     @property
     def _key_ids(self) -> tuple[bytes, ...]:
         return tuple(self._by_id)
 
-    def _lookup(self, key_id: bytes) -> bytes:
+    def _lookup(self, key_id: bytes) -> Secret:
         try:
             return self._by_id[key_id]
         except KeyError:
@@ -83,10 +93,10 @@ class BytesKey(_LocalKeys):
     """
 
     def __init__(self, primary: bytes, previous: Sequence[bytes] = ()) -> None:
-        # Rebound one by one: no later error finds a key in these variables (ADR-0075).
-        primary = redact(primary)
-        previous = [*map(redact, previous)]
-        super().__init__((primary, *previous))
+        # Emptied one by one: no later error finds a key in these variables (ADR-0080).
+        primary, keys = b"", [redact(primary)]
+        previous, keys = (), [*keys, *map(redact, previous)]
+        super().__init__(keys)
 
     @classmethod
     def from_sources(
@@ -99,28 +109,30 @@ class BytesKey(_LocalKeys):
         Raises:
             ConfigurationError: A key occurs in more than one ring.
         """
-        primary = without_key(primary)
-        previous = [*map(without_key, previous)]
+        primary = only_source(primary)
+        previous = [*map(only_source, previous)]
         keys = [key for ring in (primary, *previous) for key in ring._by_id.values()]
-        return cls(keys[0], previous=keys[1:])
+        return cls(bytes(keys[0]), previous=[*map(bytes, keys[1:])])
 
 
 def _decode(encoded: Secret) -> Secret:
+    # The functions of base64 are written in Python, so their frames would show a key.
     try:
-        raw = Secret(base64.b64decode(encoded, validate=True))
-    except (binascii.Error, ValueError):
+        raw = Secret(binascii.a2b_base64(bytes(encoded)))
+    except binascii.Error:
         raise ConfigurationError(field="key", reason="encoding") from None
-    if base64.b64encode(raw) != encoded:
+    # Decoding skips characters outside the alphabet. This refuses all of them.
+    if Secret(binascii.b2a_base64(bytes(raw), newline=False)) != encoded:
         raise ConfigurationError(field="key", reason="encoding")
     return raw
 
 
-def _env_key(name: str) -> Secret:
+def _env_key(name: _Name) -> Secret:
     # Checked first, because a KeyError would carry the name.
-    if name not in os.environ:
+    if os.fspath(name) not in os.environ:
         raise ConfigurationError(field="key", reason="missing")
     # A UnicodeEncodeError would carry the text. _decode refuses the "?" instead.
-    return _decode(Secret(os.environ[name].encode("ascii", "replace")))
+    return _decode(Secret(os.environ[os.fspath(name)].encode("ascii", "replace")))
 
 
 class EnvKey(_LocalKeys):
@@ -131,12 +143,12 @@ class EnvKey(_LocalKeys):
     """
 
     def __init__(self, primary: str, previous: Sequence[str] = ()) -> None:
-        primary = _name(primary)
-        previous = [*map(_name, previous)]
-        super().__init__([*map(_env_key, (primary, *previous))])
+        primary, names = "", [_name(primary)]
+        previous, names = (), [*names, *map(_name, previous)]
+        super().__init__([*map(_env_key, names)])
 
 
-def _file_key(path: str | os.PathLike[str]) -> Secret:
+def _file_key(path: _Name) -> Secret:
     encoded = None
     with suppress(OSError), Path(path).open("rb") as source:
         # 44 base64 characters, optional CRLF, and one byte to detect excess.
@@ -144,8 +156,8 @@ def _file_key(path: str | os.PathLike[str]) -> Secret:
     # The OSError carries the path, so it must not become the context of this error.
     if encoded is None:
         raise ConfigurationError(field="key", reason="unreadable")
-    ending = b"\r\n" if encoded.endswith(b"\r\n") else b"\n"
-    return _decode(Secret(encoded.removesuffix(ending)))
+    ending = b"\r\n" if bytes(encoded).endswith(b"\r\n") else b"\n"
+    return _decode(Secret(bytes(encoded).removesuffix(ending)))
 
 
 class FileKey(_LocalKeys):
@@ -160,9 +172,9 @@ class FileKey(_LocalKeys):
         primary: str | os.PathLike[str],
         previous: Sequence[str | os.PathLike[str]] = (),
     ) -> None:
-        primary = _name(primary)
-        previous = [*map(_name, previous)]
-        super().__init__([*map(_file_key, (primary, *previous))])
+        primary, paths = "", [_name(primary)]
+        previous, paths = (), [*paths, *map(_name, previous)]
+        super().__init__([*map(_file_key, paths)])
 
 
 @dataclass(frozen=True)

@@ -23,7 +23,7 @@ from .keys import (
     FileKey,
     KeySource,
     _LocalKeys,
-    without_key,
+    only_source,
 )
 from .readers import Receipt, SealedReader, UnsealedReader
 
@@ -90,7 +90,7 @@ class Vault:
     _source: _Source
 
     def __init__(self, *, key: _Source) -> None:
-        key = without_key(key)
+        key = only_source(key)
         if not isinstance(key, (_LocalKeys, CallerHeld)):
             if _provider_id(getattr(key, "key_id", None)) is None:
                 raise ConfigurationError(field="key_id", reason="invalid")
@@ -127,7 +127,7 @@ class Vault:
                 return key
 
     def _header(
-        self, dek: bytes, salt: bytes, commitment: bytes, tag: bytes
+        self, dek: envelope.Secret, salt: bytes, commitment: bytes, tag: bytes
     ) -> fmt.Header:
         source = self._source
         if isinstance(source, CallerHeld):
@@ -139,7 +139,7 @@ class Vault:
             core = fmt.Core(2, salt, commitment, tag, size)
         return fmt.Header(core, self._wrap_record(core, dek))
 
-    def _wrap_record(self, core: fmt.Core, dek: bytes) -> fmt.CustodyRecord:
+    def _wrap_record(self, core: fmt.Core, dek: envelope.Secret) -> fmt.CustodyRecord:
         source = self._source
         if isinstance(source, CallerHeld):
             raise UsageError(field="key", reason="custody")
@@ -156,7 +156,7 @@ class Vault:
         raise UsageError(field="payload", reason="invalid_wrap")
 
     def _seal_parts(
-        self, src: BinaryIO, canonical: bytes, dek: bytes, salt: bytes
+        self, src: BinaryIO, canonical: bytes, dek: envelope.Secret, salt: bytes
     ) -> Generator[bytes, None, Receipt]:
         keys = envelope.schedule(dek, salt)
         digest = context_hash(canonical)
@@ -195,7 +195,7 @@ class Vault:
 
     def _open_body(
         self, src: BinaryIO, *, context: _Context, key: envelope.Secret | None
-    ) -> tuple[bytes, bytes, bytes]:
+    ) -> tuple[envelope.Secret, envelope.Secret, bytes]:
         canonical = canonicalize(context)
         caller = isinstance(self._source, CallerHeld)
         if caller and (key is None or len(key) != 32):
@@ -212,7 +212,9 @@ class Vault:
         envelope.check_context(tag, header.core.context_tag)
         return keys.body_key, keys.nonce_prefix, _body_aad(header.core, digest)
 
-    def _recover(self, header: fmt.Header, key: bytes | None) -> bytes:
+    def _recover(
+        self, header: fmt.Header, key: envelope.Secret | None
+    ) -> envelope.Secret:
         source, record = self._source, header.record
         if record is None or isinstance(source, CallerHeld):
             if record is None and key is not None:
@@ -263,9 +265,9 @@ class Vault:
             TruncatedFile: The body ends early.
             UnsealFailed: A chunk failed authentication.
         """
-        key = _caller_key(key)
+        key, held = None, _caller_key(key)
         source, target = _streams(src, dst)
-        inputs = self._open_body(source, context=context, key=key)
+        inputs = self._open_body(source, context=context, key=held)
         stream.decrypt(*inputs, source, target)
 
     def _rotation(self) -> rotation._Rotation:
@@ -331,9 +333,9 @@ class Vault:
         self, blob: bytes, *, context: _Context, key: bytes | None = None
     ) -> bytes:
         """Recover an in-memory plaintext with the same errors as unseal."""
-        key = _caller_key(key)
-        dst = BytesIO()
-        self.unseal(BytesIO(blob), dst, context=context, key=key)
+        key, held = None, _caller_key(key)
+        src, dst = BytesIO(blob), BytesIO()
+        stream.decrypt(*self._open_body(src, context=context, key=held), src, dst)
         return dst.getvalue()
 
     def unseal_to_path(
@@ -352,10 +354,10 @@ class Vault:
             OSError: A file operation failed. A directory sync error occurs
                 after the destination has already been replaced.
         """
-        key = _caller_key(key)
+        key, held = None, _caller_key(key)
         destination = disk.require_file(path)
         source = _binary(src)
-        inputs = self._open_body(source, context=context, key=key)
+        inputs = self._open_body(source, context=context, key=held)
         pending: Path | None = None
         try:
             with NamedTemporaryFile(
@@ -373,7 +375,7 @@ class Vault:
         disk.sync_directory(destination.parent)
 
     def _start_seal(
-        self, src: BinaryIO, canonical: bytes, held: list[bytes]
+        self, src: BinaryIO, canonical: bytes, held: list[envelope.Secret]
     ) -> Generator[bytes, None, Receipt]:
         dek, salt = envelope.Secret(urandom(32)), urandom(32)
         if isinstance(self._source, CallerHeld):
@@ -387,7 +389,7 @@ class Vault:
             UsageError: The context is invalid. Stream and wrapping errors
                 surface when the caller reads.
         """
-        held: list[bytes] = []
+        held: list[envelope.Secret] = []
         source = _binary(src)
         parts = self._start_seal(source, canonicalize(context), held)
         return SealedReader(source, parts, held)
@@ -401,7 +403,7 @@ class Vault:
             AegisError: Same errors as unseal. Seekable streams authenticate
                 the final chunk at open. Other chunks are checked on read.
         """
-        key = _caller_key(key)
+        key, held = None, _caller_key(key)
         source = _binary(src)
-        inputs = self._open_body(source, context=context, key=key)
+        inputs = self._open_body(source, context=context, key=held)
         return UnsealedReader(source, inputs)
