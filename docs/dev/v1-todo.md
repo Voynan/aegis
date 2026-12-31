@@ -538,6 +538,8 @@ See [v2-django.md](v2-django.md).
   both, with P11 as [ADR-0071](../decisions.md#adr-0071-measure-p11-against-cryptography) defines
   it. P1 sealing passed by only 0.3 points on Ubuntu, so M9 checks the candidate again.
   With every correction in place, the run of 2026-12-30 met five on both and missed P13 on macOS, with 54.8 ms.
+- [x] Load only the modules that an import needs
+  ([ADR-0087](../decisions.md#adr-0087-load-only-the-modules-that-an-import-needs)), a third less time locally.
 - [x] Re-verified GIL release at the `cryptography` floor on 2026-12-26. Raw
   AES-GCM did not run in parallel at 44.0.0, so
   [ADR-0069](../decisions.md#adr-0069-raise-the-cryptography-floor-to-500) raised

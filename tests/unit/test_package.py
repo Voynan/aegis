@@ -165,6 +165,18 @@ def test_public_surface_imports():
 
 
 @pytest.mark.req("US-013.AC1")
+def test_import_loads_no_module_that_it_does_not_need():
+    code = (
+        "import sys; before = set(sys.modules); import aegis; "
+        "print(sorted({'logging', 'tempfile'} & (set(sys.modules) - before)))"
+    )
+    out = subprocess.run(  # noqa: S603 — fixed interpreter command
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert out.stdout.strip() == "[]"
+
+
+@pytest.mark.req("US-013.AC1")
 def test_reader_hints_are_resolvable():
     from typing import get_type_hints
 

@@ -299,8 +299,7 @@ convenient one:
   give to `CallerHeld.read_key()`, and a custom key source. The source also appears in frames of Aegis,
   and a plain `@dataclass` shows every field. Hiding only its `repr()` is not enough for every tracker.
   [usage.md § 6](usage.md#6-errors-and-what-to-do-about-each) lists the settings that record no variables.
-- Logging goes through `logging.getLogger("aegis")` with a `NullHandler`. The library never
-  configures the host's logging.
+- Aegis writes no log records and never configures the host's logging.
 - No blanket `except Exception` anywhere in the library.
 
 ## 8. Reporting a vulnerability
