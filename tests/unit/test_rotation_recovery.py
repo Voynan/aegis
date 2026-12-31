@@ -3,6 +3,7 @@
 import os
 from hashlib import sha256
 from io import BytesIO
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -218,6 +219,85 @@ def test_missing_and_looping_links(tmp_path, kind):
     with pytest.raises(OSError):  # noqa: PT011 - the class of a loop varies by system
         Vault(key=BytesKey(OLD)).rotate(path)
     assert list(tmp_path.iterdir()) == entries
+
+
+@pytest.mark.req("US-016.AC2")
+@pytest.mark.parametrize("case", ["none", "old", "new", "damaged"])
+def test_deleted_journal_cannot_come_back(rotation, monkeypatch, case):
+    # A journal that returns after a power cut can restore the old record.
+    path, journal, vault, _, after = rotation
+    if case == "none":
+        journal.unlink()
+    elif case != "old":
+        path.write_bytes(after)
+    if case == "damaged":
+        damage(journal, "checksum")
+    events = []
+    unlink, sync_directory = Path.unlink, disk.sync_directory
+
+    def observe_unlink(name):
+        events.append(("unlink", name))
+        unlink(name)
+
+    def observe_directory(name):
+        events.append(("sync", name))
+        sync_directory(name)
+
+    monkeypatch.setattr(Path, "unlink", observe_unlink)
+    monkeypatch.setattr(disk, "sync_directory", observe_directory)
+    vault.rotate(path)
+    deleted = [i for i, event in enumerate(events) if event == ("unlink", journal)]
+    assert len(deleted) == (2 if case == "old" else 1)
+    assert all(events[i + 1 : i + 2] == [("sync", path.parent)] for i in deleted)
+
+
+@pytest.mark.req("US-016.AC9")
+@pytest.mark.parametrize(
+    ("fault", "at"),
+    [
+        *product(["cut", "zeros"], [0, 1, 8, 14, 15, 16, 17, 18, 30, 84, 115]),
+        ("lost start", 16),
+        ("lost start", 100),
+    ],
+)
+def test_unfinished_journal_is_recognized(rotation, fault, at):
+    path, journal, vault, _, after = rotation
+    path.write_bytes(after)
+    data = journal.read_bytes()
+    if fault == "cut":
+        data = data[:at]
+    elif fault == "zeros":
+        data = data[:at] + bytes(len(data) - at)
+    else:
+        data = bytes(at) + data[at:]
+    journal.write_bytes(data)
+    result = vault.rotate(path)
+    assert result == RotationResult(outcome="already_current", recovered=False)
+    assert not journal.exists()
+
+
+@pytest.mark.req("US-016.AC9")
+@pytest.mark.parametrize("record", ["old", "new", "torn"])
+@pytest.mark.parametrize("content", ["container", "text", "key", "other label"])
+def test_other_file_under_the_journal_name(rotation, content, record):
+    path, journal, vault, before, after = rotation
+    path.write_bytes(
+        {"old": before, "new": after, "torn": after[:138] + before[138:]}[record]
+    )
+    journal.write_bytes(
+        {
+            "container": vault.seal_bytes(b"another file", context={}),
+            "text": b"a note",
+            "key": NEW,
+            "other label": b"aegis-rotate-v2\0" + bytes(100),
+        }[content]
+    )
+    original, other = path.read_bytes(), journal.read_bytes()
+    with pytest.raises(UsageError) as exc:
+        vault.rotate(path)
+    assert (exc.value.field, exc.value.reason) == ("path", "journal")
+    assert path.read_bytes() == original
+    assert journal.read_bytes() == other
 
 
 def damage(journal, kind):

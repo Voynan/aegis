@@ -44,11 +44,21 @@ def _load_journal(path: Path) -> bytes | None:
     with path.open("rb") as backup:
         data = backup.read(limit + 1)
     if len(data) < _OVERHEAD or sha256(data[:-32]).digest() != data[-32:]:
+        # A crash can cut a journal or leave zeros in it. Anything else that does not
+        # start as one is another file, which rotation must not delete (ADR-0082).
+        if not _LABEL.startswith(data[: len(_LABEL)].rstrip(b"\0")):
+            raise UsageError(field="path", reason="journal")
         return b""
     size = len(data) - _OVERHEAD
     if not size or not data.startswith(_LABEL + size.to_bytes(2, "big")):
         raise UsageError(field="path", reason="journal")
     return data[len(_LABEL) + 2 : -32]
+
+
+def _discard(journal: Path) -> None:
+    # A journal that comes back after a power cut could undo the rotation.
+    journal.unlink()
+    disk.sync_directory(journal.parent)
 
 
 def _write_record(target: BinaryIO, record: bytes) -> None:
@@ -76,7 +86,7 @@ def _commit(target: BinaryIO, journal: Path, old: bytes, new: bytes) -> None:
         os.close(fd)
     disk.sync_directory(journal.parent)
     _write_record(target, new)
-    journal.unlink()
+    _discard(journal)
 
 
 @dataclass(frozen=True, repr=False)
@@ -165,7 +175,7 @@ class _Rotation:
             _write_record(target, saved)
         else:
             disk.sync(target.fileno())
-        journal.unlink()
+        _discard(journal)
         return header, dek
 
     def in_place(
@@ -186,7 +196,7 @@ class _Rotation:
                 outcome, selected = self.prepare(header)
                 # The record on disk opened, so a damaged journal has no more use.
                 if saved is not None and header.record is not None:
-                    journal.unlink()
+                    _discard(journal)
             if outcome == "rotated":
                 old = header.to_bytes()[fmt.RECORD_OFFSET :]
                 new = _encode_header(selected)[fmt.RECORD_OFFSET :]
