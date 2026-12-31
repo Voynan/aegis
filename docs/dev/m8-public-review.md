@@ -7,14 +7,19 @@ No invitation was sent. One outside comment covers an earlier `stream.py`
 
 | Reviewer | Tool | Effort | Status | Format | Release |
 | --- | --- | --- | --- | --- | --- |
-| Claude Opus 5.6 | Claude Code | max | report received 2026-12-27 | publish after fixes | publish after fixes |
-| GPT 6.3 Astra | Codex | high, by token limit | report received 2026-12-27 | publish after clarifying the text | do not publish |
-| Grok 4.7 | Grok | not recorded | report received 2026-12-27 | publish | publish after fixes |
+| Claude Opus 5.6 | Claude Code | max | [report](v1-review-claude.md) of 2026-12-27 | publish after fixes | publish after fixes |
+| GPT 6.3 Astra | Codex | high, by token limit | [report](v1-review-gpt.md) of 2026-12-27 | publish after clarifying the text | do not publish |
+| Grok 4.7 | Grok | not recorded | [report](v1-review-grok.md) of 2026-12-27 | publish | publish after fixes |
 | Kaio Vinícios, maintainer | — | — | pending | — | — |
 
 Each model got the [same prompt](v1-review-prompt.md) and no access to the other reports. The
 GPT report could not confirm its own model name or effort, so both come from the maintainer. All
-23 findings are [answered](#answers). The reports are not in Git.
+23 findings are [answered](#answers), and the [consolidated report](v1-review-consolidated.md) shows how
+each one was checked.
+
+**The reports were published on 2026-12-30, after every correction was on `main`.** They describe the
+commit that each one names, not the current code. The six reports of the reviewers are as received, except for
+one path of a temporary folder. The two consolidated ones got a note at the top.
 
 ## Scope
 
@@ -61,12 +66,13 @@ and no report of either round.
 
 | Reviewer | Tool | Effort | Status | Format | Release |
 | --- | --- | --- | --- | --- | --- |
-| Claude Opus 5.6 | Claude Code | max | complete, 2026-12-30 | publish | publish after fixes |
-| GPT 6.3 Astra | Codex 0.180.0 | xhigh | **partial**, 2026-12-30 | publish after fixes to the text | **do not publish** |
-| Grok 4.7 | Grok Build 2.0.21 | xhigh, its highest | complete, 2026-12-30 | publish | publish |
+| Claude Opus 5.6 | Claude Code | max | [complete](v1-review-2-claude.md), 2026-12-30 | publish | publish after fixes |
+| GPT 6.3 Astra | Codex 0.180.0 | xhigh | [**partial**](v1-review-2-gpt.md), 2026-12-30 | publish after fixes to the text | **do not publish** |
+| Grok 4.7 | Grok Build 2.0.21 | xhigh, its highest | [complete](v1-review-2-grok.md), 2026-12-30 | publish | publish |
 | Kaio Vinícios, maintainer | — | — | pending | — | — |
 
-The verdicts are about the commit below, before the [corrections](#answers). No external model has read the
+The [consolidated report](v1-review-2-consolidated.md) joins the findings. The verdicts are about the commit
+below, before the [corrections](#answers). No external model has read the
 corrected code.
 
 **The three decoders agree.** Each model wrote a decoder from the text of the format alone. All three

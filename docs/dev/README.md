@@ -18,4 +18,4 @@ The [M8 mutation review](m8-mutation-review.md) accounts for all four modules of
 The [benchmark results](../performance.md#hosted-evidence) met every objective on 2026-12-27.
 Two later runs missed the import time on macOS. The
 [final review record](m8-public-review.md) identifies the remaining M8 work. Its three AI
-reviewers use the [same prompt](v1-review-prompt.md).
+reviewers used the [same prompt](v1-review-prompt.md) in each round, and all eight reports are here.
