@@ -28,6 +28,21 @@ def test_material_floor(bad):
 
 
 @pytest.mark.req("US-009.AC1")
+@pytest.mark.parametrize(
+    ("last", "text"), [(b"\x1f", False), (b" ", True), (b"~", True), (b"\x7f", False)]
+)
+def test_limits_of_printable_text(last, text):
+    # A passphrase of 32 characters is not a key. One other byte is enough.
+    key = bytes(range(33, 64)) + last
+    if not text:
+        assert len(keys.BytesKey(key)._key_ids) == 1
+        return
+    with pytest.raises(errors.ConfigurationError) as caught:
+        keys.BytesKey(key)
+    assert caught.value.reason == "entropy"
+
+
+@pytest.mark.req("US-009.AC1")
 @pytest.mark.parametrize("previous", [[KEK], [PREVIOUS, PREVIOUS]])
 def test_material_duplicates(previous):
     with pytest.raises(errors.ConfigurationError):
@@ -37,7 +52,8 @@ def test_material_duplicates(previous):
 @pytest.mark.req("US-009.AC2", "US-004.AC4")
 @pytest.mark.parametrize("kind", ["file", "env"])
 @pytest.mark.parametrize(
-    "suffix", [b"", b"\n", b"\r\n", b"\r", b"\n\n", b" ", b"!", b"\xff"]
+    "suffix",
+    [b"", b"\n", b"\r\n", b"\r", b"\n\n", b"\r\nX", b" ", b"!", b"\xff"],
 )
 def test_transport(tmp_path, monkeypatch, kind, suffix):
     value = base64.b64encode(KEK) + suffix

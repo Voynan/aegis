@@ -11,6 +11,7 @@ import sys
 from contextlib import contextmanager, suppress
 from io import BytesIO, TextIOWrapper
 from pathlib import Path
+from threading import Thread
 
 import click
 import pytest
@@ -545,6 +546,38 @@ def test_new_key_reaches_the_disk_before_rotation(
         assert path.read_bytes() == before
     else:
         assert vault.unseal_bytes(path.read_bytes(), context={}) == b"data"
+
+
+@pytest.mark.req("US-021.AC5")
+def test_new_key_behind_a_link(rotation, syncs):
+    # The key is in the folder of the real file, and only that folder can lose it.
+    path, folder, _ = rotation
+    link = path.with_name("link.key")
+    try:
+        link.symlink_to(folder / "new.key")
+    except OSError:
+        pytest.skip("symbolic links unavailable")
+    seen = syncs(folder / "new.key", folder, path.parent)
+    command = ["rotate", str(path), "--key-file", str(link)]
+    assert main([*command, "--previous-file", str(folder / "old.key")]) == 0
+    assert [name for name, _ in seen] == ["new.key"] + ["keys"] * POSIX
+
+
+@pytest.mark.req("US-021.AC5")
+@pytest.mark.skipif(not POSIX, reason="needs a named pipe")
+def test_rotation_with_a_key_from_a_named_pipe(rotation):
+    # The pipe gives the key once. A second open would wait for ever.
+    path, folder, vault = rotation
+    pipe = folder / "pipe"
+    os.mkfifo(pipe)
+    command = [sys.executable, "-m", "aegis.cli", "rotate", str(path)]
+    command += ["--key-file", str(pipe)]
+    command += ["--previous-file", str(folder / "old.key")]
+    key = (folder / "new.key").read_bytes()
+    Thread(target=pipe.write_bytes, args=[key], daemon=True).start()
+    done = subprocess.run(command, capture_output=True, check=False, timeout=10)  # noqa: S603
+    assert (done.returncode, done.stderr) == (0, b"")
+    assert vault.unseal_bytes(path.read_bytes(), context={}) == b"data"
 
 
 @pytest.mark.req("US-021.AC5")

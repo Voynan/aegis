@@ -96,6 +96,8 @@ def test_rewrap_rejects_record(rotating_kms, fault, error, reason):
         assert exc.value is outage
     else:
         assert exc.value.reason == reason
+    if error is UsageError:
+        assert exc.value.field == {"capacity": "key", "invalid_wrap": "payload"}[reason]
     assert src.tell() == 187
     assert dst.getvalue() == b""
 

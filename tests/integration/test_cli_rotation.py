@@ -297,6 +297,20 @@ def test_remaining_journal_names_are_reported(tmp_path, run_cli):
 
 
 @pytest.mark.req("US-021.AC3")
+def test_dangling_link_with_a_journal_name(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("AEGIS_MASTER_KEY", RING["AEGIS_MASTER_KEY"])
+    link = tmp_path / "gone.aegis-rotate"
+    try:
+        link.symlink_to(tmp_path / "missing")
+    except OSError:
+        pytest.skip("symbolic links unavailable")
+    assert main(["rotate", str(tmp_path), "--recursive"]) == 0
+    entry, counts = capsys.readouterr().out.splitlines()
+    assert entry == f"skipped_journal recovered=no path={str(link)!a}"
+    assert summary(counts)["skipped_journal"] == 1
+
+
+@pytest.mark.req("US-021.AC3")
 @pytest.mark.parametrize("link_root", [True, False])
 def test_rotate_special_entries_links(tmp_path, run_cli, link_root):
     tree = tmp_path / "tree"

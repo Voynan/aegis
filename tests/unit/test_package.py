@@ -1,6 +1,7 @@
 """The package itself: its version and what `import aegis` costs."""
 
 import dataclasses
+import inspect
 import subprocess
 import sys
 from importlib import metadata, resources
@@ -8,6 +9,8 @@ from importlib import metadata, resources
 import pytest
 
 import aegis
+
+_RESULTS = ("Receipt", "FileInfo", "RotationResult")
 
 
 @pytest.mark.req("US-001.AC1")
@@ -193,10 +196,98 @@ def test_stream_hints_are_resolvable():
 
 
 @pytest.mark.req("US-013.AC1")
-@pytest.mark.parametrize("name", ["Receipt", "FileInfo", "RotationResult"])
+@pytest.mark.parametrize("name", _RESULTS)
 def test_results_are_keyword_only(name):
     result = getattr(aegis, name)
     values = {field.name: 1 for field in dataclasses.fields(result)}
     assert result(**values) == result(**values)
     with pytest.raises(TypeError):
         result(*values.values())
+
+
+_PUBLIC = {
+    "inspect": "(src)",
+    "Vault": "(*, key, check_wraps=True)",
+    "Vault.generate_kek": "()",
+    "Vault.seal": "(self, src, dst, *, context)",
+    "Vault.unseal": "(self, src, dst, *, context, key=None)",
+    "Vault.seal_bytes": "(self, data, *, context)",
+    "Vault.unseal_bytes": "(self, blob, *, context, key=None)",
+    "Vault.unseal_to_path": "(self, src, path, *, context, key=None)",
+    "Vault.sealed": "(self, src, *, context)",
+    "Vault.unsealed": "(self, src, *, context, key=None)",
+    "Vault.rewrap": "(self, src, dst)",
+    "Vault.rotate": "(self, path)",
+    "BytesKey": "(primary, previous=())",
+    "BytesKey.from_sources": "(primary, previous=())",
+    "EnvKey": "(primary, previous=())",
+    "FileKey": "(primary, previous=())",
+    "CallerHeld": "()",
+    "CallerHeld.read_key": "(path)",
+    "KeySource.wrap": "(self, dek, aad)",
+    "KeySource.unwrap": "(self, key_id, payload, aad)",
+    "SealedReader.chunks": "(self, size=65536)",
+    "SealedReader.close": "(self)",
+    "SealedReader.readable": "(self)",
+    "SealedReader.readinto": "(self, buffer, /)",
+    "UnsealedReader.chunks": "(self, size=65536)",
+    "UnsealedReader.close": "(self)",
+    "UnsealedReader.readable": "(self)",
+    "UnsealedReader.readinto": "(self, buffer, /)",
+    "UnsealedReader.seekable": "(self)",
+    "UnsealedReader.tell": "(self)",
+    "UnsealedReader.seek": "(self, offset, whence=0)",
+    "KeyMismatch": "(*, reason)",
+    "UnknownKek": "(*, file_key_id, available_key_ids, file_custody=None)",
+}
+# Aegis alone builds these. Their fields are public and their constructors are not.
+_BUILT_BY_AEGIS = (aegis.SealedReader, aegis.UnsealedReader, aegis.KeySource)
+
+
+def _shape(value):
+    """The names, kinds and defaults that a caller depends on, without types."""
+    signature = inspect.signature(value)
+    bare = [
+        parameter.replace(annotation=parameter.empty)
+        for parameter in signature.parameters.values()
+    ]
+    return str(inspect.Signature(bare))
+
+
+@pytest.mark.req("US-013.AC1")
+def test_public_signatures():
+    found = {"inspect": _shape(aegis.inspect)}
+    for name in aegis.__all__:
+        value = getattr(aegis, name)
+        if name in ("KeyMismatch", "UnknownKek"):  # A key source raises these.
+            found[name] = _shape(value)
+        if not isinstance(value, type) or issubclass(value, aegis.AegisError):
+            continue
+        if value.__module__ in ("aegis.vault", "aegis.keys", "aegis.readers"):
+            if value not in _BUILT_BY_AEGIS and name not in _RESULTS:
+                found[name] = _shape(value)
+            for base in value.__mro__:
+                if base.__module__.startswith("aegis."):
+                    for method in vars(base):
+                        member = getattr(value, method)
+                        if method[0] != "_" and callable(member):
+                            found[f"{name}.{method}"] = _shape(member)
+    assert found == _PUBLIC
+
+
+@pytest.mark.req("US-013.AC1")
+@pytest.mark.parametrize(
+    "value",
+    [
+        aegis.Vault(key=aegis.CallerHeld()),
+        aegis.CallerHeld(),
+        aegis.BytesKey(bytes(range(32))),
+        aegis.Receipt(size=1, algorithm="", version=2, key=None, key_id=None),
+    ],
+    ids=lambda value: type(value).__name__,
+)
+def test_shared_objects_are_frozen(value):
+    names = [field.name for field in dataclasses.fields(value)] or ["anything"]
+    for name in names:
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            setattr(value, name, None)

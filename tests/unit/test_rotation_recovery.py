@@ -137,6 +137,8 @@ def test_reconcile_preserves_failures(rotation, case, error, reason):
     assert exc.value.reason == reason
     if case == "neither":
         assert exc.value.field == "payload_len"
+    if reason == "journal":
+        assert exc.value.field == "path"
     assert path.read_bytes() == original
     assert journal.read_bytes() == backup
 
@@ -278,7 +280,9 @@ def test_unfinished_journal_is_recognized(rotation, fault, at):
 
 @pytest.mark.req("US-016.AC9")
 @pytest.mark.parametrize("record", ["old", "new", "torn"])
-@pytest.mark.parametrize("content", ["container", "text", "key", "other label"])
+@pytest.mark.parametrize(
+    "content", ["container", "text", "key", "other label", "same start"]
+)
 def test_other_file_under_the_journal_name(rotation, content, record):
     path, journal, vault, before, after = rotation
     path.write_bytes(
@@ -290,6 +294,7 @@ def test_other_file_under_the_journal_name(rotation, content, record):
             "text": b"a note",
             "key": NEW,
             "other label": b"aegis-rotate-v2\0" + bytes(100),
+            "same start": b"aegisX",
         }[content]
     )
     original, other = path.read_bytes(), journal.read_bytes()
@@ -386,7 +391,7 @@ def test_reconcile_non_file_sibling(tmp_path):
     path.write_bytes(before)
     with pytest.raises(UsageError) as exc:
         vault.rotate(path)
-    assert exc.value.reason == "journal"
+    assert (exc.value.field, exc.value.reason) == ("path", "journal")
     assert path.read_bytes() == before
     assert journal.is_dir()
 
@@ -518,3 +523,34 @@ def test_journal_descriptor_closed_on_open_failure(rotation, monkeypatch):
     assert vault.rotate(path) == RotationResult(outcome="rotated", recovered=False)
     assert path.read_bytes() == after
     assert not journal.exists()
+
+
+@pytest.mark.req("US-016.AC3")
+def test_largest_torn_record(tmp_path, filling_kms):
+    service = filling_kms(4078)
+    vault = Vault(key=service)
+    before = vault.seal_bytes(DATA, context=CTX)
+    old = before[105 : 105 + 4096]
+    service.key_id = b"R" * 16
+    path = tmp_path / "asset"
+    path.write_bytes(before[:105] + bytes(2048) + before[105 + 2048 :])
+    journal = tmp_path / "asset.aegis-rotate"
+    journal.write_bytes(journal_bytes(old))
+    assert vault.rotate(path) == RotationResult(outcome="rotated", recovered=True)
+    after = path.read_bytes()
+    assert after[105:121] == service.key_id
+    assert after[:105] + old + after[105 + 4096 :] == before
+    assert vault.unseal_bytes(after, context=CTX) == DATA
+    assert not journal.exists()
+
+
+@pytest.mark.req("US-016.AC3")
+def test_complete_journal_without_a_record(rotation):
+    path, journal, vault, before, _ = rotation
+    empty = journal_bytes(b"")
+    journal.write_bytes(empty)
+    with pytest.raises(UsageError) as caught:
+        vault.rotate(path)
+    assert (caught.value.field, caught.value.reason) == ("path", "journal")
+    assert path.read_bytes() == before
+    assert journal.read_bytes() == empty
