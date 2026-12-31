@@ -1,6 +1,7 @@
 """Pull reader trust boundaries and final-block validation."""
 
 from io import BytesIO, UnsupportedOperation
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
@@ -387,3 +388,14 @@ def test_seek_takes_only_integers(offset):
         with pytest.raises(TypeError):
             reader.seek(offset)
         assert reader.tell() == 0
+
+
+@pytest.mark.req("US-012.AC5")
+def test_source_that_has_only_read():
+    vault = Vault(key=BytesKey(bytes(range(32))))
+    blob = vault.seal_bytes(b"data", context={})
+    for data, start in [(b"data", vault.sealed), (blob, vault.unsealed)]:
+        source = SimpleNamespace(read=BytesIO(data).read)
+        with start(source, context={}) as reader:
+            assert reader.read()
+        assert reader.closed
