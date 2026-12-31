@@ -522,8 +522,9 @@ See [v2-django.md](v2-django.md).
   ([ADR-0083](../decisions.md#adr-0083-sync-every-file-that-the-command-creates)).
 - [x] Give damaged files the exit code 7 ([ADR-0084](../decisions.md#adr-0084-give-damaged-files-an-exit-code-of-their-own)).
 - [x] Cover the limits of the external record and of the context values in the vectors, and let
-  `release.yml` refuse a tag before the freeze.
-- [ ] Freeze the version 2 vectors, which the second round reviewed.
+  `release.yml` refuse a tag without the frozen file.
+- [x] [Freeze the version 2 vectors](m8-vector-review.md) on 2026-12-30
+  ([ADR-0086](../decisions.md#adr-0086-accept-and-freeze-the-version-2-vectors)).
 - [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
   finding in writing, and confirm that no open finding, public or private, touches the format.
 - [x] [Mutation review](m8-mutation-review.md) of `stream.py`, `envelope.py`,

@@ -59,8 +59,8 @@ jobs:
           if [ "$passed" != "true" ]; then
             failures+=("ci-ok did not pass on $GITHUB_SHA")
           fi
-          if [ ! -f tests/vectors/v2.json ] || [ -e tests/candidate ]; then
-            failures+=("the version 2 vectors are not frozen: they must be in tests/vectors, and tests/candidate must be gone")
+          if [ ! -f tests/vectors/v2.json ]; then
+            failures+=("the frozen version 2 vectors are missing: tests/vectors/v2.json")
           fi
           if [ "${#failures[@]}" -gt 0 ]; then
             printf '::error::%s\n' "${failures[@]}"
@@ -135,7 +135,7 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Replay the format vectors with the installed wheel
+      - name: Replay the frozen vectors of versions 1 and 2 with the installed wheel
         run: uv run --isolated --no-project --with dist/*.whl --with pytest --with hypothesis python -I -m pytest tests/unit/test_frozen_vectors.py
 
   publish:

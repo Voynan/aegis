@@ -59,9 +59,9 @@ else exists before it is needed.
 │   ├── conftest.py                # shared fixtures; Hypothesis profiles `ci` and `nightly`
 │   ├── vectors/
 │   │   ├── v1.json                # FROZEN at M4; read-only forever
-│   │   └── generate.py            # run by hand once, at M4; never run by CI
-│   ├── candidate/
-│   │   └── generate_v2.py         # the version 2 vectors until they are frozen at the end of M8
+│   │   ├── generate.py            # run by hand once, at M4; never run by CI
+│   │   ├── v2.json                # FROZEN at M8; read-only forever
+│   │   └── generate_v2.py         # wrote v2.json by hand; the tests compare both
 │   ├── unit/
 │   ├── property/
 │   ├── adversarial/
@@ -156,7 +156,7 @@ also packs untracked files in those folders, so releases are built from a clean 
 | A library module | `src/aegis/`, at the top level | architecture.md § 2 — the module map and its layer |
 | Code only an extra needs | `src/aegis/cli/`, or `src/aegis/contrib/<framework>/` from V2 | stack.md § 4 |
 | A test | `tests/<layer>/test_<subject>.py` | tests.md, if it is a new kind of test |
-| A frozen vector | nowhere after M4: a new vector is a new format version | file-format.md § 8 |
+| A frozen vector | never in a frozen file. A new case for the same rules goes in a new file, and other bytes need a new format version | file-format.md § 8 |
 | A benchmark | `benchmarks/bench_<subject>.py` | performance.md § 5, with its objective |
 | A project-authored script CI or a contributor runs | `tools/`, standard library only, run with `uv run python tools/…` | stack.md § 7 |
 | An update to the vendored documentation checker | `tools/trace-check/`, with its upstream schemas and isolated script dependencies | its README and the [trace-check guide](testing/trace-check.md) |
@@ -194,7 +194,6 @@ Generated locally or in CI, and listed in `.gitignore`:
 | `.coverage`, `.coverage.*`, `coverage.json`, `htmlcov/` | `coverage`, `tools/coverage_gates.py` |
 | `.benchmarks/` | `pytest-benchmark` |
 | `mutants/` | `mutmut` |
-| `tests/candidate/v2.json` | The version 2 candidate, written by hand from its generator until it is frozen |
 | `.hypothesis/` | Hypothesis — failures are pinned as `@example(...)` instead ([ADR-0037](decisions.md#adr-0037-smaller-resolutions), Q17) |
 | `docs/dev/notes.md`, `docs/dev/diary/` | personal notes — `v1-todo.md` and `v2-django.md` beside them are committed |
 | `docs/dev/superpowers/` | the milestone specs and plans, written with superpowers ([ADR-0039](decisions.md#adr-0039-milestone-specs-and-plans-are-local-working-files)) |

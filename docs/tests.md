@@ -41,7 +41,7 @@ pins the output of the M3 public API and the underlying primitives.
 ```
 tests/
 ├── vectors/v1.json            # frozen. Read-only forever. Proves that version 1 is refused.
-├── candidate/generate_v2.py   # the version 2 vectors until they are frozen
+├── vectors/v2.json            # frozen. Read-only forever. Its generator is beside it.
 ├── unit/                      # format, context, envelope, keys, errors
 ├── property/                  # round-trip, short reads, readers, canonicalization
 ├── adversarial/               # the mutation property, the final flag and the context binding
@@ -82,17 +82,18 @@ A versioned JSON file pinning, for fixed inputs, the exact expected output byte 
 
 ```json
 {
-  "format_version": 1,
-  "generated": "2026-12-19",
+  "format_version": 2,
+  "generated": "2026-12-30",
   "note": "FROZEN. Regenerating this file is a format change. See docs/file-format.md §8.",
   "cases": [
     {
       "name": "local-kek/0",
       "mode": "local-kek", "kek_hex": "…", "dek_hex": "…", "salt_hex": "…",
       "body_key_hex": "…", "nonce_prefix_hex": "…", "commitment_hex": "…",
+      "context_tag_hex": "…",
       "context": [],
       "plaintext_hex": "",
-      "expected_container_hex": "41454700010101…"
+      "expected_container_hex": "41454700020101…"
     }
   ]
 }
@@ -130,22 +131,29 @@ exception:
 |---|---|
 | an empty file | `NotAnAegisFile` |
 | `41 45` (a matching magic prefix, then nothing) | `MalformedHeader` |
-| bad magic | `NotAnAegisFile` |
+| bad magic, also when only the fourth byte is wrong or only two bytes exist | `NotAnAegisFile` |
+| a file that ends before the version or before the suite | `MalformedHeader` |
 | `version = 1`, `version = 3` | `UnsupportedVersion` |
 | `suite = 2` | `UnsupportedVersion` |
 | `custody = 0x03` | `MalformedHeader` |
 | caller-held with `custody_len ≠ 0` | `MalformedHeader` |
-| local KEK with `custody_len ≠ 66`, or with `payload_len ≠ 48` | `MalformedHeader` |
-| external with `custody_len` of 18 or 4 097 | `MalformedHeader` |
+| local KEK with `custody_len` of 65 or 67, or with `payload_len ≠ 48` | `MalformedHeader` |
+| external with `custody_len` of 17, 18 or 4 097 | `MalformedHeader` |
 | external with `payload_len = 0`, or larger than `custody_len − 18` | `MalformedHeader` |
-| non-zero padding in the custody record | `MalformedHeader` |
-| an all-zero `key_id` (the header a writer builds before filling in the wrap) | `MalformedHeader` |
+| non-zero padding in the custody record, in its first or only in its last byte | `MalformedHeader` |
+| an all-zero `key_id` (the header a writer builds before filling in the wrap), local and external | `MalformedHeader` |
 | a core cut short at 104 bytes; a custody record cut short | `MalformedHeader` |
+| a caller-held file with another kind of vault, or another kind of file with a caller-held vault | `UsageError` |
+| a local file with an external vault, or an external file with a local vault | `UnknownKek` |
 | a complete header with no body | `TruncatedFile` |
 | a body of 15 bytes | `TruncatedFile` |
 | a two-chunk file cut right after its first chunk | `TruncatedFile` |
 | 1–15 trailing bytes after an authenticated non-final block | `TruncatedFile` |
 | 1–15 trailing bytes after a full final block or an invalid preceding block | `UnsealFailed` |
+| a damaged chunk: the first of two, a short final one, or a full final one | `UnsealFailed` |
+| a cut inside a chunk that leaves 16 bytes or more | `UnsealFailed` |
+| a short last chunk that authenticates only as non-final | `UnsealFailed` |
+| 32 bytes after a full final chunk | `UnsealFailed` |
 | a flipped commitment byte | `KeyMismatch` |
 | a caller-held file opened with another key | `KeyMismatch` |
 | an unknown local or external `key_id` | `UnknownKek` |
@@ -153,13 +161,17 @@ exception:
 | a changed context tag, local or external | `KeyMismatch` |
 | a changed context tag in a caller-held file, with a body that authenticates under it | `ContextMismatch` |
 | a body that authenticates for another context under the original header | `ContextMismatch` |
+| a context whose key differs only in its Unicode normalization, in both directions | `ContextMismatch` |
 | a full final chunk re-encoded as a non-final chunk plus an empty final chunk | `UnsealFailed` |
 
-**How they are generated.** By a standalone script, `tests/candidate/generate_v2.py`, which imports
-no Aegis code and also builds the deliberately non-canonical case above. Until the second review of
-version 2 ends, the vectors are a candidate: the test runs the script and compares the SHA-256 of
-its output with a digest in the test file. Then the output is committed once under `tests/vectors/`
-and never changes. The script for version 1, `tests/vectors/generate.py`, stays as documentation of
+Every row of the reading steps in [file-format.md § 6.2](file-format.md#62-unsealing) that a file can show has a
+rejection here. Where a careless decoder could refuse a file for a second reason, a vector whose name ends in `complete`
+breaks only the one rule.
+
+**How they are generated.** By a standalone script, `tests/vectors/generate_v2.py`, which imports
+no Aegis code and also builds the deliberately non-canonical case above. It wrote the file on 2026-12-30 and
+refuses to write over it. A test compares its output with the file, and the test of the long case uses it
+to build that container. The script for version 1, `tests/vectors/generate.py`, stays as documentation of
 provenance. There is no `--update-vectors` flag, deliberately.
 
 **How they are consumed.** The test injects `dek` and `salt` through the pure seam in `vault.py`
@@ -167,13 +179,13 @@ that the architecture already requires — no monkey-patching — seals, and com
 container to `expected_container_hex`. Then it unseals `expected_container_hex` and compares to
 `plaintext_hex`. Both directions, every case.
 
-Run `uv run pytest tests/unit/test_frozen_vectors.py` to replay the candidate and to check that
-every container of `v1.json` is refused. The digest of that file must equal the one in the
-[M4 review record](dev/m4-vector-review.md). Git checks out the vector JSON with LF on every platform.
+Run `uv run pytest tests/unit/test_frozen_vectors.py` to replay version 2 and to check that
+every container of `v1.json` is refused. The digests must equal those in the review records of
+[version 1](dev/m4-vector-review.md) and [version 2](dev/m8-vector-review.md). Git checks out the vector JSON with LF on every platform.
 Each negative entry names the positive case supplying its custody and context inputs.
 The external fixture specifies its public lookup token in the JSON, and each external case its ID and
 capacity. Byte-valued context entries use hexadecimal. The release job runs this same test
-module against the installed wheel. [Version 1 data](../tests/vectors/v1.json)
+module against the installed wheel. Data of [version 1](../tests/vectors/v1.json) and [version 2](../tests/vectors/v2.json)
 
 ## 4. Layer 2 & 3 — Property-based testing
 
