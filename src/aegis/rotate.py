@@ -187,7 +187,8 @@ class _Rotation:
             core = read_core(target)
             raw = self.read(target, core.custody_len)
             journal = Path(str(path) + ".aegis-rotate")
-            saved = _load_journal(journal)
+            # A caller-held file has no record, so no journal can belong to it.
+            saved = _load_journal(journal) if core.custody_len else None
             if saved:
                 header, dek = self.reconcile(target, journal, core, raw, saved)
                 outcome, selected = self.replacement(header, dek)
@@ -195,7 +196,7 @@ class _Rotation:
                 header = fmt.Header.from_bytes(core.to_bytes() + raw)
                 outcome, selected = self.prepare(header)
                 # The record on disk opened, so a damaged journal has no more use.
-                if saved is not None and header.record is not None:
+                if saved is not None:
                     _discard(journal)
             if outcome == "rotated":
                 old = header.to_bytes()[fmt.RECORD_OFFSET :]

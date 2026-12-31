@@ -425,7 +425,8 @@ flowchart TD
 
 - **Recovery.** Serialize writers per file. Resolving a valid journal sets
   `recovered=True`. A journal that a crash left incomplete is never applied. It is deleted once the
-  record on disk opens, and the flag stays false. Another file under its name is never deleted.
+  record on disk opens, and the flag stays false. Any file under its name that a crash could not
+  have left stays, and rotation fails.
   [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 - **Cost.** In-place rotation costs a few syncs per changed file.
 - **Recursive CLI runs (M6).** The CLI visits regular files in name order,
