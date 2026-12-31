@@ -127,11 +127,10 @@ def sync_directory(path: Path) -> None:
         os.close(directory)
 
 
-# A permission, a read-only volume, a descriptor or a volume that cannot be synced.
+# A permission, a descriptor or a volume that cannot be synced.
 _REFUSED = {
     errno.EACCES,
     errno.EPERM,
-    errno.EROFS,
     errno.EBADF,
     errno.EINVAL,
     errno.ENOTSUP,
@@ -145,7 +144,10 @@ def _where_allowed() -> Iterator[None]:
     try:
         yield
     except OSError as error:
-        if error.errno not in _REFUSED:
+        # macOS refuses F_FULLFSYNC on every read-only volume. Linux reports EROFS
+        # only for a volume that became read-only after an error.
+        read_only = sys.platform == "darwin" and error.errno == errno.EROFS
+        if error.errno not in _REFUSED and not read_only:
             raise
 
 
