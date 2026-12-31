@@ -258,9 +258,10 @@ def rotate(
 def group() -> None:
     """Seal, open, inspect and rotate Aegis files.
 
-    Exit codes are 0 success, 1 authentication failure, 2 usage error,
-    3 invalid or unsupported format, 4 unknown wrapping key, 5 key
-    configuration error and 6 I/O failure.
+    Exit codes are 0 success, 2 usage error, 3 invalid or unsupported
+    format, 4 unknown wrapping key, 5 key configuration error, 6 I/O
+    failure and 7 authentication failure. Aegis never uses 1, which means
+    that Python stopped the command.
     """
 
 

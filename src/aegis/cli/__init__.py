@@ -12,7 +12,7 @@ from aegis import (
 
 def _exit_code(error: AegisError | OSError) -> int:
     if isinstance(error, UnsealFailed):
-        return 1
+        return 7  # Python itself exits with 1 when a program crashes.
     if isinstance(error, UsageError):
         # The CLI owns the sink. An invalid count is an output failure here.
         if error.field == "dst" and error.reason == "invalid_write":
