@@ -29,6 +29,15 @@ TYPED_CONTEXT = [
     ["missing", "null", None],
     ["signed", "int", -42],
 ]
+# The other bool, everything that can be empty, and both limits of an int. These are
+# strings, because many JSON readers lose digits of a number above 2**53.
+LIMITS_CONTEXT = [
+    ["", "bool", False],
+    ["empty text", "str", ""],
+    ["empty bytes", "bytes", ""],
+    ["largest", "int", str(2**63 - 1)],
+    ["smallest", "int", str(-(2**63))],
+]
 # The same context with one type changed: True becomes 1.
 OTHER_CONTEXT = [["\U0001f600", "int", 1], *TYPED_CONTEXT[1:]]
 
@@ -47,7 +56,7 @@ def canonical(entries):
     encoders = {
         "str": (1, lambda s: s.encode("utf-8")),
         "bytes": (2, bytes.fromhex),
-        "int": (3, lambda i: i.to_bytes(8, "big", signed=True)),
+        "int": (3, lambda i: int(i).to_bytes(8, "big", signed=True)),
         "bool": (4, lambda b: bytes([int(b)])),
         "null": (5, lambda _: b""),
     }
@@ -79,7 +88,7 @@ def encode_body(parts, key, prefix, core, entries):
     return bytes(body)
 
 
-def build(mode, name, plain, entries):
+def build(mode, name, plain, entries, capacity=40, payload_len=32):
     """Return the inputs, the derived values and the container of one file."""
     dek = digest(b"kat-v2-dek/" + name.encode("ascii"))
     salt = digest(b"kat-v2-salt/" + name.encode("ascii"))
@@ -87,7 +96,7 @@ def build(mode, name, plain, entries):
     prefix = derive(dek, salt, b"aegis-nonce-prefix-v2", 7)
     commitment = derive(dek, salt, b"aegis-commitment-v2", 32)
     tag = derive(dek, salt, b"aegis-context-v2" + context_digest(entries), 32)
-    record_length = {"caller-held": 0, "local-kek": 66, "external": 58}[mode]
+    record_length = {"caller-held": 0, "local-kek": 66, "external": 18 + capacity}[mode]
     core = b"AEG\0\x02\x01" + bytes([MODES.index(mode)]) + salt + commitment + tag
     core += record_length.to_bytes(2, "big")
     custody_aad = digest(b"aegis-custody-v2\0" + core)
@@ -102,9 +111,11 @@ def build(mode, name, plain, entries):
         extra["kek_hex"] = kek.hex()
     elif mode == "external":
         key_id = b"Aegis KAT source"
-        payload = digest(b"aegis-kat-external\0" + dek + custody_aad)
-        record = key_id + len(payload).to_bytes(2, "big") + payload + bytes(8)
-        extra.update(key_id_hex=key_id.hex(), capacity=40)
+        token = digest(b"aegis-kat-external\0" + dek + custody_aad)
+        payload = (token * (payload_len // 32 + 1))[:payload_len]
+        record = key_id + payload_len.to_bytes(2, "big") + payload
+        record += bytes(capacity - payload_len)
+        extra.update(key_id_hex=key_id.hex(), capacity=capacity)
     parts = [plain[i : i + SEGMENT] for i in range(0, len(plain), SEGMENT)] or [b""]
     fields = {
         "name": name,
@@ -121,14 +132,26 @@ def build(mode, name, plain, entries):
     return fields, core + record + encode_body(parts, key, prefix, core, entries)
 
 
-def reference(mode, size):
-    plain = plaintext(size)
-    entries = TYPED_CONTEXT if size % 2 else []
-    fields, container = build(mode, f"{mode}/{size}", plain, entries)
+def case(mode, name, plain, entries, **limits):
+    fields, container = build(mode, name, plain, entries, **limits)
     return fields | {
         "plaintext_hex": plain.hex(),
         "expected_container_hex": container.hex(),
     }
+
+
+def reference(mode, size):
+    entries = TYPED_CONTEXT if size % 2 else []
+    return case(mode, f"{mode}/{size}", plaintext(size), entries)
+
+
+def limit_cases():
+    """The smallest and the largest external record, and the limits of a context."""
+    small = plaintext(4)
+    for size in (1, 4078):
+        name = f"external/capacity-{size}"
+        yield case("external", name, small, [], capacity=size, payload_len=size)
+    yield case("caller-held", "caller-held/context-limits", small, LIMITS_CONTEXT)
 
 
 def _large():
@@ -237,6 +260,7 @@ def rejections(cases):
 
 def corpus():
     cases = [reference(mode, size) for mode in MODES for size in SIZES]
+    cases += limit_cases()
     fields, container = _large()
     return {
         "format_version": 2,
@@ -244,9 +268,9 @@ def corpus():
         "note": "CANDIDATE. It can change until its review ends.",
         "external_fixture": (
             "Public test lookup. Token = SHA256(ASCII(aegis-kat-external) || 00 || "
-            "DEK || custody_aad). Capacity 40. An ID other than that of the case "
-            "raises UnknownKek. Another token raises KeyMismatch. Otherwise the "
-            "lookup returns the DEK of the case."
+            "DEK || custody_aad), repeated and cut at the payload_len of the record. "
+            "An ID other than that of the case raises UnknownKek. Another token "
+            "raises KeyMismatch. Otherwise the lookup returns the DEK of the case."
         ),
         "cases": cases,
         "large": fields

@@ -110,6 +110,13 @@ zero padding is pinned too.
   U+FF5E and U+1F600, whose UTF-8 order differs from UTF-16 code-unit order
 - an empty context `{}` ([ADR-0020](decisions.md#adr-0020-context-is-required-but-may-be-empty))
 
+Three more cases of 4 bytes pin the limits:
+
+- an external source of capacity 1 and one of capacity 4,078, each with a payload that fills the
+  record, so there is no padding
+- a caller-held context with `False`, an empty key, an empty `str`, an empty `bytes` and both limits of
+  an `int`
+
 Every case pins the derived `body_key`, `nonce_prefix`, `commitment` and `context_tag` as well as
 the container, so a key-schedule bug cannot hide behind a matching round-trip.
 
@@ -164,8 +171,8 @@ Run `uv run pytest tests/unit/test_frozen_vectors.py` to replay the candidate an
 every container of `v1.json` is refused. The digest of that file must equal the one in the
 [M4 review record](dev/m4-vector-review.md). Git checks out the vector JSON with LF on every platform.
 Each negative entry names the positive case supplying its custody and context inputs.
-The external fixture specifies its public lookup token, ID and 40-byte capacity in the
-JSON. Byte-valued context entries use hexadecimal. The release job runs this same test
+The external fixture specifies its public lookup token in the JSON, and each external case its ID and
+capacity. Byte-valued context entries use hexadecimal. The release job runs this same test
 module against the installed wheel. [Version 1 data](../tests/vectors/v1.json)
 
 ## 4. Layer 2 & 3 — Property-based testing
