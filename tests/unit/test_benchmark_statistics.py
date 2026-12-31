@@ -43,19 +43,22 @@ def test_throughput_verdict_is_the_median_of_ratios():
 
 
 @pytest.mark.req("NFR-004")
-def test_throughput_rounds_swap_sides_and_keep_their_names():
-    calls = []
+def test_throughput_rounds_swap_sides_and_keep_their_names(monkeypatch):
+    calls, now = [], [0]
+    # Only the runs move the clock. A real one can stand still during a run this short.
+    costs = {"public": 5, "same_job": 3, "raw": 2}
 
     def fake(name):
         def run():
             calls.append(name)
+            now[0] += costs[name]
             return len(calls)
 
         return run
 
-    names = ["public", "same_job", "raw"]
     bench = load("bench_throughput")
-    rows = bench._rounds({name: fake(name) for name in names})
+    monkeypatch.setattr(bench, "perf_counter_ns", lambda: now[0])
+    rows = bench._rounds({name: fake(name) for name in costs})
     assert len(rows) == bench.ROUNDS
     assert len(calls) == 3 * len(rows)
     for index, row in enumerate(rows):
@@ -64,7 +67,7 @@ def test_throughput_rounds_swap_sides_and_keep_their_names():
         assert ran[2] == "raw"
         counts = {name: 3 * index + 1 + place for place, name in enumerate(ran)}
         assert {name: count for name, (count, _) in row.items()} == counts
-        assert all(elapsed > 0 for _, elapsed in row.values())
+        assert {name: elapsed for name, (_, elapsed) in row.items()} == costs
     first = calls[::3]
     assert first.count("public") == first.count("same_job") == len(rows) / 2
 
