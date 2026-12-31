@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aegis-voynan"
-version = "0.0.0"
+version = "1.0.0"
 description = "A simple, secure and streaming-friendly file encryption library built on modern cryptography."
 readme = "README.md"
 requires-python = ">=3.12"          # ADR-0090
@@ -12,7 +12,7 @@ license = "MIT"
 authors = [{ name = "Kaio Vinícios" }]
 keywords = ["encryption", "aes-gcm", "envelope-encryption", "streaming", "kms"]
 classifiers = [
-  "Development Status :: 1 - Planning",
+  "Development Status :: 5 - Production/Stable",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
@@ -31,6 +31,7 @@ cli = ["click>=8.1"]                 # [django] arrives with the V2 adapter (ADR
 [project.urls]
 Homepage = "https://github.com/Voynan/aegis"
 Documentation = "https://github.com/Voynan/aegis/tree/main/docs"
+Changelog = "https://github.com/Voynan/aegis/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Voynan/aegis/issues"
 Security = "https://github.com/Voynan/aegis/security/policy"
 
@@ -52,7 +53,7 @@ packages = ["src/aegis"]             # installed as `aegis` (ADR-0025)
 # A local build also packs untracked files in the listed folders. Releases are built from a clean
 # checkout.
 [tool.hatch.build.targets.sdist]
-only-include = ["src", "tests", "benchmarks", "tools", "docs", "LICENSE", "README.md", "SECURITY.md", "pyproject.toml"]
+only-include = ["src", "tests", "benchmarks", "tools", "docs", "LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md", "pyproject.toml"]
 
 [tool.uv]
 required-version = ">=0.12"
