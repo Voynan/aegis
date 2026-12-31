@@ -252,3 +252,52 @@ modules on 2026-12-30 with CPython 3.11.17 and mutmut 3.10.0. The other two did 
 The three former survivors of `envelope.py` changed the text of a `repr()` that no longer exists.
 The key type hides itself, so the tuple of derived keys needs no method of its own. The two
 survivors of `stream.py` are the ones explained above, now `x_write_all` 27 and `x__nonce` 7.
+
+## Accounting of five more modules
+
+The second review found 23 changes that broke a documented rule and that no test caught. Most were outside
+the four modules of the format, so the [selection](../../pyproject.toml) now also has `vault.py`, `keys.py`,
+`readers.py`, `rotate.py` and `disk.py`. We ran it on 2026-12-30 with CPython 3.11.17 and mutmut 3.10.0 on
+macOS.
+
+| Input | Git blob |
+| --- | --- |
+| [`vault.py`](../../src/aegis/vault.py) | `588648b45cb8dcb76eb7ef75e06b49b052b25572` |
+| [`keys.py`](../../src/aegis/keys.py) | `3813d772b9af0bb0b1a727e8549870918c008cd3` |
+| [`readers.py`](../../src/aegis/readers.py) | `4cb5ad08b0f33578c0242a5d15f3335360608bbf` |
+| [`rotate.py`](../../src/aegis/rotate.py) | `8b0827575d64b6f8fc92e1e9e5ba0cb40246f070` |
+| [`disk.py`](../../src/aegis/disk.py) | `d48118a55af43589b7f1609b2c1d6ca97589d027` |
+| [`test_error_reasons.py`](../../tests/unit/test_error_reasons.py) | `8f4cb8e6a113f8565562c61dc8cce7cf2fa839af` |
+| [`test_path_output.py`](../../tests/invariants/test_path_output.py) | `79368e0efea376ba868d217a81e2c37de885fe6e` |
+| [`test_rotate.py`](../../tests/unit/test_rotate.py) | `a91f0b31b5241024c3ba609589f271e7448f2969` |
+| [`test_rotation_recovery.py`](../../tests/unit/test_rotation_recovery.py) | `3562465ff6b7fa9bc51dabff062a21f942b7d6c4` |
+
+| Module | Killed | Timeout | Explained survivors | Total |
+| --- | ---: | ---: | ---: | ---: |
+| `vault.py` | 625 | 0 | 20 | 645 |
+| `keys.py` | 238 | 0 | 11 | 249 |
+| `readers.py` | 199 | 9 | 33 | 241 |
+| `rotate.py` | 330 | 0 | 26 | 356 |
+| `disk.py` | 34 | 0 | 0 | 34 |
+| **All** | **1,426** | **9** | **90** | **1,525** |
+
+A timeout is a change that makes a reader return data for ever, so the test does not end. We applied each
+change that mutmut could not classify by hand, next to an unchanged copy, and counted it by that result.
+
+The first run left differences that a caller can see. Each one has a test now: the `field` and `reason` of
+a refusal, the keys that `UnknownKek` names, the size in a receipt, a provider that lacks an attribute or
+returns its own bytes type, a source with only `read()`, a temporary file that is gone when opening fails,
+and a destination folder that does not exist.
+
+These are the survivors, by reason:
+
+| Reason | Where |
+| --- | --- |
+| The text of an error. The class and the reason are the contract, and the text may change ([ADR-0079](../decisions.md#adr-0079-settle-the-public-contract-of-10)). | `readers.py`: `chunks`, `readinto`, `_fill`, `seek`, `tell`. `rotate.py`: `_write_record`, `_commit` |
+| A guard that no public call reaches. The caller's own key is refused earlier. | `vault.py`: `_wrap_record`. `rotate.py`: `replacement` |
+| `typing.cast` returns its second argument, whatever the first one is. | `vault.py`: `_binary`, `seal`. `keys.py`: `_only_source`. `readers.py`: `_refill`. `rotate.py`: `in_place` |
+| A larger limit on a read or on a provider's answer. The next line still refuses every length but the exact one. | `vault.py`: `_provider_bytes`, `_provider_id`, `_recover`, `_wrap_record`. `keys.py`: `_file_key`, `read_key`. `rotate.py`: `_load_journal`. `readers.py`: `_authenticate_end` |
+| The same value written another way: `None` for `False`, `ASCII` for `ascii`, the default byte order, or a copy of the same bytes. | all but `disk.py` |
+| A value that nothing reads again: the first item of `chunks`, a block after `close`, the name that replaces a key. | `readers.py`, `keys.py` |
+| `realpath` without `strict`. Opening the file then fails with the same error. | `vault.py`: `rotate` |
+| `O_BINARY` exists only on Windows, and this run was on macOS. | `rotate.py`: `_commit` |
