@@ -8,10 +8,12 @@ from typing import NamedTuple, SupportsBytes
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF, HKDFExpand
 
 from . import format as fmt
 from .errors import ContextMismatch, KeyMismatch
+
+_SHA256 = hashes.SHA256()
 
 
 class Secret:
@@ -60,22 +62,32 @@ class FileKeys(NamedTuple):
 
 
 def _derive(key: SupportsBytes, salt: bytes, info: bytes, length: int) -> Secret:
-    return Secret(HKDF(hashes.SHA256(), length, salt, info).derive(bytes(key)))
+    return Secret(HKDF(_SHA256, length, salt, info).derive(bytes(key)))
+
+
+def _extract(dek: SupportsBytes, salt: bytes) -> Secret:
+    # The result gives every key of the file, so it is as secret as the DEK.
+    return Secret(HKDF.extract(_SHA256, salt, bytes(dek)))
+
+
+def _expand(prk: Secret, info: bytes, length: int) -> Secret:
+    return Secret(HKDFExpand(_SHA256, length, info).derive(bytes(prk)))
 
 
 def schedule(dek: SupportsBytes, salt: bytes, digest: bytes) -> FileKeys:
     """Derive the body key, nonce prefix, commitment and context tag of one file."""
+    prk = _extract(dek, salt)
     return FileKeys(
-        _derive(dek, salt, fmt.INFO_BODY_KEY, 32),
-        _derive(dek, salt, fmt.INFO_NONCE_PREFIX, 7),
-        bytes(_derive(dek, salt, fmt.INFO_COMMITMENT, 32)),
-        bytes(_derive(dek, salt, fmt.INFO_CONTEXT + digest, 32)),
+        _expand(prk, fmt.INFO_BODY_KEY, 32),
+        _expand(prk, fmt.INFO_NONCE_PREFIX, 7),
+        bytes(_expand(prk, fmt.INFO_COMMITMENT, 32)),
+        bytes(_expand(prk, fmt.INFO_CONTEXT + digest, 32)),
     )
 
 
 def commitment(dek: SupportsBytes, salt: bytes) -> bytes:
     """Derive only the commitment, for a caller that never opens the body."""
-    return bytes(_derive(dek, salt, fmt.INFO_COMMITMENT, 32))
+    return bytes(_expand(_extract(dek, salt), fmt.INFO_COMMITMENT, 32))
 
 
 def check_commitment(actual: bytes, expected: bytes) -> None:

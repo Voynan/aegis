@@ -11,6 +11,8 @@ from traceback import walk_tb
 from types import FunctionType, SimpleNamespace
 
 import pytest
+from cryptography.hazmat.primitives.hashes import SHA256
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import aegis
 from aegis import (
@@ -37,6 +39,8 @@ KEYS = envelope.schedule(DEK, SALT, bytes(32))
 SECRETS = [
     bytes(key) for key in (OLD, NEW, DEK, WEAK, KEYS.body_key, KEYS.nonce_prefix)
 ]
+# The output of HKDF-Extract gives every key of the file, as the data key does.
+SECRETS.append(HKDF.extract(SHA256(), SALT, DEK))
 CONTEXT = {"a": 1}
 TEXT = base64.b64encode(OLD).decode()
 
@@ -153,6 +157,16 @@ class Kms:
         return self.unwrapped
 
 
+class _NoMemory:
+    """Fail in the second step of HKDF, after the first one gave its secret."""
+
+    def __init__(self, *args):
+        pass
+
+    def derive(self, key):
+        raise MemoryError
+
+
 def _damaged(blob, index):
     data = bytearray(blob)
     data[index] ^= 1
@@ -192,6 +206,7 @@ def world(tmp_path, monkeypatch):
     caller.seal(BytesIO(data), held, context=CONTEXT)
     sealed = local.seal_bytes(data, context=CONTEXT)
     return SimpleNamespace(
+        patch=monkeypatch,
         secrets=[*SECRETS, _wrapping_key(OLD, sealed), _wrapping_key(NEW, sealed)],
         path=tmp_path,
         data=data,
@@ -209,6 +224,17 @@ def world(tmp_path, monkeypatch):
 def _rotate_damaged(world):
     path = world.path / "file"
     path.write_bytes(_damaged(world.file, 130))
+    world.both.rotate(path)
+
+
+def _expansion_fails(world, call):
+    world.patch.setattr(envelope, "HKDFExpand", _NoMemory)
+    call()
+
+
+def _rotate(world):
+    path = world.path / "file"
+    path.write_bytes(world.file)
     world.both.rotate(path)
 
 
@@ -451,6 +477,20 @@ CASES = {
     "sealed, caller key, source does not close": (
         OSError,
         lambda w: _finished(w, lambda reader: reader.close(), _FailingClose),
+    ),
+    "seal, derivation fails": (
+        MemoryError,
+        lambda w: _expansion_fails(
+            w, lambda: w.local.seal_bytes(w.data, context=CONTEXT)
+        ),
+    ),
+    "open, derivation fails": (
+        MemoryError,
+        lambda w: _expansion_fails(w, lambda: _open(w, w.file)),
+    ),
+    "rotate, derivation fails": (
+        MemoryError,
+        lambda w: _expansion_fails(w, lambda: _rotate(w)),
     ),
     "rotate, damaged record": (KeyMismatch, _rotate_damaged),
     "rewrap, damaged record": (
