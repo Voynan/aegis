@@ -494,8 +494,10 @@ See [v2-django.md](v2-django.md).
 - [x] Reconciled the documents, including the [diagrams](../diagrams.md),
   [onboarding guide](../guides/onboarding.md) and [testing index](../testing/README.md),
   against the implementation and workflows. Public paths are unchanged.
-- [ ] Get the three AI reviews of the release, each with the [same prompt](v1-review-prompt.md)
-  ([ADR-0073](../decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)).
+- [x] Get the three AI reviews of the release, each with the [same prompt](v1-review-prompt.md)
+  ([ADR-0073](../decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)), and a
+  [second round](m8-public-review.md#second-round) after format version 2. The second review by GPT is partial
+  ([ADR-0085](../decisions.md#adr-0085-count-the-partial-second-review-by-gpt)).
 - [x] Bind each file to its context with format version 2
   ([ADR-0074](../decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header)). The final review showed
   that a leaked data key could make files for other contexts.
@@ -512,7 +514,16 @@ See [v2-django.md](v2-django.md).
   ([ADR-0079](../decisions.md#adr-0079-settle-the-public-contract-of-10)).
 - [x] Make every statement in the documents true, catch three defects that no test saw, and let
   `release.yml` refuse a commit that is not a tested commit of `main`.
-- [ ] Freeze the version 2 vectors after a second review of the changed parts.
+- [x] Open the wrapped key of an external source before sealing
+  ([ADR-0081](../decisions.md#adr-0081-open-the-wrapped-key-before-sealing)).
+- [x] Delete only journals, and report reserved names
+  ([ADR-0082](../decisions.md#adr-0082-delete-only-journals-and-report-reserved-names)).
+- [x] Sync every file that the command creates
+  ([ADR-0083](../decisions.md#adr-0083-sync-every-file-that-the-command-creates)).
+- [x] Give damaged files the exit code 7 ([ADR-0084](../decisions.md#adr-0084-give-damaged-files-an-exit-code-of-their-own)).
+- [x] Cover the limits of the external record and of the context values in the vectors, and let
+  `release.yml` refuse a tag before the freeze.
+- [ ] Freeze the version 2 vectors, which the second round reviewed.
 - [ ] 👤 Review the code and the [three reports](m8-public-review.md). Fix or answer every
   finding in writing, and confirm that no open finding, public or private, touches the format.
 - [x] [Mutation review](m8-mutation-review.md) of `stream.py`, `envelope.py`,

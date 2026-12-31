@@ -13,9 +13,8 @@ No invitation was sent. One outside comment covers an earlier `stream.py`
 | Kaio Vinícios, maintainer | — | — | pending |
 
 Each model got the [same prompt](v1-review-prompt.md) and no access to the other reports. The
-GPT report could not confirm its own model name or effort, so both come from the maintainer. The
-findings are being answered. The reports stay out of Git until every finding that may be a
-vulnerability is fixed.
+GPT report could not confirm its own model name or effort, so both come from the maintainer. All
+23 findings are [answered](#answers). The reports are not in Git.
 
 ## Scope
 
@@ -54,7 +53,7 @@ whole of `file-format.md`, and `stream.py` changed again with ADR-0072.
 
 ## Second round
 
-**Pending on 2026-12-30.** The first round led to format version 2 and to the decisions in
+**Reports received on 2026-12-30.** The first round led to format version 2 and to the decisions in
 [ADR-0074](../decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header) to
 [ADR-0079](../decisions.md#adr-0079-settle-the-public-contract-of-10). Three AI reviews of the corrected code
 come before the version 2 vectors are frozen. Each model gets the [second prompt](v1-review-2-prompt.md)
@@ -62,10 +61,22 @@ and no report of either round.
 
 | Reviewer | Tool | Effort | Status |
 | --- | --- | --- | --- |
-| Claude | Claude Code | — | pending |
-| GPT | Codex | — | pending |
-| Grok | Grok | — | pending |
+| Claude Opus 5.6 | Claude Code | max | complete, 2026-12-30 |
+| GPT 6.3 Astra | Codex 0.180.0 | xhigh | **partial**, 2026-12-30 |
+| Grok 4.7 | Grok Build 2.0.21 | xhigh, its highest | complete, 2026-12-30 |
 | Kaio Vinícios, maintainer | — | — | pending |
+
+**The three decoders agree.** Each model wrote a decoder from the text of the format alone. All three
+matched the 18 cases, the long case and the 35 rejections. No finding changes the bytes of version 2.
+
+**The GPT review is partial.** The filter of OpenAI stopped it twice. It ran after the maintainer added a
+statement of purpose and authorisation to the start message. The model still declined the attacks that the
+prompt asks for, and its report says that it is not a complete review. It counts with this limit
+([ADR-0085](../decisions.md#adr-0085-count-the-partial-second-review-by-gpt)). Claude and Grok did every attack.
+
+After the review the generator of the vectors got three more cases, for the limits of an external record
+and of the context values. The other content is the same byte for byte. The three decoders read the new
+cases as well.
 
 The snapshot is [`1719581690a274d97a30f4e41d60d41f236bea41`](https://github.com/Voynan/aegis/commit/1719581690a274d97a30f4e41d60d41f236bea41).
 
@@ -77,7 +88,62 @@ The snapshot is [`1719581690a274d97a30f4e41d60d41f236bea41`](https://github.com/
 | [Candidate vectors](https://github.com/Voynan/aegis/blob/1719581690a274d97a30f4e41d60d41f236bea41/tests/candidate/generate_v2.py) | `ee55e37bf5b6c4892a929b03a47a4d5c407134b5` |
 
 `stream.py` is the same file as in the first round. The candidate vectors are written by the script and
-are not frozen.
+are not frozen. After this snapshot, `stream.py` and `envelope.py` changed only in how they hold a key
+([ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)).
+
+## Answers
+
+The two rounds hold 50 findings without the repeats: none is Critical, two are High, seven Medium and 41
+Low. The grades are a proposal by Claude, which also helped to write the code. The maintainer decides them.
+
+**First round**
+
+| ID | Grade | Finding | Answer |
+| --- | --- | --- | --- |
+| R-01 | High | One leaked data key forges files for every context | The header now holds a context tag, in format version 2. [ADR-0074](../decisions.md#adr-0074-bind-each-file-to-its-context-in-the-header), [#43](https://github.com/Voynan/aegis/pull/43) |
+| R-02 | High | Rotation replaces a good record with one that never opens | Rotation opens the new record first. [ADR-0076](../decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one), [#45](https://github.com/Voynan/aegis/pull/45) |
+| R-03 | Medium | A damaged file puts the master key into error reports | Keys are redacted in every frame, and later held in opaque objects. [ADR-0075](../decisions.md#adr-0075-redact-keys-in-every-frame), [ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes), [#44](https://github.com/Voynan/aegis/pull/44), [#52](https://github.com/Voynan/aegis/pull/52) |
+| R-04 | Medium | Rotation after a master key leak keeps the attacker's files valid | [security.md § 5.2](../security.md#52-what-rotation-does-and-does-not-do) gives a safe order. [#47](https://github.com/Voynan/aegis/pull/47) |
+| R-05 | Medium | `seal --caller-held` to standard output can deliver the file and delete its only key | The key is saved before the container leaves. [ADR-0078](../decisions.md#adr-0078-save-the-callers-key-before-the-container), [#46](https://github.com/Voynan/aegis/pull/46) |
+| R-06 | Medium | A path that ends in `/` replaces a regular file | Such a path is refused before reading. [#45](https://github.com/Voynan/aegis/pull/45) |
+| R-07 | Low | `unseal_to_path` can leave plaintext behind and changes mode and links | An interrupt removes the temporary file. The texts state the rest. [#45](https://github.com/Voynan/aegis/pull/45) |
+| R-08 | Low | Wrong capacity rules for external keys | Texts corrected. [#45](https://github.com/Voynan/aegis/pull/45) |
+| R-09 | Low | Seven statements that the code does not keep | Texts corrected. [#47](https://github.com/Voynan/aegis/pull/47) |
+| R-10 | Low | The stored size reveals the exact length | Texts corrected. [#47](https://github.com/Voynan/aegis/pull/47) |
+| R-11 | Low | Command messages hide the cause | Each message names the cause and the option or path. [#46](https://github.com/Voynan/aegis/pull/46) |
+| R-12 | Low | The journal is not found through a link, and long names cannot rotate | The journal is beside the real file. The limit is documented. [ADR-0077](../decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium), [#45](https://github.com/Voynan/aegis/pull/45) |
+| R-13 | Low | Gaps in the format text | Filled in the text of version 2. [#43](https://github.com/Voynan/aegis/pull/43) |
+| R-14 | Low | Wrong decoders pass every reference vector | New cases, among them one of 300 chunks. [#43](https://github.com/Voynan/aegis/pull/43) |
+| R-15, R-16 | Low | Three planted defects that no test catches | One test for each. [#47](https://github.com/Voynan/aegis/pull/47) |
+| R-17 | Low | The release does not check for `main` or a green CI | It does now. [#47](https://github.com/Voynan/aegis/pull/47) |
+| R-18, R-23 | Low | Unclear or old statements about the reviews | Texts corrected. [#47](https://github.com/Voynan/aegis/pull/47) |
+| R-19 | Low | On macOS, `fsync` alone may not survive a power cut | Aegis uses `F_FULLFSYNC` there. [ADR-0077](../decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium), [#45](https://github.com/Voynan/aegis/pull/45) |
+| R-20 | Low | The docstring of `unseal` does not name `TruncatedFile` | Corrected. [#46](https://github.com/Voynan/aegis/pull/46) |
+| R-21 | Low | The documented re-seal fails strict type checking | Every method takes any object with `read` or `write`. [ADR-0079](../decisions.md#adr-0079-settle-the-public-contract-of-10), [#46](https://github.com/Voynan/aegis/pull/46) |
+| R-22 | Low | Without the `cli` extra, `aegis` prints a traceback | It says how to install the extra. [#46](https://github.com/Voynan/aegis/pull/46) |
+
+**Second round**
+
+| ID | Grade | Finding | Answer |
+| --- | --- | --- | --- |
+| S-01 | Medium | Keys reach Rollbar, Elastic APM and Raygun | Keys are objects without readable bytes. [ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes), [#52](https://github.com/Voynan/aegis/pull/52) |
+| S-02 | Medium | `seal` reports success for a file that nobody can open | `seal` opens an external record before it writes. [ADR-0081](../decisions.md#adr-0081-open-the-wrapped-key-before-sealing), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-03 | Medium | The steps after a key leak contradict each other | One table by the evidence at hand, in both guides. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-04 | Low | A source with `seekable = False` as a value fails after the header | It counts as a pipe. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-05 | Low | A usage error can come after data was read and written | Text corrected. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-06 | Low | A key inside a list, a tuple or a dictionary is still shown | Dropped before the check that refuses it. [ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes), [#52](https://github.com/Voynan/aegis/pull/52) |
+| S-07 | Low | A power cut can undo a rotation that reported success | The directory is synced after the journal is deleted. [ADR-0083](../decisions.md#adr-0083-sync-every-file-that-the-command-creates), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-08 | Low | New master keys and sealed containers are not synced | The command syncs them. [ADR-0083](../decisions.md#adr-0083-sync-every-file-that-the-command-creates), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-09 | Low | Rotation is silent about `*.aegis-rotate` files, and can delete one that is not a journal | It counts them, and deletes only journals. [ADR-0082](../decisions.md#adr-0082-delete-only-journals-and-report-reserved-names), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-10, S-11 | Low | `aegis inspect` is silent when both outputs share one file, and does not name a failed output | One log can take both, and the message names the output. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-12 | Low | 23 changes that break a documented rule and no test catches | One test for each. The nightly mutation run covers five more modules. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-13 | Low | The vectors skip the limits of the external record and some context values | Three more cases. The reviewed ones did not change. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-14, S-15 | Low | The startup check and the AWS sketch miss a wrong key | Both examples corrected and run. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-16 | Low | The README and security.md do not say that Claude helped to write the code | They do now. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-17 to S-24 | Low | Errors in the texts | Texts corrected. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-25 | Low | Exit code 1 means both "damaged file" and "the program crashed" | A damaged file gives 7. [ADR-0084](../decisions.md#adr-0084-give-damaged-files-an-exit-code-of-their-own), [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-26 | Low | Nothing stops a release whose vectors were not frozen | The release checks it. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
+| S-27 | Low | Two tests fail when the terminal forces colours | The tests ignore that setting. [#PRNUM](https://github.com/Voynan/aegis/pull/PRNUM) |
 
 ## Evidence still needed
 
