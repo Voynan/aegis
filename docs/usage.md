@@ -1,17 +1,11 @@
 # Usage
 
-The checkout implements sealing, opening, readers, inspection and key
-rotation. See [the CLI](#9-cli) for the available shell commands.
+How to seal and open files, choose a key source, bind a context and rotate a key, from Python and from
+[the command line](#9-cli).
 
 ---
 
 ## 1. Install
-
-The published `0.0.0` reserves the package name. For the current API, run
-`uv sync --locked --all-extras` from the repository root. Run the Python examples
-with `uv run python`. Keep the key from § 2 if you need to reopen the file.
-
-The following commands are for the planned release.
 
 ```bash
 pip install aegis-voynan              # core — one dependency: cryptography
@@ -32,7 +26,7 @@ core from Django, FastAPI and S3 today.
 
 ```bash
 # Run once for a new example. Keep the existing key to open earlier files.
-AEGIS_MASTER_KEY="$(uv run aegis keygen --force)" && export AEGIS_MASTER_KEY
+AEGIS_MASTER_KEY="$(aegis keygen --force)" && export AEGIS_MASTER_KEY
 ```
 
 ```python
@@ -613,9 +607,8 @@ were never copied, and sealing again protects the others.
 
 ## 9. CLI
 
-After `uv sync --locked --all-extras`, run `uv run aegis --help` or
-`uv run python -m aegis.cli --help`. The examples use the installed
-`aegis` command. Use `aegis COMMAND --help` for the options of each command.
+The command comes with `pip install "aegis-voynan[cli]"`. Run `aegis --help` or
+`python -m aegis.cli --help`. In a checkout, put `uv run` in front. Use `aegis COMMAND --help` for the options of each command.
 
 In this Bash example, `$HOME/.aegis` is an existing private directory
 [separate from storage](security.md#5-key-management). Generate the KEK

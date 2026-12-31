@@ -18,7 +18,7 @@ context. See the [limits of protection](https://github.com/Voynan/aegis/blob/mai
 
 ## Status
 
-**Pre-1.0 · reviewed in depth, not independently audited.** Kaio Vinícios, the author and a professional
+**1.0 · reviewed in depth, not independently audited.** Kaio Vinícios, the author and a professional
 developer, took part in every stage: approved each specification and plan, made each
 [recorded decision](https://github.com/Voynan/aegis/blob/main/docs/decisions.md) and closed each review. The project has more than 2,300 automated tests,
 full branch coverage of its cryptographic modules, simulations of crashes and attacks, and rounds of review by three
@@ -28,25 +28,30 @@ Claude, an AI model, helped to write the code, and AI models can share blind spo
 project has reviewed it in full yet, and Aegis has had [no independent audit](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
 Outside reviews and reports from real use are welcome.
 
-## Try the checkout
+## Install
 
-From the repository root with Python 3.12–3.15 and uv, run the following.
+```sh
+pip install aegis-voynan              # the library, imported as `aegis`
+pip install "aegis-voynan[cli]"       # the library and the `aegis` command
+```
+
+Aegis runs on Python 3.12–3.15. Keep the unrelated `aegis` distribution in a separate environment to avoid a
+package name collision. Intel Macs and 32-bit Windows need a
+[source build](https://github.com/Voynan/aegis/blob/main/docs/stack.md#32-cryptography) of `cryptography`, which no
+longer supports them. The [changelog](https://github.com/Voynan/aegis/blob/main/CHANGELOG.md) lists each release.
+
+### Try the checkout
+
+To run the code of the repository instead, use uv from its root, and put `uv run` in front of the commands below.
 
 ```sh
 uv sync --locked --all-extras
 uv run aegis --help
 ```
 
-The published `0.0.0` only reserves the name. The planned release will use
-`pip install aegis-voynan` for the library and `pip install "aegis-voynan[cli]"`
-for the optional command. Both import as `aegis`. Keep the unrelated `aegis`
-distribution in a separate environment to avoid a package name collision.
-Intel Macs and 32-bit Windows need a [source build](https://github.com/Voynan/aegis/blob/main/docs/stack.md#32-cryptography)
-of `cryptography`, which no longer supports them.
-
 ### Sixty seconds
 
-Run this example in a POSIX shell. It uses a disposable file and keeps one
+Run this example in a POSIX shell, with the `[cli]` extra installed. It uses a disposable file and keeps one
 temporary key in the subshell across two Python processes. The key disappears
 when the subshell exits. Use a persistent [key source](https://github.com/Voynan/aegis/blob/main/docs/usage.md#5-key-custody-the-only-knob)
 for files you want to keep.
@@ -55,10 +60,10 @@ for files you want to keep.
 (
   set -eu
   AEGIS_DEMO_DIR=$(mktemp -d)
-  AEGIS_DEMO_KEY=$(uv run aegis keygen --force)
+  AEGIS_DEMO_KEY=$(aegis keygen --force)
   export AEGIS_DEMO_DIR AEGIS_DEMO_KEY
 
-  uv run python - <<'PY'
+  python - <<'PY'
 import os
 from pathlib import Path
 from aegis import EnvKey, Vault
@@ -71,7 +76,7 @@ with original.open("rb") as src, (folder / "contract.aegis").open("xb") as dst:
     vault.seal(src, dst, context={"file_id": 7, "revision": 1})
 PY
 
-  uv run python - <<'PY'
+  python - <<'PY'
 import os
 from pathlib import Path
 from aegis import EnvKey, Vault

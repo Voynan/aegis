@@ -170,14 +170,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aegis-voynan"
-version = "0.0.0"
+version = "1.0.0"
 description = "A simple, secure and streaming-friendly file encryption library built on modern cryptography."
 readme = "README.md"                 # the PyPI page
 requires-python = ">=3.12"          # ADR-0090
 license = "MIT"
 authors = [{ name = "Kaio Vinícios" }]
 keywords = ["encryption", "aes-gcm", "envelope-encryption", "streaming", "kms"]
-classifiers = [ … ]                  # Planning; Python 3.12–3.15; Security :: Cryptography; Typed
+classifiers = [ … ]                  # Production/Stable; Python 3.12–3.15; Security :: Cryptography; Typed
                                      # no license classifier: `license` is an SPDX expression (PEP 639)
 dependencies = ["cryptography>=50.0"]
 
@@ -193,7 +193,7 @@ dev = [
   "pip-audit>=2.9", "zizmor>=1.0",
 ]
 
-[project.urls]                       # Homepage, Documentation, Issues, Security
+[project.urls]                       # Homepage, Documentation, Changelog, Issues, Security
 
 [project.scripts]
 aegis = "aegis.cli.__main__:main"
@@ -202,7 +202,7 @@ aegis = "aegis.cli.__main__:main"
 packages = ["src/aegis"]             # installed as `aegis` (ADR-0025)
 
 [tool.hatch.build.targets.sdist]     # an allowlist, but it packs untracked files in these folders
-only-include = ["src", "tests", "benchmarks", "tools", "docs", "LICENSE", "README.md", "SECURITY.md", "pyproject.toml"]
+only-include = ["src", "tests", "benchmarks", "tools", "docs", "LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md", "pyproject.toml"]
 
 [tool.uv]
 required-version = ">=0.12"

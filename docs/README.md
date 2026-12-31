@@ -56,7 +56,9 @@ files and stay out of git, like the personal `dev/notes.md` and `dev/diary/`
 
 ## Status
 
-The checkout includes the M0 tooling, [M1 pure core](prds/PRD-002-pure-core.md),
+Aegis is at version 1.0. The [changelog](../CHANGELOG.md) lists what each release contains.
+
+It was built in milestones: the M0 tooling, [M1 pure core](prds/PRD-002-pure-core.md),
 [M2 envelope and stream primitives](prds/PRD-003-crypto-primitives.md),
 [M3 public API](prds/PRD-004-public-api.md) and the committed M4 v1 reference.
 The [M4 review record](dev/m4-vector-review.md) identifies the reviewers, the accepted
@@ -65,19 +67,19 @@ artifact and its byte comparison results. The maintainer closed the
 [M2, M3 and M4 closed on 2026-12-24](dev/milestone-validation.md#closure-on-2026-12-24)
 after both cryptographic modules met the [reviewability limits](decisions.md#adr-0068-set-reviewability-limits-for-cryptographic-modules).
 
-The checkout also implements
+Then came
 [M5 rotation](architecture.md#55-rotation-m5) for [files and streams](usage.md#8-rotating-your-master-key).
 [M5 closed on 2026-12-20](dev/v1-todo.md#m5--rotatepy) after the three-platform
 checks passed under
 [ADR-0057](decisions.md#adr-0057-assess-m5-on-its-own-acceptance-criteria).
-The checkout includes the [five M6 commands](usage.md#9-cli).
+It includes the [five M6 commands](usage.md#9-cli).
 The [M6 CLI milestone](dev/v1-todo.md#m6--cli) closed on 2026-12-21 under
 [ADR-0058](decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria).
 [M8 documentation and public review](dev/v1-todo.md#m8--documentation-and-public-review)
 closed on 2026-12-31, with the [mutation review](dev/m8-mutation-review.md) and the
 [final review](dev/m8-public-review.md). The [performance checks](performance.md#hosted-evidence) are recorded, with two
-objectives missed on a slow macOS host. The release candidate must meet all of them in M9.
-The published version `0.0.0` reserves the package name. See the [v1 checklist](dev/v1-todo.md)
+objectives missed on a slow macOS host. The candidate of 1.0.0 is measured again before its release in
+[M9](dev/v1-todo.md#m9--10). See the [v1 checklist](dev/v1-todo.md)
 for status and the [traceability guide](testing/trace-check.md) for test evidence.
 
 The design review of 2026-10-18 revised the format before the freeze

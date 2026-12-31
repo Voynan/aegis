@@ -119,7 +119,7 @@ else exists before it is needed.
 ├── .gitignore                     # § 5
 ├── README.md                      # threat-model paragraph first
 ├── SECURITY.md                    # points at security.md § 8 (M0)
-├── CHANGELOG.md                   # starts at 1.0.0 (M9)
+├── CHANGELOG.md                   # one entry per release, from 1.0.0
 └── LICENSE                        # MIT
 ```
 
@@ -144,8 +144,8 @@ else exists before it is needed.
 | `CHANGELOG.md` | [contributing.md § 9](contributing.md#9-releasing) | no |
 
 The wheel is built from `packages = ["src/aegis"]` and installs as `aegis`. The sdist is an
-allowlist — `src/`, `tests/`, `benchmarks/`, `tools/`, `docs/`, `LICENSE`, `README.md`, `SECURITY.md`,
-`pyproject.toml`, and `CHANGELOG.md` from M9 — which is how `tests/vectors/` reaches downstream packagers. A local build
+allowlist — `src/`, `tests/`, `benchmarks/`, `tools/`, `docs/`, `LICENSE`, `README.md`, `CHANGELOG.md`,
+`SECURITY.md` and `pyproject.toml` — which is how `tests/vectors/` reaches downstream packagers. A local build
 also packs untracked files in those folders, so releases are built from a clean checkout
 ([stack.md § 5](stack.md#5-packaging)).
 
