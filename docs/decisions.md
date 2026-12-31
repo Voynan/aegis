@@ -102,6 +102,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0086](#adr-0086-accept-and-freeze-the-version-2-vectors) | Accept and freeze the version 2 vectors | accepted |
 | [0087](#adr-0087-load-only-the-modules-that-an-import-needs) | Load only the modules that an import needs | accepted |
 | [0088](#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed) | Count a benchmark run only on a host of normal speed | accepted |
+| [0089](#adr-0089-keep-the-core-symmetric-and-leave-ml-kem-to-key-sources) | Keep the core symmetric and leave ML-KEM to key sources | accepted |
 
 ---
 
@@ -2849,6 +2850,44 @@ influence, and it was fixed before the release candidate exists, so nobody can r
   P11. It would need no repeated runs, but it changes a target and leaves the p99 of P5 to the host.
 - *Raise the targets on macOS.* They would then describe the slowest host of GitHub, and hide a real loss of speed.
 - *Use a machine of our own.* It gives steady numbers, but nobody else could repeat them.
+
+---
+
+## ADR-0089: Keep the core symmetric and leave ML-KEM to key sources
+
+**Status.** Accepted by the maintainer on 2026-12-31.
+
+**Context.** Large institutions ask projects to replace classical algorithms by post-quantum ones, because a large
+quantum computer could break RSA and elliptic curves. Data that is copied today can be opened then. In the final
+review the maintainer asked which algorithms of Aegis this concerns, and what the new ones would cost.
+
+- Aegis uses AES-256-GCM, HKDF-SHA256 and SHA-256, all symmetric. NIST "does not expect to need to transition
+  away from these standards" ([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), October 2026, § 2.1.3).
+- NIST moved its dates for public-key algorithms forward on 2026-12-30
+  ([transition timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines)). Elliptic curves below 384 bits are deprecated
+  now and disallowed after 2027. RSA from 2048 bits is deprecated after 2028, and planned to be disallowed after 2032.
+  An external key source can use these algorithms, and then its wraps are at risk.
+- ML-KEM (FIPS 203) is the post-quantum replacement for the exchange of keys. `cryptography` 51.0.1 includes it.
+
+**Decision.** The core of Aegis stays symmetric. Format version 2 and suite `0x01` do not change. Whoever needs a
+public key uses an external key source with ML-KEM. Aegis does not include one in 1.0.
+[security.md § 4.2](security.md#42-quantum-computers) tells users which parts are affected.
+
+**Why.** Replacing AES-256 would cost speed and a new format, against a threat that it already withstands. The
+weak point is a key source with RSA or an elliptic curve, and the interface for key sources already allows a
+better one. In a trial, ML-KEM-768 and ML-KEM-1024 worked with the frozen format. They add about 1.1 and
+1.6 KB to a file.
+
+**Consequences.**
+- A source with RSA keeps working, and the documents warn about it.
+- The capacity of a file is fixed when it is sealed. A source that may move to ML-KEM-1024 has to declare at least
+  1,616 bytes from the start, or its files must be sealed again.
+- The trial is not a test of the suite. A package with an ML-KEM source needs its own tests and review.
+
+**Alternatives considered.**
+- *Include an ML-KEM source in 1.0.* It would delay the release and make another public interface permanent.
+- *A hybrid suite in the format.* The local master key is symmetric, so there is no public key to protect.
+- *Say nothing.* The question will come, and a user with an RSA key would not learn of the risk.
 
 ---
 

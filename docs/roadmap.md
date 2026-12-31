@@ -265,6 +265,7 @@ Not commitments — the list of things people will ask for, with our current ans
 |---|---|
 | **Django adapter** | V2: [dev/v2-django.md](dev/v2-django.md). Additive, so it can ship as a 1.x minor release. |
 | **KMS providers** (AWS KMS, Vault, Google Cloud KMS) | As separate packages, built on `KeySource`. External custody means no format change. Possibly `aegis-kms-aws` maintained here, never in the core. |
+| **Post-quantum algorithms** | The core needs none: it is symmetric ([security.md § 4.2](security.md#42-quantum-computers)). An ML-KEM key source works through `KeySource` without a format change, and can ship as a separate package. |
 | **Password-derived keys** (Argon2id) | Today: derive the key yourself and use it as a `BytesKey` KEK ([usage.md § 5.4](usage.md#54-password-derived-keys)). A built-in KDF with stored parameters would be a new suite byte. |
 | **Async wrappers** | Only with a demonstrated workload that `asyncio.to_thread` cannot serve ([ADR-0007](decisions.md#adr-0007-no-async-api-in-10)). The ASGI bridge for Django ships with the V2 adapter. |
 | **A second suite** (XChaCha20-Poly1305) | For environments without AES-NI. Cheap: a suite byte, a branch in `stream.py`, a new vector file. |

@@ -141,6 +141,45 @@ Mitigations, all of them mandatory before 1.0:
    modules, and the maintainer has answered every finding
    ([ADR-0073](decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)). No person outside the project reviews them before 1.0.0.
 
+### 4.2 Quantum computers
+
+**No algorithm that Aegis uses has to be replaced.** Standards bodies ask for new algorithms in place of RSA and
+elliptic curves, and Aegis uses neither. It uses only symmetric cryptography. NIST "does not expect to need to
+transition away from these standards" ([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), October 2026, § 2.1.3). Its
+[transition timelines](https://csrc.nist.gov/projects/crypto-transitions/timelines) list AES and SHA-256 as acceptable for
+all uses, with no end date, and AES-256 in the highest security category.
+
+What you connect to Aegis can still be affected:
+
+| Part | Affected | What to do |
+|---|---|---|
+| Content, key schedule and local wrap: AES-256-GCM, HKDF-SHA256, SHA-256 | No | Nothing |
+| External key source with a symmetric key, as in most KMS | Not the wrap. The connection to the provider can be | Use a client that offers a post-quantum key exchange in TLS |
+| External key source with RSA or an elliptic curve | **Yes.** Whoever copies a sealed file today could open it with a future quantum computer | Use a symmetric key, or ML-KEM |
+| Signatures of a release and of its tag | They could be forged one day. They protect no file | Nothing for sealed files |
+
+The dates of NIST on 2026-12-30, which can change:
+
+| Algorithm | Deprecated | Disallowed for new protection |
+|---|---|---|
+| Elliptic curves below 384 bits, such as P-256 and Ed25519 | now | after 2027 |
+| RSA from 2048 bits, and elliptic curves from 384 bits | after 2028 | after 2032, planned |
+
+**An ML-KEM key source needs no new format.** Its wrap fits in the custody record of version 2. In a trial on
+2026-12-31, with `cryptography` 51.0.1 on an Apple M1, ML-KEM-768 and ML-KEM-1024 worked through `KeySource`. Sealing
+includes the check of the new record:
+
+| Key source | Header | Seal 1 KiB | Open 1 KiB |
+|---|---:|---:|---:|
+| Local KEK | 171 bytes | 28 µs | 27 µs |
+| ML-KEM-768 | 1,259 bytes | 81 µs | 50 µs |
+| ML-KEM-1024 | 1,739 bytes | 95 µs | 59 µs |
+
+Aegis does not include such a source. The capacity of a file is fixed when it is sealed, and rotation cannot raise it.
+A source that may move to ML-KEM later should therefore declare at least 1,616 bytes from the start. If AES-256 ever had to be replaced, the `suite` byte leaves room for another
+algorithm ([file-format.md § 2.2](file-format.md#22-suite)).
+[ADR-0089](decisions.md#adr-0089-keep-the-core-symmetric-and-leave-ml-kem-to-key-sources) records the decision.
+
 ## 5. Key management
 
 Aegis holds no opinion about where your KEK is stored beyond this: **not next to the

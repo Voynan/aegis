@@ -316,6 +316,8 @@ vault = Vault(key=MyKms(...))
 - **Bind `aad`.** You must pass it as the encryption context or additional authenticated data when
   your KMS supports one. Without it, a leaked data key can make files for other contexts
   ([security.md § 3](security.md#3-what-aegis-does-not-defend-against)).
+- **Prefer a symmetric key.** A wrap with RSA or an elliptic curve is open to a future quantum computer.
+  [security.md § 4.2](security.md#42-quantum-computers) shows the alternatives.
 - **Keep the capacity.** Rotation needs a source with the capacity of the one that sealed the file.
   Choose it with room for later keys. The maximum is 4,078 bytes.
 - **Permissions.** Sealing wraps, and then unwraps once to prove that the new file can be opened. It
