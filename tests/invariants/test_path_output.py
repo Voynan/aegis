@@ -120,3 +120,12 @@ def test_failure_after_the_temporary_file_is_gone(tmp_path):
     with pytest.raises(TruncatedFile):
         vault.unseal_to_path(Source(blob[:-17]), tmp_path / "plain", context={})
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.req("US-011.AC6")
+def test_folder_that_does_not_exist(tmp_path):
+    vault = Vault(key=BytesKey(bytes(range(32))))
+    blob = vault.seal_bytes(b"data", context={})
+    with pytest.raises(FileNotFoundError):
+        vault.unseal_to_path(BytesIO(blob), tmp_path / "none" / "plain", context={})
+    assert list(tmp_path.iterdir()) == []
