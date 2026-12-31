@@ -101,6 +101,13 @@ class _Rotation:
             raise UsageError(field="key", reason="capacity")
         return dek
 
+    def confirm(self, renewed: fmt.Header) -> None:
+        """Refuse a new record that does not open (ADR-0076, ADR-0081)."""
+        try:
+            self.verify(renewed)
+        except (UnknownKek, KeyMismatch) as error:
+            raise UsageError(field="payload", reason="invalid_wrap") from error
+
     def replacement(
         self, header: fmt.Header, dek: envelope.Secret
     ) -> tuple[Outcome, fmt.Header]:
@@ -119,11 +126,7 @@ class _Rotation:
         if record.key_id == header.record.key_id:
             raise UsageError(field="payload", reason="invalid_wrap")
         renewed = fmt.Header(header.core, record)
-        try:
-            # A record that works is replaced only by one that opens (ADR-0076).
-            self.verify(renewed)
-        except (UnknownKek, KeyMismatch) as error:
-            raise UsageError(field="payload", reason="invalid_wrap") from error
+        self.confirm(renewed)
         return "rotated", renewed
 
     def prepare(self, header: fmt.Header) -> tuple[Outcome, fmt.Header]:

@@ -241,6 +241,7 @@ sequenceDiagram
         V->>E: wrap the DEK with the KEK, salt and custody digest of this core
     else external custody
         V->>K: wrap(DEK, custody AAD)
+        V->>K: unwrap(key ID, payload, custody AAD), to prove that the record opens
     else caller-held
         Note over V: no custody record — the DEK goes back in the Receipt
     end

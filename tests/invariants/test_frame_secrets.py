@@ -474,6 +474,7 @@ CASES = {
         lambda w: _rotate_remote(w, _damaged(w.remote, 130)),
     ),
     "provider down": (OSError, lambda w: _seal_remote(w, None)),
+    "seal, new record does not open": (UsageError, lambda w: _seal_remote(w, b"x")),
     "provider wraps nothing": (UsageError, lambda w: _seal_remote(w, b"")),
     "provider returns another key": (
         KeyMismatch,
@@ -598,7 +599,9 @@ def test_keys_leave_as_plain_bytes(world, monkeypatch):
     key_file.write_bytes(DEK)
     given = []
     monkeypatch.setattr(
-        world.kms, "wrap", lambda dek, aad: given.append(dek) or (b"k" * 16, b"w")
+        world.kms,
+        "wrap",
+        lambda dek, aad: given.append(dek) or (b"k" * 16, world.kms.wrapped),
     )
     world.external.seal_bytes(b"", context=CONTEXT)
     receipt = world.caller.seal(BytesIO(), BytesIO(), context=CONTEXT)

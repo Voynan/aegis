@@ -89,11 +89,12 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) | Release 1.0 on three AI reviews and the maintainer's own | accepted |
 | [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) | Bind each file to its context in the header | accepted |
 | [0075](#adr-0075-redact-keys-in-every-frame) | Redact keys in every frame | accepted — key type superseded by [0080](#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) |
-| [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) | Check a new wrap before it replaces the old one | accepted |
+| [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) | Check a new wrap before it replaces the old one | accepted — sealing amended by [0081](#adr-0081-open-the-wrapped-key-before-sealing) |
 | [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) | Keep recovery evidence and sync to the medium | accepted |
 | [0078](#adr-0078-save-the-callers-key-before-the-container) | Save the caller's key before the container | accepted |
 | [0079](#adr-0079-settle-the-public-contract-of-10) | Settle the public contract of 1.0 | accepted |
 | [0080](#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) | Keep keys in objects that hold no readable bytes | accepted |
+| [0081](#adr-0081-open-the-wrapped-key-before-sealing) | Open the wrapped key before sealing | accepted |
 
 ---
 
@@ -2552,6 +2553,44 @@ a tuple or a dictionary that was passed as a key source was shown too.
 - *Encrypt or mask the bytes in memory.* The mask would be in the same report.
 - *Document the settings of each tracker.* The default would stay unsafe. The documents do name them,
   because plaintext and the caller's own variables stay visible.
+
+---
+
+## ADR-0081: Open the wrapped key before sealing
+
+**Status.** Accepted by the maintainer on 2026-12-30. Amends the third point of
+[ADR-0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one).
+
+**Context.** With an external key source, `seal` wrote whatever `wrap()` returned and reported
+success. A source with a defect, for example one that wraps another key or loses part of the payload,
+gave files that nobody can open. The user learns it when the plaintext is already gone. ADR-0076
+closed this for rotation and left it open for sealing, because a service that only seals may lack
+the permission to unwrap.
+
+**Decision.**
+- `seal`, `sealed` and `seal_bytes` open the new record and check the commitment before the first
+  byte is written and before the plaintext is read. A record that does not open raises
+  `UsageError(field="payload", reason="invalid_wrap")`, as in rotation.
+- `Vault(key=source, check_wraps=False)` turns the check off for sealing. Rotation always checks,
+  because it replaces a record that works.
+- An operational error of `unwrap()`, such as a missing permission, reaches the caller unchanged.
+  Nothing has been written.
+- The option does nothing for local and caller-held keys. Aegis makes those wraps itself.
+
+**Why.** A sealed file that cannot open is lost data, and the caller has no reason to suspect it. The
+check costs one call to the service per file. Whoever cannot pay it says so in one place.
+
+**Consequences.**
+- A service without the permission to unwrap fails at its first seal until it sets the option. That
+  is before 1.0, and the error comes before any data moves.
+- Each external seal makes two calls instead of one.
+- With `check_wraps=False`, run the check of
+  [usage.md § 5.2](usage.md#52-your-kms-holds-the-key) where the permission exists.
+
+**Alternatives considered.**
+- *Off by default.* The people who need it most would not know that it exists.
+- *Only the documented startup check.* A source can break after startup, and nobody has to run it.
+- *Check only the first seal of a vault.* The answer of one call says nothing about the next.
 
 ---
 

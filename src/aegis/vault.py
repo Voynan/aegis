@@ -82,14 +82,19 @@ def _provider_id(value: object) -> bytes | None:
 class Vault:
     """A shareable custody configuration with independent per-call state.
 
+    With an external key source, each seal opens the new wrapped key before it
+    writes. Use check_wraps=False for a service that may not unwrap. Rotation
+    always checks.
+
     Raises:
         ConfigurationError: The external key source has an invalid key ID,
             capacity or provider interface.
     """
 
     _source: _Source
+    _check_wraps: bool
 
-    def __init__(self, *, key: _Source) -> None:
+    def __init__(self, *, key: _Source, check_wraps: bool = True) -> None:
         key = only_source(key)
         if not isinstance(key, (_LocalKeys, CallerHeld)):
             if _provider_id(getattr(key, "key_id", None)) is None:
@@ -105,6 +110,7 @@ class Vault:
             ):
                 raise ConfigurationError(field="key", reason="protocol")
         object.__setattr__(self, "_source", key)
+        object.__setattr__(self, "_check_wraps", check_wraps)
 
     def __repr__(self) -> str:
         return "Vault(key=<redacted>)"
@@ -162,6 +168,9 @@ class Vault:
         digest = context_hash(canonical)
         tag = envelope.context_tag(dek, salt, digest)
         header = self._header(dek, salt, keys.commitment, tag)
+        if self._check_wraps and header.core.custody == 2:
+            # A file that nobody can open must not look sealed (ADR-0081).
+            self._rotation().confirm(header)
         yield header.to_bytes()
         size = 0
         aad = _body_aad(header.core, digest)
