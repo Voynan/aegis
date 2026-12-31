@@ -7,6 +7,9 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from cryptography.exceptions import InvalidTag
+
+from aegis import BytesKey, Vault
 
 BENCHMARKS = Path(__file__).parents[2] / "benchmarks"
 
@@ -24,12 +27,179 @@ def load(name):
 def test_throughput_verdict_is_the_median_of_ratios():
     # Ratios: 0.9 0.4 0.25 0.5 0.8 0.2 0.5. The first, the maximum, the mean and the
     # ratio of the two medians (0.48) all differ from the median.
-    raw_ms = [90, 40, 50, 60, 100, 30, 70]
+    same_job_ms = [90, 40, 50, 60, 100, 30, 70]
+    # Ratios: 0.1 0.2 0.05 0.3 0.24 0.1 0.25, so the raw cipher gives another median.
+    raw_ms = [10, 20, 10, 36, 30, 15, 35]
     public_ms = [100, 100, 200, 120, 125, 150, 140]
+    columns = {"public": public_ms, "raw": raw_ms, "same_job": same_job_ms}
     verdict = load("bench_throughput").summarize(
-        [value * 10**6 for value in raw_ms], [value * 10**6 for value in public_ms]
+        {name: [value * 10**6 for value in column] for name, column in columns.items()}
     )
-    assert verdict == {"efficiency": pytest.approx(0.5), "gib_s": pytest.approx(4.0)}
+    assert verdict == {
+        "ratio": pytest.approx(0.5),
+        "raw_ratio": pytest.approx(0.2),
+        "gib_s": pytest.approx(4.0),
+    }
+
+
+@pytest.mark.req("NFR-004")
+def test_throughput_rounds_swap_sides_and_keep_their_names():
+    calls = []
+
+    def fake(name):
+        def run():
+            calls.append(name)
+            return len(calls)
+
+        return run
+
+    names = ["public", "same_job", "raw"]
+    bench = load("bench_throughput")
+    rows = bench._rounds({name: fake(name) for name in names})
+    assert len(rows) == bench.ROUNDS
+    assert len(calls) == 3 * len(rows)
+    for index, row in enumerate(rows):
+        ran = calls[3 * index : 3 * index + 3]
+        # The raw cipher decides nothing, so it never runs between the two sides.
+        assert ran[2] == "raw"
+        counts = {name: 3 * index + 1 + place for place, name in enumerate(ran)}
+        assert {name: count for name, (count, _) in row.items()} == counts
+        assert all(elapsed > 0 for _, elapsed in row.values())
+    first = calls[::3]
+    assert first.count("public") == first.count("same_job") == len(rows) / 2
+
+
+@pytest.mark.req("NFR-004")
+@pytest.mark.parametrize("operation", ["seal", "unseal"])
+def test_throughput_reference_does_the_whole_job(monkeypatch, operation):
+    case = load("conftest")
+    sources, sinks, returned, taken = [], [], [], []
+    aesgcm = case.AESGCM
+
+    class Cipher:
+        def __init__(self, key):
+            self.cipher = aesgcm(key)
+
+        def encrypt(self, nonce, data, associated_data):
+            taken.append(data)
+            return self.cipher.encrypt(nonce, data, associated_data)
+
+        def decrypt(self, nonce, data, associated_data):
+            taken.append(data)
+            return self.cipher.decrypt(nonce, data, associated_data)
+
+    class Source(BytesIO):
+        def __init__(self, data):
+            super().__init__(data)
+            self.reads = []
+            sources.append(self)
+
+        def read(self, size=-1):
+            self.reads.append(size)
+            returned.append(super().read(size))
+            return returned[-1]
+
+    class Sink:
+        size = 0
+
+        def __init__(self):
+            self.writes = []
+            sinks.append(self)
+
+        def write(self, data):
+            self.writes.append(bytes(data))
+            self.size += len(data)
+            return len(data)
+
+    monkeypatch.setattr(case, "AESGCM", Cipher)
+    monkeypatch.setattr(case, "BytesIO", Source)
+    monkeypatch.setattr(case, "_Counter", Sink)
+    data = b"".join(bytes([index]) * 65_536 for index in range(3))
+    run = case._same_job_case(operation, data)
+    taken.clear()
+    assert run() == len(data)
+    block, output = (65_536, 65_552) if operation == "seal" else (65_552, 65_536)
+    # Every segment is read from the source, and one more read finds the end.
+    assert [source.reads for source in sources] == [[block] * 4]
+    # The cipher takes each segment as the source returned it, without a copy.
+    assert [id(part) for part in taken] == [id(part) for part in returned[:3]]
+    assert [len(part) for part in sinks[0].writes] == [output] * 3
+    assert len(set(sinks[0].writes)) == 3
+    if operation == "unseal":
+        assert b"".join(sinks[0].writes) == data
+
+
+@pytest.mark.req("NFR-002")
+def test_small_verdict_is_the_median_of_ratios():
+    # Ratios: 0.9 0.4 0.25 0.5 0.8 0.2 0.5. The first, the maximum, the mean and the
+    # ratio of the two medians (0.48) all differ from the median.
+    verdict = load("bench_small").summarize(
+        [value * 1000 for value in (100, 100, 200, 120, 125, 150, 140)],
+        [value * 1000 for value in (90, 40, 50, 60, 100, 30, 70)],
+    )
+    assert verdict == {
+        "ratio": pytest.approx(0.5),
+        "p50_us": 125.0,
+        "p99_us": pytest.approx(246.0),
+        "reference_p50_us": 60.0,
+        "reference_p99_us": pytest.approx(109.2),
+    }
+
+
+@pytest.mark.req("NFR-002")
+def test_small_pairs_swap_sides_and_keep_their_names(monkeypatch):
+    bench, now, calls = load("bench_small"), [0], []
+    monkeypatch.setattr(bench, "perf_counter_ns", lambda: now[0])
+
+    def fake(name, cost):
+        def run():
+            calls.append(name)
+            now[0] += cost
+
+        return run
+
+    public, reference = bench._pairs(fake("public", 7), fake("reference", 3))
+    assert bench.PAIRS >= 20_000
+    assert bench.PAIRS % 2 == 0
+    assert (public, reference) == ([7] * bench.PAIRS, [3] * bench.PAIRS)
+    assert len(calls) == 2 * bench.PAIRS
+    first = calls[::2]
+    assert first[:4] == ["public", "reference"] * 2
+    assert first.count("public") == first.count("reference") == bench.PAIRS / 2
+
+
+KEK = bytes(range(32))
+
+
+@pytest.mark.req("NFR-002")
+@pytest.mark.parametrize("size", [0, 1, 1024, 65_536])
+def test_small_reference_writes_a_real_file(size):
+    bench, vault, data = load("bench_small"), Vault(key=BytesKey(KEK)), b"x" * size
+    blobs = [bench.reference_seal(KEK, data) for _ in range(2)]
+    assert [vault.unseal_bytes(blob, context={}) for blob in blobs] == [data] * 2
+    # A new data key and a new salt for each file, as Aegis draws them.
+    wraps = [(*bench._custody(KEK, blob[:105]), blob[123:171]) for blob in blobs]
+    keys = {cipher.decrypt(bytes(12), wrap, aad) for cipher, aad, wrap in wraps}
+    assert len(keys) == len({blob[7:39] for blob in blobs}) == 2
+    assert bench.reference_unseal(KEK, vault.seal_bytes(data, context={})) == data
+
+
+@pytest.mark.req("NFR-002")
+@pytest.mark.parametrize(
+    ("index", "error"),
+    [(40, ValueError), (72, ValueError), (130, InvalidTag), (-1, InvalidTag)],
+    ids=["commitment", "context tag", "wrapped key", "body"],
+)
+def test_small_reference_checks_what_aegis_checks(monkeypatch, index, error):
+    bench, vault = load("bench_small"), Vault(key=BytesKey(KEK))
+    blob = bytearray(vault.seal_bytes(b"x" * 1024, context={}))
+    if error is ValueError:
+        # The wrap covers the core, so it would refuse first and hide the comparison.
+        intact = bench._custody(KEK, bytes(blob[:105]))
+        monkeypatch.setattr(bench, "_custody", lambda *_: intact)
+    blob[index] ^= 1
+    with pytest.raises(error):
+        bench.reference_unseal(KEK, bytes(blob))
 
 
 @pytest.mark.req("NFR-005")
@@ -162,7 +332,9 @@ def test_parallel_reference_does_the_whole_job(monkeypatch):
 
 @pytest.mark.req("NFR-004")
 def test_throughput_takes_enough_pairs():
-    assert load("bench_throughput").ROUNDS >= 21
+    rounds = load("bench_throughput").ROUNDS
+    assert rounds >= 21
+    assert rounds % 2 == 0
 
 
 @pytest.mark.req("NFR-005")

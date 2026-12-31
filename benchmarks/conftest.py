@@ -1,4 +1,4 @@
-"""In-memory workloads for the paired P1 and P2 measurements."""
+"""In-memory workloads for the P1 and P2 measurements."""
 
 from io import BytesIO
 
@@ -44,6 +44,33 @@ def _raw_case(operation, data):
     return unseal
 
 
+def _same_job_case(operation, data):
+    """`cryptography` alone reads, encrypts or decrypts, and writes a whole stream.
+
+    It allocates each output, as Aegis does. It has no header, associated data,
+    read-ahead or final flag.
+    """
+    size = len(data)
+    cipher = AESGCM(Vault.generate_kek())
+    block, step = _SEGMENT, cipher.encrypt
+    if operation == "unseal":
+        parts = [
+            cipher.encrypt(index.to_bytes(12, "big"), data[at : at + _SEGMENT], None)
+            for index, at in enumerate(range(0, size, _SEGMENT))
+        ]
+        data, block, step = b"".join(parts), _SEGMENT + 16, cipher.decrypt
+
+    def run():
+        src, dst, index = BytesIO(data), _Counter(), 0
+        while part := src.read(block):
+            dst.write(step(index.to_bytes(12, "big"), part, None))
+            index += 1
+        assert src.tell() == len(data)
+        return dst.size if operation == "unseal" else dst.size - 16 * index
+
+    return run
+
+
 def _public_case(vault, operation, data):
     size = len(data)
     encoded_size = 171 + size + 16 * (size // _SEGMENT)
@@ -84,6 +111,10 @@ def throughput_case():
         assert size > 0
         assert size % _SEGMENT == 0
         data = b"x" * size
-        return _raw_case(operation, data), _public_case(vault, operation, data)
+        return {
+            "public": _public_case(vault, operation, data),
+            "same_job": _same_job_case(operation, data),
+            "raw": _raw_case(operation, data),
+        }
 
     return prepare
