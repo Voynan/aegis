@@ -143,14 +143,16 @@ def broken_wrap(monkeypatch, ring, fault, outage):
 @pytest.mark.parametrize(
     "fault", ["lost byte", "another key", "unknown id", "outage", "local"]
 )
+@pytest.mark.parametrize("check_wraps", [True, False])
 def test_new_record_is_opened_first(
-    tmp_path, rotating_kms, monkeypatch, operation, fault
+    tmp_path, rotating_kms, monkeypatch, operation, fault, check_wraps
 ):
+    # The switch is for sealing. Rotation would replace a record that works.
     old, ring, _ = rotating_kms
-    vault = Vault(key=ring)
+    vault = Vault(key=ring, check_wraps=check_wraps)
     if fault == "local":
         old = Vault(key=BytesKey(OLD))
-        vault = Vault(key=BytesKey(NEW, previous=[OLD]))
+        vault = Vault(key=BytesKey(NEW, previous=[OLD]), check_wraps=check_wraps)
     before = old.seal_bytes(DATA, context=CTX)
     path, dst = tmp_path / "sealed", BytesIO()
     path.write_bytes(before)
