@@ -32,7 +32,7 @@ defines the measurements.
 | `disk.py` | The check of a path's spelling, and syncs that reach the medium | `errors` | temp files, a fake `fcntl` |
 | `format.py` | Header ↔ dataclasses: the core, the custody record, offsets and labels. No crypto, no I/O | `errors` | raw bytes, fuzzing |
 | `context.py` | Canonical serialization → labelled SHA-256 | `format`, `errors` | a table of cases |
-| `envelope.py` | Key schedule (body key, nonce prefix, commitment), context tag, `kek_id`, local DEK wrap. **Crypto, pure** | `cryptography`, `format`, `errors` | frozen vectors |
+| `envelope.py` | Key schedule (body key, nonce prefix, commitment, context tag), `kek_id`, local DEK wrap. **Crypto, pure** | `cryptography`, `format`, `errors` | frozen vectors |
 | `stream.py` | STREAM: chunking, nonces, the final-chunk flag, truncation classification. **Crypto, pure** | `cryptography`, `errors` | `BytesIO`, frozen vectors |
 | `keys.py` | Key configuration: `EnvKey`, `FileKey`, `BytesKey`, `CallerHeld`, the `KeySource` protocol | `envelope`, `errors` | a fake environment, temp files |
 | `readers.py` | Pull-style readers over `stream.py`, seekable when the source is | `stream`, `info`, `format`, `errors` | `BytesIO`, properties |
@@ -175,8 +175,7 @@ Vault.seal(src, dst, context)
   │
   ├─ context.canonicalize(context) ──────────────▶ canonical            [pure]   UsageError first
   ├─ os.urandom(32) twice ───────────────────────▶ dek, salt            [random]
-  ├─ envelope.schedule(dek, salt) ───────────────▶ body_key, nonce_prefix, commitment   [pure]
-  ├─ envelope.context_tag(dek, salt, context_hash) ─▶ context_tag                       [pure]
+  ├─ envelope.schedule(dek, salt, context_hash) ─▶ body_key, nonce_prefix, commitment, context_tag  [pure]
   ├─ format.Core(…, commitment, context_tag, custody_len).to_bytes() ─▶ 105 bytes       [pure]
   ├─ custody record ─────────────────────────────▶ envelope.wrap_local · source.wrap · none
   ├─ external record: open it, check the commitment ─▶ UsageError    (skipped with check_wraps=False)
@@ -196,8 +195,9 @@ Vault.unseal(src, dst, context, key=None)
   ├─ custody mode against the vault ──────────────▶ UsageError / UnknownKek
   ├─ recover the DEK ─────────────────────────────▶ caller key · envelope.unwrap_local · source.unwrap
   │     └─ raises UnknownKek before any decryption; KeyMismatch if the record does not authenticate
-  ├─ envelope.schedule(dek, salt); compare commitment ─▶ KeyMismatch before the body
-  ├─ envelope.context_tag(…); compare the tag ────▶ ContextMismatch before the body
+  ├─ envelope.schedule(dek, salt, context_hash)
+  ├─ compare the commitment ──────────────────────▶ KeyMismatch before the body
+  ├─ compare the context tag ─────────────────────▶ ContextMismatch before the body
   └─ stream.decrypt(body_key, nonce_prefix, aad, src, dst)
         └─ raises UnsealFailed / TruncatedFile (file-format.md § 6.2)
 ```

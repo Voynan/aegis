@@ -233,10 +233,8 @@ sequenceDiagram
     V->>C: canonicalize(context)
     C-->>V: canonical bytes, or UsageError before any I/O
     Note over V: draw DEK and salt — os.urandom, 32 B each
-    V->>E: schedule(DEK, salt)
-    E-->>V: body key, nonce prefix, commitment
-    V->>E: context_tag(DEK, salt, context hash)
-    E-->>V: context tag
+    V->>E: schedule(DEK, salt, context hash)
+    E-->>V: body key, nonce prefix, commitment, context tag
     alt local KEK
         V->>E: wrap the DEK with the KEK, salt and custody digest of this core
     else external custody

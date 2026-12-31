@@ -72,12 +72,13 @@ Used for exactly two primitives, and nothing else:
 | Import | For |
 |---|---|
 | `cryptography.hazmat.primitives.ciphers.aead.AESGCM` | chunk encryption, local DEK wrap |
-| `cryptography.hazmat.primitives.kdf.hkdf.HKDF` | the per-file key schedule (body key, nonce prefix, commitment) and the wrap key |
+| `cryptography.hazmat.primitives.kdf.hkdf.HKDF`, `HKDFExpand` | the per-file key schedule (body key, nonce prefix, commitment, context tag) and the wrap key |
 
 `AESGCM.encrypt_into` and `decrypt_into` stay unused although the floor has them. A reused
 output buffer could change under a destination that keeps a reference to it. At the floor a
 failed `decrypt_into` also leaves the unauthenticated plaintext in the buffer (51.0.0 and later
-clear it). `HKDF.extract` would save two HMACs per file, and P5 meets its target locally without it.
+clear it). The key schedule calls `HKDF.extract` once per file and `HKDFExpand` for each output
+([ADR-0092](decisions.md#adr-0092-extract-once-per-file)).
 
 - **Floor `>=50.0`** (2026-07). It is the first release that frees the GIL during AES-GCM, which
   the [thread pool advice](architecture.md#8-concurrency) needs
