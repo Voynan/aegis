@@ -558,15 +558,17 @@ See [v2-django.md](v2-django.md).
   approved before any other task — 2026-12-31.
 - [ ] Every gate green on every matrix cell, slow invariants included.
 - [ ] The benchmarks meet every objective on both reference runners for the release candidate
-  ([performance.md § 6](../performance.md#6-gates)), each on a host that counts (ADR-0088). P13 has not passed on
-  macOS since ADR-0087. Read that run before approving the `pypi`
-  environment. Nothing in `release.yml` waits for it.
+  ([performance.md § 6](../performance.md#6-gates)), each on a host that counts (ADR-0088). The first candidate, `8141400`,
+  met all six on macOS and [missed P1 and P5 on Ubuntu](../performance.md#hosted-evidence), so it was not released. Read the run
+  of the next one before approving the `pypi` environment. Nothing in `release.yml` waits for it.
+- [x] Extract once per file ([ADR-0092](../decisions.md#adr-0092-extract-once-per-file)), and measure P1 and P5 against
+  `cryptography` on the same job ([ADR-0093](../decisions.md#adr-0093-measure-p1-and-p5-against-cryptography)).
 - [ ] The frozen vectors pass against the built wheel and the published one (`verify-published`).
 - [x] `CHANGELOG.md` starting at 1.0.0; README says the library is not independently audited.
 - [x] Change the classifier in `pyproject.toml` from `1 - Planning` to `5 - Production/Stable`.
 - [x] Choose the key type of the release tag with the [dates of NIST](../security.md#42-quantum-computers) in mind:
   ECDSA P-384 ([ADR-0091](../decisions.md#adr-0091-sign-release-tags-with-an-ecdsa-p-384-key)).
-- [ ] 👤 Yank `0.0.0` on PyPI before 1.0.0 is published, so that `pip` never picks the empty package
+- [x] 👤 Yanked `0.0.0` on PyPI on 2026-12-31, so that `pip` never picks the empty package
   ([ADR-0090](../decisions.md#adr-0090-support-the-four-newest-versions-of-python)).
 - [ ] A signed tag on a commit of `main` with its own passed `ci-ok` triggers `release.yml`;
   `pip install aegis-voynan` works on a clean machine on Python 3.12–3.15.

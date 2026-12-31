@@ -106,6 +106,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0090](#adr-0090-support-the-four-newest-versions-of-python) | Support the four newest versions of Python | accepted |
 | [0091](#adr-0091-sign-release-tags-with-an-ecdsa-p-384-key) | Sign release tags with an ECDSA P-384 key | accepted |
 | [0092](#adr-0092-extract-once-per-file) | Extract once per file | accepted |
+| [0093](#adr-0093-measure-p1-and-p5-against-cryptography) | Measure P1 and P5 against `cryptography` | accepted |
 
 ---
 
@@ -2999,6 +3000,49 @@ complete HKDF, and the frozen vectors pass unchanged.
 - *Give the intermediate key to the callers.* It has the type and the length of a data key, and one used in place of the other gives
   wrong keys without an error.
 - *Keep four extractions and only loosen P5.* It leaves a cost that brings nothing.
+
+---
+
+## ADR-0093: Measure P1 and P5 against `cryptography`
+
+**Status.** Accepted by the maintainer on 2026-12-31. Replaces the targets of P1 and P5 in
+[performance.md § 3](performance.md#3-objectives). In [ADR-0071](#adr-0071-measure-p11-against-cryptography), P1 no longer
+uses the limit of 75 %.
+
+**Context.** The first candidate for 1.0.0 met every objective on macOS and missed P1 and P5 on Ubuntu, on a host that counts
+([hosted evidence](performance.md#hosted-evidence)).
+
+- P1 compared a whole call with a cipher that neither reads nor writes. The result depends on how fast the processor
+  encrypts compared with how fast it copies memory. When sealing, `cryptography` alone, with the same read and write, reached 80 % to
+  91 % of the raw cipher on three AMD processors, and 69.4 % on the Intel one. Aegis cannot be faster than that.
+- P5 was a time. The same code sealed in 23 µs on one Ubuntu host and in 17 µs on another.
+
+**Decision.**
+- P1 passes when `seal` and `unseal` each deliver at least 80 % of the throughput of `cryptography` alone on the same job.
+- P5 passes when `seal_bytes` and `unseal_bytes` of 1 KiB each run at 40 % or more of the speed of `cryptography` alone writing
+  or opening the same container, with p50 ≤ 100 µs and p99 ≤ 200 µs.
+- Each verdict is the median of the ratios of neighbouring runs, with the two sides swapped every other time.
+- A missed objective on a host that counts is never measured again to get another result. A new start stays only for a host that
+  does not count, or that never came.
+
+**Why.** The ratio shows what Aegis adds, which is what Aegis can fix. In three runs of the same code on the slow
+cores of an Apple M1, the median time to open 1 KiB varied between 139 and 213 µs, and the ratio between 40.9 % and 41.1 %. The ratio also shows a loss that a fast host
+hides: the corrections of the reviews took P5 from 58 % to 47 % on the fast cores.
+
+40 % is lower than 80 % because a call on 1 KiB is mostly fixed work. Aegis checks its arguments and every header field, returns
+typed errors, and keeps keys out of error reports. The reference does none of that.
+
+**Consequences.**
+- The time limits of P5 are safety limits. A regression appears in the ratio first.
+- The p99 of P5 still depends on the host. The report gives the p99 of the reference, which tells the two causes apart.
+- The ratio to the raw cipher stays in the report, so that new runs compare with the old ones.
+- The reference of P5 repeats the format in a few lines. The format is frozen, and a test compares the two.
+
+**Alternatives considered.**
+- *Keep 75 % of the raw cipher.* A release would depend on which processor the runner gets.
+- *Only raise the limit of P5, to 60 µs.* The next slower host misses it, and a faster one hides a loss.
+- *Run a missed objective again.* The 21 samples of P1 on that host were all between 63.8 % and 66.1 % when sealing. Only another processor
+  would pass, and a real loss would pass with it.
 
 ---
 

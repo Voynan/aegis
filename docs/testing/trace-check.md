@@ -117,9 +117,9 @@ using the [measurement guide](../performance.md#5-how-it-is-measured).
 
 | Requirement | Benchmark | Measurements |
 | --- | --- | --- |
-| NFR-002 | [Small payloads](../../benchmarks/bench_small.py) | P5 seal and open |
+| NFR-002 | [Small payloads](../../benchmarks/bench_small.py) | P5 seal and open, relative to `cryptography` on the same container |
 | NFR-003 | [Rotation](../../benchmarks/bench_rotate.py) | P8 header change |
-| NFR-004 | [Throughput](../../benchmarks/bench_throughput.py) | P1 and P2 seal and open |
+| NFR-004 | [Throughput](../../benchmarks/bench_throughput.py) | P1 and P2 seal and open, relative to `cryptography` on the same job |
 | NFR-005 | [Parallel sealing](../../benchmarks/bench_parallel.py) | P11 four whole seals relative to `cryptography` on the same job |
 | NFR-006 | [Fresh imports](../../benchmarks/bench_import.py) | P13 median import time, with `cryptography` alone as a reference |
 
