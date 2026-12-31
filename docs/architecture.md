@@ -179,6 +179,7 @@ Vault.seal(src, dst, context)
   ├─ envelope.context_tag(dek, salt, context_hash) ─▶ context_tag                       [pure]
   ├─ format.Core(…, commitment, context_tag, custody_len).to_bytes() ─▶ 105 bytes       [pure]
   ├─ custody record ─────────────────────────────▶ envelope.wrap_local · source.wrap · none
+  ├─ external record: open it, check the commitment ─▶ UsageError    (skipped with check_wraps=False)
   ├─ dst.write(core ‖ record)
   ├─ stream.iter_encrypt(body_key, nonce_prefix, aad, src) ──▶ stream.write_all(dst, block)
   └─ Receipt(size=…, algorithm=…, version=…, key=…, key_id=…)

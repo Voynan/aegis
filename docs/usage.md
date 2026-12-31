@@ -463,8 +463,8 @@ Aegis does not normalize it. In a caller-held file, a damaged header gives this 
   `CallerHeld()`, or `key=` passed to a server-custody vault → `UsageError`;
 - a file wrapped by your KMS opened with a local key, or the reverse → `UnknownKek`.
 
-**Sending errors to a tracker.** The keys inside Aegis do not show in the variables that a tracker
-records. We checked this with Sentry, Rollbar, Elastic APM and Raygun
+**Sending errors to a tracker.** The keys inside Aegis did not show in the variables that Sentry, Rollbar,
+Elastic APM and Raygun recorded. A tool that opens the closures of functions would still find them
 ([security.md § 7](security.md#7-secret-hygiene-in-the-library)). Your plaintext and your own
 variables, such as a `key` that you pass to `unseal()`, stay visible. Turn off captured variables
 where that matters:
@@ -562,13 +562,15 @@ its own journal name, so retry an interrupted rotation through the same name. Th
 13 characters longer than the file's. Where a name can have 255 bytes, as on most Linux
 filesystems, `rotate` fails for a file name above 242 bytes and changes nothing.
 
-If interrupted, keep the journal and retry with the relevant keys available. The next call prefers a verified on-disk record
+If interrupted, keep the journal and retry with the relevant keys available. Until that retry, the file may fail to
+open. Its content is not lost: keep the file, the journal and the old key. The next call prefers a verified on-disk record
 and restores the saved record if needed. A successful call reports
 `recovered=True` when it resolved a valid journal, even if only cleanup
 remained. A journal that a crash left incomplete is never applied. Aegis deletes it once the
-record on disk opens, and the flag stays false. A file under that name that is empty or starts with 16 zero
-bytes looks the same and is deleted too. Any other file stays, and rotation fails with `UsageError` and
-the reason `journal`.
+record on disk opens, and the flag stays false. Aegis takes a file under that name for such a journal when its
+checksum fails and its first 16 bytes, without the zero bytes at their end, are the start of the label
+`aegis-rotate-v1`. An empty file is one too. Any other file stays, and rotation fails with `UsageError` and
+the reason `journal`. Never keep a file of your own under that name.
 [Recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 
 If neither record verifies, you get the original error for the file on disk.

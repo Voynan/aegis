@@ -70,7 +70,8 @@ none.
 - **A file whose data key leaked.** Whoever holds a file's DEK can read it and can replace its
   content under the same context. An external key source that ignores `aad` also lets them make
   files for other contexts. A caller-held file has no wrap, so whoever knows its key
-  can also rewrite the context tag and make the file open under another context.
+  can also build another file, with any content, that opens under another context. The original file
+  still opens only under its own.
 - **Origin.** The commitment identifies the DEK. The header and each chunk authenticate the context.
   A caller with the DEK can create a caller-held file. A local KEK holder or a party
   permitted to wrap under the external key can create files in those modes. Authenticating
@@ -330,14 +331,18 @@ convenient one:
   plaintext. Enforced by a test. The errors of a custom key source are its own, and Aegis does
   not redact them.
 - **Error trackers.** Many of them record the local variables of every frame by default. Aegis keeps
-  its keys in objects that such a tool cannot read
-  ([ADR-0080](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). A test walks
+  its keys in objects that hold no readable bytes
+  ([ADR-0080](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). A tool that
+  opens the closures of functions, or calls `bytes()` on objects that it does not know, still finds them. A test walks
   71 failing calls and finds no key. We also gave these calls to Sentry 2.78.0 and 3.1.0, Rollbar
   1.5.0, Elastic APM 6.26.3 and Raygun 8.0.0, and no report showed one. We did not run other
   trackers. Four things stay visible: your plaintext, the variables of your own code, the path that you
   give to `CallerHeld.read_key()`, and a custom key source. The source also appears in frames of Aegis,
   and a plain `@dataclass` shows every field. Hiding only its `repr()` is not enough for every tracker.
   [usage.md § 6](usage.md#6-errors-and-what-to-do-about-each) lists the settings that record no variables.
+- **The command.** A failed `aegis` command can hold the key of `--key-in`, or a new master key of `keygen`, in its
+  variables until the process ends. It catches its own errors, so a tracker that records only uncaught errors does not
+  see them.
 - Aegis writes no log records and never configures the host's logging.
 - No blanket `except Exception` anywhere in the library.
 
