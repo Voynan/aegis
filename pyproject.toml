@@ -167,6 +167,7 @@ pytest_add_cli_args_test_selection = [
   "tests/unit/test_rotate.py",
   "tests/unit/test_rotation_recovery.py",
   "tests/unit/test_disk.py",
+  "tests/unit/test_error_reasons.py",
   "tests/property/test_readers.py",
   "tests/property/test_vault.py",
   "tests/adversarial/test_context_binding.py",
