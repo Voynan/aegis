@@ -68,7 +68,7 @@ The ones that shape the code, in one place:
 - **I/O:** full segments, full writes, non-blocking and text streams refused (ADR-0031).
 - **Rotation:** `pwrite` or `seek` + `write`, then `fsync`; torn writes journaled (ADR-0035).
 - **CLI.** Use public key methods, typed context, exclusive seal outputs,
-  labelled size estimates, exit codes 0–6 and ordered recursive rotation.
+  labelled size estimates, exit codes 0 and 2–7 and ordered recursive rotation.
   See [architecture § 12](../architecture.md#12-the-cli) and ADR-0035, 0036 and 0059–0066.
 - **Workflow:** every milestone starts with an approved spec and plan(s) written with superpowers,
   and all code is written test-first

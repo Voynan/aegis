@@ -220,7 +220,10 @@ On 2026-12-29, on an Apple M1 with its internal drive, macOS 27.2.1 and CPython 
 | `rotate`, local KEK | 0.42 and 0.70 ms | 10.8 and 12.4 ms |
 | `unseal_to_path` | 0.31 and 0.38 ms | 8.9 and 9.0 ms |
 
-The host was not idle. Other systems use `fsync` as before.
+The host was not idle. Other systems use `fsync` as before. On 2026-12-30 rotation got one more sync,
+of the directory after it deletes the journal
+([ADR-0083](decisions.md#adr-0083-sync-every-file-that-the-command-creates)). On the same machine the
+median of `rotate` went from 8.6 and 8.7 ms to 11.2 and 11.7 ms per file.
 
 ### M8 measurements
 

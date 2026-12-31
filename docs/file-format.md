@@ -614,7 +614,9 @@ journal = b"aegis-rotate-v1\x00" ‖ u16be(custody_len) ‖ record ‖ SHA256(ev
 It is 50 + `custody_len` bytes long, 116 for a local KEK. The label names the version of the
 journal, not of the container. A record in the journal is used only if it recovers a DEK that
 matches the commitment. A journal that is incomplete or fails its checksum is never used, and is
-deleted only after the record in the file opens. If `<path>` is a symbolic link, the journal is
+deleted only after the record in the file opens. A file under this name that does not start as a
+journal is left alone ([ADR-0082](decisions.md#adr-0082-delete-only-journals-and-report-reserved-names)).
+If `<path>` is a symbolic link, the journal is
 beside the file that it points to.
 [ADR-0077](decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)
 

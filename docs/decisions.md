@@ -49,7 +49,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0033](#adr-0033-context-values-must-have-an-exactly-accepted-type) | Context values must have an exactly accepted type | accepted |
 | [0034](#adr-0034-the-django-adapter-moves-to-v2) | The Django adapter moves to V2 | accepted |
 | [0035](#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs) | Rotation: write path, torn-write journal, public calls, recursive runs | accepted — amended by [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) |
-| [0036](#adr-0036-inspect-and-the-cli-contract) | `inspect` and the CLI contract | accepted |
+| [0036](#adr-0036-inspect-and-the-cli-contract) | `inspect` and the CLI contract | accepted — amended by [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) |
 | [0037](#adr-0037-smaller-resolutions) | Smaller resolutions | accepted |
 | [0038](#adr-0038-one-maintainer-crypto-review-is-written-not-enforced-at-merge) | One maintainer: crypto review is written, not enforced at merge | accepted — M2 review amended by [0067](#adr-0067-accept-the-m2-implementation-review), M4 by [0052](#adr-0052-accept-the-m4-vector-review), M8 by [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) |
 | [0039](#adr-0039-milestone-specs-and-plans-are-local-working-files) | Milestone specs and plans are local working files | accepted |
@@ -69,17 +69,17 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0053](#adr-0053-always-emit-a-complete-copy-on-successful-rewrap) | Always emit a complete copy on successful rewrap | accepted |
 | [0054](#adr-0054-reconcile-interrupted-rotation-before-a-new-write) | Reconcile interrupted rotation before a new write | accepted — amended by [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) |
 | [0055](#adr-0055-place-rotation-below-the-vault) | Place rotation below the vault | accepted |
-| [0056](#adr-0056-diagnose-an-unusable-rotation-journal) | Diagnose an unusable rotation journal | accepted — amended by [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) |
+| [0056](#adr-0056-diagnose-an-unusable-rotation-journal) | Diagnose an unusable rotation journal | accepted — amended by [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium), [0082](#adr-0082-delete-only-journals-and-report-reserved-names) |
 | [0057](#adr-0057-assess-m5-on-its-own-acceptance-criteria) | Assess M5 on its own acceptance criteria | accepted |
 | [0058](#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria) | Develop and assess M6 on its own acceptance criteria | accepted |
 | [0059](#adr-0059-keep-cli-key-operations-on-public-classes) | Keep CLI key operations on public classes | accepted |
-| [0060](#adr-0060-report-operational-io-failures-with-exit-code-6) | Report operational I/O failures with exit code 6 | accepted |
+| [0060](#adr-0060-report-operational-io-failures-with-exit-code-6) | Report operational I/O failures with exit code 6 | accepted — amended by [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) |
 | [0061](#adr-0061-create-sealed-output-exclusively) | Create sealed output exclusively | accepted |
 | [0062](#adr-0062-measure-seekable-inputs-through-the-public-inspection-api) | Measure seekable inputs through the public inspection API | accepted |
 | [0063](#adr-0063-define-the-three-key-methods) | Define the three key methods | accepted |
 | [0064](#adr-0064-interpret-cli-paths-and-context) | Interpret CLI paths and context | accepted |
 | [0065](#adr-0065-protect-sealed-output-and-caller-keys) | Protect sealed output and caller keys | accepted — amended by [0078](#adr-0078-save-the-callers-key-before-the-container) |
-| [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted |
+| [0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) | Traverse rotation trees in a defined order | accepted — amended by [0082](#adr-0082-delete-only-journals-and-report-reserved-names) |
 | [0067](#adr-0067-accept-the-m2-implementation-review) | Accept the M2 implementation review | accepted |
 | [0068](#adr-0068-set-reviewability-limits-for-cryptographic-modules) | Set reviewability limits for cryptographic modules | accepted |
 | [0069](#adr-0069-raise-the-cryptography-floor-to-500) | Raise the `cryptography` floor to 50.0 | accepted — P11 remarks amended by 0071 |
@@ -92,9 +92,12 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) | Check a new wrap before it replaces the old one | accepted — sealing amended by [0081](#adr-0081-open-the-wrapped-key-before-sealing) |
 | [0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) | Keep recovery evidence and sync to the medium | accepted |
 | [0078](#adr-0078-save-the-callers-key-before-the-container) | Save the caller's key before the container | accepted |
-| [0079](#adr-0079-settle-the-public-contract-of-10) | Settle the public contract of 1.0 | accepted |
+| [0079](#adr-0079-settle-the-public-contract-of-10) | Settle the public contract of 1.0 | accepted — amended by [0082](#adr-0082-delete-only-journals-and-report-reserved-names), [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) |
 | [0080](#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) | Keep keys in objects that hold no readable bytes | accepted |
 | [0081](#adr-0081-open-the-wrapped-key-before-sealing) | Open the wrapped key before sealing | accepted |
+| [0082](#adr-0082-delete-only-journals-and-report-reserved-names) | Delete only journals, and report reserved names | accepted |
+| [0083](#adr-0083-sync-every-file-that-the-command-creates) | Sync every file that the command creates | accepted |
+| [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) | Give damaged files an exit code of their own | accepted |
 
 ---
 
@@ -2591,6 +2594,102 @@ check costs one call to the service per file. Whoever cannot pay it says so in o
 - *Off by default.* The people who need it most would not know that it exists.
 - *Only the documented startup check.* A source can break after startup, and nobody has to run it.
 - *Check only the first seal of a vault.* The answer of one call says nothing about the next.
+
+---
+
+## ADR-0082: Delete only journals, and report reserved names
+
+**Status.** Accepted by the maintainer on 2026-12-30. Amends
+[ADR-0056](#adr-0056-diagnose-an-unusable-rotation-journal),
+[ADR-0066](#adr-0066-traverse-rotation-trees-in-a-defined-order) and
+[ADR-0079](#adr-0079-settle-the-public-contract-of-10).
+
+**Context.** Rotation owns the name `<file>.aegis-rotate`. Any file of at most 4,146 bytes with that
+name whose checksum failed was treated as a damaged journal and deleted, whatever it held. A recursive
+run skipped every such name without a line or a count, also a container that somebody had named so.
+The user read a clean summary and could retire the old key.
+
+**Decision.**
+- A damaged journal is one that a crash can leave: its first 16 bytes are the start of the label,
+  followed by zeros if the label is not complete. Rotation deletes it once the record on disk opens,
+  as before. Any other content raises `UsageError(field="path", reason="journal")`, and nothing
+  changes.
+- `aegis seal` refuses an output or a `--key-out` file whose name ends in `.aegis-rotate`, in any
+  letter case, with `UsageError(field="dst", reason="reserved")`.
+- A recursive run prints a `skipped_journal` line for each reserved name that is still there when the
+  run reaches it, and counts it in the summary after `skipped_special`. The journal of a file that was
+  just rotated is gone by then and gives no line.
+
+**Why.** Rotation must never delete what it did not write, and a summary must not hide what it skipped.
+
+**Consequences.**
+- The summary has one more field. This is possible only before 1.0.
+- A journal whose first block holds old data of the disk is no longer deleted. The user has to remove it.
+- `aegis rotate` on one file that has a reserved name still works, as the library does.
+
+**Alternatives considered.**
+- *Rotate containers with a reserved name.* The run cannot tell a journal that another process is
+  using from a file of the user without reading each one.
+- *Report the skip without a count.* Scripts read the summary.
+
+---
+
+## ADR-0083: Sync every file that the command creates
+
+**Status.** Accepted by the maintainer on 2026-12-30. Extends
+[ADR-0077](#adr-0077-keep-recovery-evidence-and-sync-to-the-medium) to the command.
+
+**Context.** `aegis unseal`, `rotate` and the caller's key file were synced. A new master key and a
+sealed container were not. After a power cut a few seconds later, files could need a key that never
+reached the disk. A deleted journal could also come back and undo a rotation that had reported
+success.
+
+**Decision.**
+- `keygen` and `seal` sync their output before they succeed, if it is a regular file. This includes
+  standard output that the shell redirects. `seal` also syncs the directory of a named container.
+- `rotate` syncs the file of `--key-file` and its directory before it changes the first file.
+- Rotation syncs the directory after it deletes a journal.
+- Where the system refuses a sync, because of a permission, a read-only volume or a volume that
+  cannot do it, the command goes on. This holds for the directory of a container and for the key file
+  of a rotation. An I/O error always fails the command with 6.
+
+**Why.** The command says that it is done, and the user acts on it: they delete the plaintext or the old
+key.
+
+**Consequences.**
+- On macOS each sync takes some milliseconds, because `F_FULLFSYNC` waits for the medium.
+- A container whose sync fails is removed, like one that cannot be closed. The caller's key stays.
+- If only the directory sync fails, the finished container stays and the exit code is 6.
+- A sync does not replace a copy. [usage.md § 9](usage.md#9-cli) asks for a second copy of a new key.
+
+**Alternatives considered.**
+- *Leave it to the user's `sync`.* Nobody runs it, and nothing said that it was needed.
+- *Sync in the library's `seal`.* The caller owns the stream there, and it may not be a file.
+
+---
+
+## ADR-0084: Give damaged files an exit code of their own
+
+**Status.** Accepted by the maintainer on 2026-12-30. Amends
+[ADR-0036](#adr-0036-inspect-and-the-cli-contract),
+[ADR-0060](#adr-0060-report-operational-io-failures-with-exit-code-6) and
+[ADR-0079](#adr-0079-settle-the-public-contract-of-10).
+
+**Context.** Exit code 1 meant that a file did not authenticate. Python also exits with 1 when a program
+stops with an exception, for example when the installation of `cryptography` is broken. A script that
+sorts files by exit code would report every one of them as damaged.
+
+**Decision.** `UnsealFailed` and its subclasses exit with 7. Aegis never exits with 1 on its own. The
+other codes stay the same.
+
+**Why.** A damaged file and a broken installation need opposite reactions.
+
+**Consequences.** Scripts that test for 1 must test for 7. No release had the old code.
+
+**Alternatives considered.**
+- *Catch every exception and exit with another code.* The project forbids a blanket handler
+  ([ADR-0060](#adr-0060-report-operational-io-failures-with-exit-code-6)), and an error at import
+  would still give 1.
 
 ---
 
