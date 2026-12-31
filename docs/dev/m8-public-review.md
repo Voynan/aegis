@@ -1,6 +1,6 @@
 # M8 final review
 
-**Pending on 2026-12-27.** Three AI reviews and the maintainer's own replace the public
+**The maintainer finished the last review on 2026-12-31.** Three AI reviews and the maintainer's own replace the public
 review that this file first planned ([ADR-0073](../decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)).
 No invitation was sent. One outside comment covers an earlier `stream.py`
 ([partial feedback](#partial-feedback)).
@@ -10,7 +10,7 @@ No invitation was sent. One outside comment covers an earlier `stream.py`
 | Claude Opus 5.6 | Claude Code | max | [report](v1-review-claude.md) of 2026-12-27 | publish after fixes | publish after fixes |
 | GPT 6.3 Astra | Codex | high, by token limit | [report](v1-review-gpt.md) of 2026-12-27 | publish after clarifying the text | do not publish |
 | Grok 4.7 | Grok | not recorded | [report](v1-review-grok.md) of 2026-12-27 | publish | publish after fixes |
-| Kaio Vinícios, maintainer | — | — | pending | — | — |
+| Kaio Vinícios, maintainer | — | — | [complete](#the-maintainers-review), 2026-12-31 | publish | publish |
 
 Each model got the [same prompt](v1-review-prompt.md) and no access to the other reports. The
 GPT report could not confirm its own model name or effort, so both come from the maintainer. All
@@ -69,7 +69,7 @@ and no report of either round.
 | Claude Opus 5.6 | Claude Code | max | [complete](v1-review-2-claude.md), 2026-12-30 | publish | publish after fixes |
 | GPT 6.3 Astra | Codex 0.180.0 | xhigh | [**partial**](v1-review-2-gpt.md), 2026-12-30 | publish after fixes to the text | **do not publish** |
 | Grok 4.7 | Grok Build 2.0.21 | xhigh, its highest | [complete](v1-review-2-grok.md), 2026-12-30 | publish | publish |
-| Kaio Vinícios, maintainer | — | — | pending | — | — |
+| Kaio Vinícios, maintainer | — | — | [complete](#the-maintainers-review), 2026-12-31 | publish | publish |
 
 The [consolidated report](v1-review-2-consolidated.md) joins the findings. The verdicts are about the commit
 below, before the [corrections](#answers). No external model has read the
@@ -101,10 +101,34 @@ The snapshot is [`1719581690a274d97a30f4e41d60d41f236bea41`](https://github.com/
 candidate. They were [frozen](m8-vector-review.md) later. After this snapshot, `stream.py` and `envelope.py` changed only in how they hold a key
 ([ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)).
 
+## Third round
+
+**No model from outside had read the corrections of the second round**, so the maintainer asked for one more review
+before the end of M8. It read commit [`be8f9ea`](https://github.com/Voynan/aegis/commit/be8f9ea8df00d53437b2e90529dafad96cb27aa7),
+with the frozen vectors and every correction.
+
+| Reviewer | Tool | Effort | Status | Format | Release |
+| --- | --- | --- | --- | --- | --- |
+| Grok 4.7 | Grok Build 2.0.21 | xhigh, its highest | [complete](v1-review-3-grok.md), 2026-12-31 | publish | publish after fixes |
+
+- It got its [own prompt](v1-review-3-prompt.md), worked on an isolated copy and wrote down its findings before it
+  read this record. The report names its tool as Cursor and gives no effort. Both values above come from the start command.
+- Its decoder opened the 21 cases and the long file, and refused the 60 other inputs with the right error.
+- It planted 12 defects in corrected lines. The tests catch all 12, one of them only with the tree under test installed.
+- It checked the answers S-01 to S-27. 24 hold. S-01 and S-09 held in part because of the two texts below, and it did
+  not repeat all of S-12.
+- It found [five points](#answers), two Medium and three Low. All five are about texts and all are corrected. None
+  changes the format or the code.
+
+After this snapshot, `stream.py` and `envelope.py` did not change. `file-format.md` changed in two explanations, in
+§ 3.6 and § 6.4.
+
 ## Answers
 
-The two rounds hold 50 findings without the repeats: none is Critical, two are High, seven Medium and 41
-Low. The grades are a proposal by Claude, which also helped to write the code. The maintainer decides them.
+The three rounds hold 55 findings without the repeats: none is Critical, two are High, nine Medium and 44
+Low. Claude, which also helped to write the code, proposed the grades of the first two rounds. The maintainer accepted them
+on 2026-12-31, knowing that eight are lower than the grade of one reviewer. The consolidated reports show both. The
+grades of the third round are the reviewer's.
 
 **First round**
 
@@ -155,15 +179,65 @@ Low. The grades are a proposal by Claude, which also helped to write the code. T
 | S-26 | Low | Nothing stops a release whose vectors were not frozen | The release checks it. [#53](https://github.com/Voynan/aegis/pull/53) |
 | S-27 | Low | Two tests fail when the terminal forces colours | The tests ignore that setting. [#53](https://github.com/Voynan/aegis/pull/53) |
 
-## Evidence still needed
+**Third round**
 
-Record the model, tool, effort, date, revision and coverage of each report. Check all
-three Git objects against
-the release candidate and account for intervening changes. For each finding
-record the affected artifact, format impact, safe reference, verified fix or
-written response, and status. Keep sensitive details in the
+| ID | Grade | Finding | Answer |
+| --- | --- | --- | --- |
+| T-01 | Medium | The guides do not say exactly which `*.aegis-rotate` files rotation deletes | usage.md § 8 and file-format.md § 6.4 give the rule of the code |
+| T-02 | Medium | The guides say that error trackers cannot read the keys, but a tool that opens closures can | security.md § 7 and usage.md § 6 name the limit of [ADR-0080](../decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) |
+| T-03 | Low | A failed command holds a key in its variables | security.md § 7 says so. The command catches its own errors |
+| T-04 | Low | The diagram of `seal` leaves out the check of an external record | Added to architecture.md § 5.1 |
+| T-05 | Low | No guidance about post-quantum algorithms | [security.md § 4.2](../security.md#42-quantum-computers) and [ADR-0089](../decisions.md#adr-0089-keep-the-core-symmetric-and-leave-ml-kem-to-key-sources) |
+
+## The maintainer's review
+
+Kaio Vinícios reviewed the project on 2026-12-31, at `be8f9ea`, in six steps, and approved each one. **Claude prepared
+each step, explained it and ran the checks**, so this review is not independent of Claude. The decisions, the
+questions and the opinion are the maintainer's.
+
+| Step | What was checked again that day | Result |
+| --- | --- | --- |
+| 1. What Aegis promises, and what it does not | A leaked key of a caller-held file, used for another context | A question of the maintainer led to a correction in two documents |
+| 2. The file format | 12 ways to cut, swap, repeat or add blocks. Each of the 171 header bytes changed alone. A small file cut at every length | All refused |
+| 3. `stream.py` and `envelope.py` | An independent writer, with 8 sizes. 14 planted defects | Same bytes as Aegis. The tests caught all 14 |
+| 4. Keys and rotation | A leaked master key. A simulated power cut in 322 states of the disk | As documented. Every file was whole after one more rotation. [usage.md § 8](../usage.md#8-rotating-your-master-key) now says that a file may not open until then |
+| 5. The answers to the 50 findings | The nine findings of grade High and Medium | All corrected. The maintainer accepted the grades |
+| 6. The accepted risks | The algorithms, against the [guidance of NIST](https://csrc.nist.gov/pubs/ir/8547/final) | Accepted. The maintainer asked for the [third round](#third-round), for clearer texts about the work behind the project, and for [ADR-0089](../decisions.md#adr-0089-keep-the-core-symmetric-and-leave-ml-kem-to-key-sources) |
+
+**Verdict: publish the format, and publish the release.**
+
+The opinion of the maintainer, edited for flow, translated from Portuguese and approved by them:
+
+> What convinced me is the envelope encryption and the key rotation. Both work very well, and they are a good reason
+> to adopt Aegis. A developer who encrypts files directly with a library such as `cryptography` has to make hard
+> decisions alone. We thought those decisions through and offer solutions that are well considered and acceptable.
+>
+> Two things still concern me. The first is a leak at run time, in the environment that processes the files. It does
+> not depend on Aegis alone, but it is related: a key does not appear in error reports, yet it stays in memory. I
+> consider this unlikely. The second is less clear and comes up more and more often: large institutions ask for
+> classical algorithms to be replaced by post-quantum ones. Aegis uses neither RSA nor elliptic curves, the first
+> ones to go. Even so, we have to check the algorithms that we do use, and what it would cost to adopt the new ones.
+
+**About the two concerns.** Python cannot erase a key from memory with certainty, so a program that reads the memory of
+the process can find it. [security.md § 3](../security.md#3-what-aegis-does-not-defend-against) says so.
+[security.md § 4.2](../security.md#42-quantum-computers) answers the second one: no algorithm of Aegis has to be replaced.
+
+**Private reports.** The maintainer received none. The only contact from outside was the comment of `cschanhniem` on
+[pull request 39](#partial-feedback), which is answered. GitHub showed no private report and no open issue on 2026-12-31.
+
+**A note for readers of the code**
+
+- **The zero nonce of the local wrap looks like an error, but it is safe.**
+  [`envelope.py`, line 106](https://github.com/Voynan/aegis/blob/be8f9ea8df00d53437b2e90529dafad96cb27aa7/src/aegis/envelope.py#L106),
+  encrypts the data key with a fixed nonce of twelve zero bytes. A repeated nonce breaks AES-GCM only when the same
+  key uses it for two different inputs. The wrapping key comes from the master key, the salt and the digest of the
+  header core, and that core commits to exactly one data key. The same wrapping key therefore always gets the same data
+  key and the same associated data.
+  The full argument is in [file-format.md § 3.3](../file-format.md#33-local-kek-custody-custody--0x01) and
+  [ADR-0043](../decisions.md#adr-0043-bind-the-local-wrapping-key-to-the-header-core).
+
+## Before the release
+
+Compare `stream.py`, `envelope.py` and `file-format.md` of the release candidate with the objects of the last round, and
+account for every change. Keep sensitive details in the
 [private reporting channel](../security.md#8-reporting-a-vulnerability).
-
-The public issue list showed no open issues on 2026-12-27. On 2026-12-30 the private reporting channel of GitHub held
-no report, and the maintainer confirmed that no private report about the format is open. The maintainer's own review
-is the last one before M8 can close.
