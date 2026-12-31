@@ -558,12 +558,15 @@ Exit codes are part of the contract, so the CLI is usable in a shell script:
 | Code | Meaning |
 |---:|---|
 | 0 | success |
-| 1 | `UnsealFailed` (including `KeyMismatch`, `ContextMismatch` and `TruncatedFile`) |
 | 2 | `UsageError` — bad invocation |
 | 3 | `FormatError` — not an Aegis file, unsupported version, malformed header |
 | 4 | `UnknownKek` |
 | 5 | `ConfigurationError` |
 | 6 | Operational I/O failure, including a failed write or sync ([ADR-0060](decisions.md#adr-0060-report-operational-io-failures-with-exit-code-6)) |
+| 7 | `UnsealFailed` (including `KeyMismatch`, `ContextMismatch` and `TruncatedFile`) |
+
+Aegis never uses 1, because Python exits with it when a program crashes
+([ADR-0084](decisions.md#adr-0084-give-damaged-files-an-exit-code-of-their-own)).
 
 The CLI owns its streams. An unavailable required stream or an invalid
 write count from its output is an I/O failure. The Python
@@ -583,7 +586,8 @@ key files and single-file rotation before converting the argument to a path.
 [ADR-0064](decisions.md#adr-0064-interpret-cli-paths-and-context)
 
 Reject known aliases between input and output or data and key paths.
-Include regular files used for diagnostics or reports. When either report
+Include regular files used for diagnostics or reports. `inspect` refuses only its own input as an
+output, so that one log can take both of its streams. When either report
 stream is redirected to a regular file, check the rotation targets and
 journals before processing the first one. A conflicting diagnostic
 destination can leave exit 2 as the only signal.
@@ -591,7 +595,10 @@ Reserve named seal and caller-key outputs exclusively before reading
 plaintext. An existing output exits 2. Write, sync and close the caller's key
 before the first byte of the container leaves. On failure, remove only unfinished
 outputs this invocation created. Keep the key if the container goes to standard
-output. For `unseal` to a named path, use
+output. Sync a new master key and a finished container before reporting success
+([ADR-0083](decisions.md#adr-0083-sync-every-file-that-the-command-creates)). Refuse a sealed output
+whose name ends in `.aegis-rotate`
+([ADR-0082](decisions.md#adr-0082-delete-only-journals-and-report-reserved-names)). For `unseal` to a named path, use
 `Vault.unseal_to_path` (§ 10). [ADR-0061](decisions.md#adr-0061-create-sealed-output-exclusively)
 and [ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)
 
@@ -613,6 +620,8 @@ works through a whole tree:
   journals using the volume's name comparison rules. Identify journal names
   at directory enumeration time, before recovery can remove a sibling.
   Let `Vault.rotate` handle recovery before record classification.
+  Report each journal name that remains after its target as `skipped_journal`
+  ([ADR-0082](decisions.md#adr-0082-delete-only-journals-and-report-reserved-names)).
 - Report file and traversal errors and finish with counts for the processed
   entries, including on early stop.
   [ADR-0066](decisions.md#adr-0066-traverse-rotation-trees-in-a-defined-order)

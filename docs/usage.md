@@ -553,13 +553,13 @@ filesystems, `rotate` fails for a file name above 242 bytes and changes nothing.
 If interrupted, keep the journal and retry with the relevant keys available. The next call prefers a verified on-disk record
 and restores the saved record if needed. A successful call reports
 `recovered=True` when it resolved a valid journal, even if only cleanup
-remained. A journal with a bad checksum is never applied. Aegis deletes it once the
-record on disk opens, and the flag stays false.
+remained. A journal that a crash left incomplete is never applied. Aegis deletes it once the
+record on disk opens, and the flag stays false. Another file under that name is never deleted.
 [Recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 
 If neither record verifies, you get the original error for the file on disk.
 For `UsageError` with reason `journal`, keep both files and check that the
-sibling is a regular journal of the right length for this file. Provider
+sibling is a regular journal of the right length for this file. If it is another file, move it away. Provider
 outages propagate. [Recovery errors](decisions.md#adr-0056-diagnose-an-unusable-rotation-journal)
 
 **Plan by file count, not by size.** Each file costs a few syncs on a filesystem, or one object
@@ -604,6 +604,9 @@ to avoid overwriting an existing regular file. Continue only on success.
 master="$HOME/.aegis/master.key"
 (umask 077 && set -o noclobber && aegis keygen --force > "$master")
 ```
+
+Make a second copy of the new key on another device before you seal or rotate anything with it. Without
+the key, nobody can open the files. The command waits until the key is on the disk, but a disk can fail.
 
 Use that same file for both operations. Inspection needs no key.
 In a pipeline, check the status of each command before using its output.
@@ -667,7 +670,7 @@ sealing reads input. An existing key output exits 2. The key file is complete an
 synced before the first encrypted byte leaves. If the key cannot be saved, nothing
 is sent. If sealing fails later, the key stays when the container goes to standard
 output, and both unfinished files are removed when the container has a name. If only
-closing the finished container fails, the key stays there too. The directory of the
+syncing or closing the finished container fails, the key stays there too. The directory of the
 key file must be readable, because the command also syncs the directory. Check the
 exit code before using either output, especially when piping data.
 [ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)
@@ -729,7 +732,10 @@ one report line and do not fail a recursive run. Use the Python API and
 your `KeySource` to rotate KMS files. The CLI visits entries in name order,
 depth first. It reports and skips symbolic links, directory junctions and
 special files. The vault owns `*.aegis-rotate` journals, including equivalent
-spellings on a case-insensitive volume. Keep key files
+spellings on a case-insensitive volume. A run reports each one that is still there after its file was
+handled as `skipped_journal`. Look at it before you retire the old key: it is a leftover, or a file
+that somebody gave this name. `aegis seal` refuses such a name for its outputs
+([ADR-0082](decisions.md#adr-0082-delete-only-journals-and-report-reserved-names)). Keep key files
 outside the tree and away from journal names. File and traversal errors
 count as failures. The run continues
 unless you pass `--fail-fast`, which requires `--recursive`. Even an early
@@ -751,9 +757,10 @@ tree before making changes. A known collision exits 2 and can suppress
 diagnostics to avoid writing to the conflicting file. The shell may
 already have truncated a file opened with `>` or `2>`.
 
-Scripts receive `0` on success, `1` for unseal failures (including `KeyMismatch` and
-`TruncatedFile`), `2` for usage, `3` for format, `4` for an unknown KEK, `5` for
-configuration and `6` for operational I/O failures. A missing configured KEK
+Scripts receive `0` on success, `2` for usage, `3` for format, `4` for an unknown KEK, `5` for
+configuration, `6` for operational I/O failures and `7` for unseal failures (including `KeyMismatch`
+and `TruncatedFile`). Aegis never uses `1`. Python exits with it when the command crashes, for example
+because of a broken installation ([ADR-0084](decisions.md#adr-0084-give-damaged-files-an-exit-code-of-their-own)). A missing configured KEK
 file is a configuration error. A failed target sync, an unavailable
 required stream or a write reporting invalid progress is an I/O failure.
 
