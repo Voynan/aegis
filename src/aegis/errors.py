@@ -153,4 +153,6 @@ class UsageError(AegisError):
             self._message = "Encoded context field exceeds the 32-bit length limit"
         elif reason == "utf8":
             self._message = "Context text must be valid UTF-8"
+        elif reason == "invalid_wrap":
+            self._message = "The key source returned an unusable key ID or wrapped key"
         super().__init__(reason=reason)
