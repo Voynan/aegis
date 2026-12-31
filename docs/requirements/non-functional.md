@@ -11,10 +11,14 @@ the current package against the thresholds.
 
 ### NFR-002 — Measure small-payload latency
 
-Measure local-key sealing and opening of a 1 KiB payload separately after warm-up,
-with at least 20,000 samples per operation. Report p50 and p99 in microseconds
-with the runtime and machine details. The [P5 benchmark](../performance.md#3-objectives)
-targets 50 µs and 200 µs respectively on the reference runners.
+Measure local-key sealing and opening of a 1 KiB payload separately after warm-up.
+Next to each call, time `cryptography` alone on the same job: writing or opening a
+real container of one chunk, with the same derivations, the same wrap and the same two
+comparisons. Swap which of the two runs first on every other pair, and take at least
+20,000 pairs per operation. Report the median of the per-pair ratios, and p50 and p99
+of both in microseconds, with the runtime and machine details.
+[P5](../performance.md#3-objectives) sets a target for the ratio and a limit for the
+p50 and p99 of Aegis.
 
 ### NFR-003 — Measure rotation CPU cost
 
@@ -26,12 +30,14 @@ The [P8 target](../performance.md#3-objectives) is at most 1 ms per file.
 
 ### NFR-004 — Measure streaming throughput
 
-For each direction, warm up on 16 MiB, then process 512 MiB of plaintext
-with raw AES-GCM on 64 KiB segments and immediately with the matching
-local-key operation in the same process. Repeat this pair at least 21 times
-and keep every sample. Verify counts and framing. For [P1](../performance.md#3-objectives)
-report the median of the per-pair ratios to raw throughput. For P2 report
-plaintext GiB/s from the median public time.
+For each direction, warm up on 16 MiB, then process 512 MiB of plaintext in one
+process with the matching local-key operation and with `cryptography` alone on the
+same job: read each segment, encrypt or decrypt it, write the result. Swap which of
+the two runs first on every other round, and time raw AES-GCM on the same segments
+last. Repeat at least 21 times and keep every sample. Verify counts and framing. For
+[P1](../performance.md#3-objectives) report the median of the per-round ratios of
+throughput to `cryptography` alone. Report the ratio to raw AES-GCM without a target.
+For P2 report plaintext GiB/s from the median public time.
 
 ### NFR-005 — Measure parallel sealing
 
