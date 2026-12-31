@@ -243,7 +243,10 @@ and [context and milestone evidence](https://github.com/Voynan/aegis/pull/20).
    A run on the pull request does not count, because a rebase merge makes a new commit. Only the last
    commit of a merge gets a run. The check catches mistakes: a tag runs the `release.yml` of its own
    commit, which could lack it. Confirm the commit yourself before you approve the `pypi` environment.
-6. Verify `pip install aegis-voynan==<version>` on a clean machine and re-run the vectors.
+6. `verify-published` passes on every cell. It installs `aegis-voynan==<version>` from PyPI with `pip` in an empty
+   environment, checks that the wheel is the tested one, and re-runs the vectors. Run a cell again when it got no
+   runner. For any other failure, yank the version on PyPI and correct it in the next patch release: PyPI never
+   accepts the same version twice.
 
 Before 1.0, three AI reviews and the maintainer's own review of `stream.py`, `envelope.py` and the
 format are a release blocker ([ADR-0073](decisions.md#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own)).
