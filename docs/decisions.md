@@ -86,7 +86,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0070](#adr-0070-read-one-block-ahead) | Read one block ahead | accepted — P11 remarks amended by 0071 |
 | [0071](#adr-0071-measure-p11-against-cryptography) | Measure P11 against `cryptography` | accepted |
 | [0072](#adr-0072-make-each-block-cheaper-without-moving-a-check) | Make each block cheaper without moving a check | accepted |
-| [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) | Release 1.0 on three AI reviews and the maintainer's own | accepted |
+| [0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own) | Release 1.0 on three AI reviews and the maintainer's own | accepted — amended by [0085](#adr-0085-count-the-partial-second-review-by-gpt) |
 | [0074](#adr-0074-bind-each-file-to-its-context-in-the-header) | Bind each file to its context in the header | accepted |
 | [0075](#adr-0075-redact-keys-in-every-frame) | Redact keys in every frame | accepted — key type superseded by [0080](#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes) |
 | [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) | Check a new wrap before it replaces the old one | accepted — sealing amended by [0081](#adr-0081-open-the-wrapped-key-before-sealing) |
@@ -98,6 +98,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0082](#adr-0082-delete-only-journals-and-report-reserved-names) | Delete only journals, and report reserved names | accepted |
 | [0083](#adr-0083-sync-every-file-that-the-command-creates) | Sync every file that the command creates | accepted |
 | [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) | Give damaged files an exit code of their own | accepted |
+| [0085](#adr-0085-count-the-partial-second-review-by-gpt) | Count the partial second review by GPT | accepted |
 
 ---
 
@@ -2690,6 +2691,33 @@ other codes stay the same.
 - *Catch every exception and exit with another code.* The project forbids a blanket handler
   ([ADR-0060](#adr-0060-report-operational-io-failures-with-exit-code-6)), and an error at import
   would still give 1.
+
+---
+
+## ADR-0085: Count the partial second review by GPT
+
+**Status.** Accepted by the maintainer on 2026-12-30. Amends
+[ADR-0073](#adr-0073-release-10-on-three-ai-reviews-and-the-maintainers-own).
+
+**Context.** ADR-0073 asks for three AI reviews before 1.0.0. In the second round, the filter of OpenAI
+stopped GPT 6.3 Astra twice. It ran after the maintainer added a statement of purpose and authorisation to
+the start message, and it still declined the attacks that the prompt asks for. Its report says that it is
+not a complete review.
+
+**Decision.** The review counts as the third one, with its limits in the
+[review record](dev/m8-public-review.md#second-round). Claude Opus 5.6 and Grok 4.7 made every attack of
+the prompt.
+
+**Why.** The part that it did is evidence of its own. It wrote a decoder from the format text that matches
+every vector, and it found eleven points. Another run would meet the same filter.
+
+**Consequences.**
+- Two models tried the attacks in the second round, and not three.
+- Whoever reads the record sees which part is missing.
+
+**Alternatives considered.**
+- *Replace GPT with another model.* No other model of this class was available to the maintainer.
+- *Wait until the model accepts the task.* It has no date.
 
 ---
 

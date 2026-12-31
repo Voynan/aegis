@@ -405,7 +405,7 @@ flowchart TD
     opens{"new record opens,<br/>under another key ID?"}
     step1["1 · journal the old record and sync it<br/>also sync the directory on POSIX"]
     step2["2 · write the new record<br/>at offset 105 · sync"]
-    step3["3 · delete the journal"]
+    step3["3 · delete the journal<br/>and sync the directory on POSIX"]
     rotated(["rotated —<br/>core and body unchanged"])
 
     start --> header["validate core and read declared record"] --> leftover
@@ -424,13 +424,14 @@ flowchart TD
 ```
 
 - **Recovery.** Serialize writers per file. Resolving a valid journal sets
-  `recovered=True`. A journal with a bad checksum is never applied. It is deleted once the
-  record on disk opens, and the flag stays false.
+  `recovered=True`. A journal that a crash left incomplete is never applied. It is deleted once the
+  record on disk opens, and the flag stays false. Another file under its name is never deleted.
   [ADR-0054](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 - **Cost.** In-place rotation costs a few syncs per changed file.
 - **Recursive CLI runs (M6).** The CLI visits regular files in name order,
   depth first. It leaves journals to the vault and reports skipped links,
-  special files, non-Aegis files and caller or external custody. Its summary
+  special files, non-Aegis files, caller or external custody, and each journal name that
+  remains. Its summary
   covers the processed entries even after an early stop.
   [ADR-0066](decisions.md#adr-0066-traverse-rotation-trees-in-a-defined-order)
 - **Object stores.** `vault.rewrap(src, dst)` emits a complete copy on every
