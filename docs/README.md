@@ -77,9 +77,8 @@ The [M6 CLI milestone](dev/v1-todo.md#m6--cli) closed on 2026-12-21 under
 [ADR-0058](decisions.md#adr-0058-develop-and-assess-m6-on-its-own-acceptance-criteria).
 [M8 documentation and public review](dev/v1-todo.md#m8--documentation-and-public-review)
 closed on 2026-12-31, with the [mutation review](dev/m8-mutation-review.md) and the
-[final review](dev/m8-public-review.md). The [performance checks](performance.md#hosted-evidence) are recorded, with two
-objectives missed on a slow macOS host. The candidate of 1.0.0 is measured again before its release in
-[M9](dev/v1-todo.md#m9--10). See the [v1 checklist](dev/v1-todo.md)
+[final review](dev/m8-public-review.md). [M9](dev/v1-todo.md#m9--10) closed on 2026-12-31 with the release of 1.0.0, whose
+commit met every [performance objective](performance.md#hosted-evidence) on both runners. See the [v1 checklist](dev/v1-todo.md)
 for status and the [traceability guide](testing/trace-check.md) for test evidence.
 
 The design review of 2026-10-18 revised the format before the freeze
