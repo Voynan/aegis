@@ -1,6 +1,7 @@
 """Inject failures at seal reservation, delivery and close boundaries."""
 
 import base64
+import errno
 import gc
 import os
 import signal
@@ -14,7 +15,7 @@ from pathlib import Path
 import click
 import pytest
 
-from aegis import CallerHeld, TruncatedFile, Vault
+from aegis import BytesKey, CallerHeld, TruncatedFile, Vault
 from aegis.cli import _files
 from aegis.cli.__main__ import main
 
@@ -377,3 +378,191 @@ def test_stdin_stays_open(tmp_path, monkeypatch, fails):
     assert not source.closed
     assert (tmp_path / "key").exists() is not fails
     assert (tmp_path / "sealed").exists() is not fails
+
+
+@pytest.fixture
+def syncs(monkeypatch):
+    """Record each path that the command syncs, with the content it had then."""
+    seen = []
+    known = {}
+    fail = {}
+
+    def sync(fd):
+        info = os.fstat(fd)
+        for path in known.values():
+            if path.exists() and os.path.samestat(info, path.stat()):
+                name = path.name
+                seen.append((name, path.is_file() and path.read_bytes()))
+                if name in fail:
+                    raise OSError(fail[name], os.strerror(fail[name]))
+                return
+        raise AssertionError("synced an unknown file")
+
+    monkeypatch.setattr(_files, "sync", sync)
+
+    def watch(*paths, **errors):
+        known.update((str(path), path) for path in paths)
+        fail.update({name.replace("_", "."): code for name, code in errors.items()})
+        return seen
+
+    return watch
+
+
+POSIX = os.name == "posix"
+
+
+@pytest.mark.req("US-018.AC7")
+def test_new_master_key_reaches_the_disk(tmp_path, monkeypatch, syncs):
+    path = tmp_path / "master"
+    seen = syncs(path)
+    with path.open("w") as output:
+        monkeypatch.setattr(sys, "stdout", output)
+        assert main(["keygen", "--force"]) == 0
+    assert seen == [("master", path.read_bytes())]
+    assert len(base64.b64decode(path.read_bytes())) == 32
+    syncs(path, master=errno.EIO)
+    with path.open("w") as output:
+        monkeypatch.setattr(sys, "stdout", output)
+        assert main(["keygen", "--force"]) == 6
+
+
+@pytest.mark.req("US-018.AC7")
+def test_new_master_key_in_a_pipe(monkeypatch, syncs):
+    seen = syncs()
+    reading, writing = os.pipe()
+    with open(reading, "rb") as source:
+        with open(writing, "w") as output:
+            monkeypatch.setattr(sys, "stdout", output)
+            assert main(["keygen", "--force"]) == 0
+        assert len(source.read()) == 45
+    assert seen == []
+
+
+def _seal_command(folder, custody, dst="sealed"):
+    (folder / "plain").write_bytes(PAYLOAD)
+    (folder / "master").write_bytes(base64.b64encode(bytes(range(32))))
+    keys = ["--key-file", str(folder / "master")]
+    if custody == "caller":
+        keys = ["--caller-held", "--key-out", str(folder / "key")]
+    target = dst if dst == "-" else str(folder / "out" / dst)
+    (folder / "out").mkdir(exist_ok=True)
+    return ["seal", str(folder / "plain"), target, *keys]
+
+
+@pytest.mark.req("US-020.AC6")
+@pytest.mark.parametrize("custody", ["local", "caller"])
+def test_container_reaches_the_disk(tmp_path, syncs, custody):
+    command = _seal_command(tmp_path, custody)
+    sealed = tmp_path / "out" / "sealed"
+    seen = syncs(sealed, sealed.parent, tmp_path / "key", tmp_path)
+    assert main(command) == 0
+    expected = [("sealed", sealed.read_bytes())]
+    if POSIX:
+        expected.append(("out", False))
+    assert seen[-len(expected) :] == expected
+    assert len(sealed.read_bytes()) > len(PAYLOAD)
+
+
+@pytest.mark.req("US-020.AC6")
+def test_container_on_standard_output_reaches_the_disk(tmp_path, monkeypatch, syncs):
+    command = _seal_command(tmp_path, "local", "-")
+    path = tmp_path / "redirected"
+    seen = syncs(path)
+    with path.open("w") as output:
+        monkeypatch.setattr(sys, "stdout", output)
+        assert main(command) == 0
+    assert seen == [("redirected", path.read_bytes())]
+
+
+@pytest.mark.req("US-020.AC6", "US-020.AC4")
+@pytest.mark.parametrize("custody", ["local", "caller"])
+def test_container_that_cannot_reach_the_disk(tmp_path, syncs, custody):
+    command = _seal_command(tmp_path, custody)
+    sealed, key = tmp_path / "out" / "sealed", tmp_path / "key"
+    syncs(sealed, sealed.parent, key, tmp_path, sealed=errno.EIO)
+    assert main(command) == 6
+    assert not sealed.exists()
+    # The container was complete, so someone may already have copied it.
+    assert key.exists() is (custody == "caller")
+
+
+@pytest.mark.req("US-020.AC6")
+@pytest.mark.skipif(not POSIX, reason="POSIX directory sync")
+@pytest.mark.parametrize(
+    ("code", "status"), [(errno.EACCES, 0), (errno.EINVAL, 0), (errno.EIO, 6)]
+)
+def test_directory_of_the_container(tmp_path, syncs, code, status):
+    # A finished container stays. A folder that only accepts files is no error.
+    command = _seal_command(tmp_path, "local")
+    sealed = tmp_path / "out" / "sealed"
+    syncs(sealed, sealed.parent, out=code)
+    assert main(command) == status
+    assert sealed.exists()
+
+
+@pytest.fixture
+def rotation(tmp_path, monkeypatch):
+    """A file under an old key, and a new key file in a folder of its own."""
+    old, new = bytes(range(32)), bytes(range(100, 132))
+    folder = tmp_path / "keys"
+    folder.mkdir()
+    (folder / "new.key").write_bytes(base64.b64encode(new))
+    (folder / "old.key").write_bytes(base64.b64encode(old))
+    path = tmp_path / "asset"
+    path.write_bytes(Vault(key=BytesKey(old)).seal_bytes(b"data", context={}))
+    return path, folder, Vault(key=BytesKey(new))
+
+
+@pytest.mark.req("US-021.AC5")
+@pytest.mark.parametrize("recursive", [False, True])
+@pytest.mark.parametrize(
+    ("code", "status"),
+    [
+        (None, 0),
+        (errno.EACCES, 0),
+        (errno.EROFS, 0),
+        (errno.EBADF, 0),
+        (errno.EIO, 6),
+    ],
+)
+def test_new_key_reaches_the_disk_before_rotation(
+    rotation, monkeypatch, syncs, code, status, recursive
+):
+    path, folder, vault = rotation
+    before = path.read_bytes()
+    seen = syncs(folder / "new.key", folder, **({"new_key": code} if code else {}))
+    rotate = Vault.rotate
+    monkeypatch.setattr(
+        Vault, "rotate", lambda *args: seen.append("rotate") or rotate(*args)
+    )
+    command = ["rotate", str(path), "--key-file", str(folder / "new.key")]
+    command += ["--previous-file", str(folder / "old.key")]
+    assert main(command + ["--recursive"] * recursive) == status
+    names = [item if item == "rotate" else item[0] for item in seen]
+    after_key = ["keys"] * POSIX + ["rotate"] if not status else []
+    assert names == ["new.key", *after_key]
+    if status:
+        assert path.read_bytes() == before
+    else:
+        assert vault.unseal_bytes(path.read_bytes(), context={}) == b"data"
+
+
+@pytest.mark.req("US-021.AC5")
+@pytest.mark.skipif(not POSIX, reason="needs /dev/fd")
+def test_rotation_with_a_key_from_a_pipe(rotation):
+    # A shell passes --key-file <(command) like this.
+    path, folder, vault = rotation
+    reading, writing = os.pipe()
+    os.write(writing, (folder / "new.key").read_bytes())
+    os.close(writing)
+    command = [sys.executable, "-m", "aegis.cli", "rotate", str(path)]
+    command += ["--key-file", f"/dev/fd/{reading}"]
+    command += ["--previous-file", str(folder / "old.key")]
+    try:
+        done = subprocess.run(  # noqa: S603 - current installation
+            command, pass_fds=[reading], capture_output=True, check=False, timeout=20
+        )
+    finally:
+        os.close(reading)
+    assert (done.returncode, done.stderr) == (0, b"")
+    assert vault.unseal_bytes(path.read_bytes(), context={}) == b"data"
