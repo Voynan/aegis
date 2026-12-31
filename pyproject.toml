@@ -157,6 +157,7 @@ pytest_add_cli_args_test_selection = [
   "tests/unit/test_stream.py",
   "tests/unit/test_frozen_vectors.py",
   "tests/property/test_context.py",
+  "tests/property/test_envelope.py",
   "tests/property/test_format.py",
   "tests/property/test_stream.py",
   "tests/adversarial/test_stream.py",
