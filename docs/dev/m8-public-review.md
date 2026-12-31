@@ -5,12 +5,12 @@ review that this file first planned ([ADR-0073](../decisions.md#adr-0073-release
 No invitation was sent. One outside comment covers an earlier `stream.py`
 ([partial feedback](#partial-feedback)).
 
-| Reviewer | Tool | Effort | Status |
-| --- | --- | --- | --- |
-| Claude Opus 5.6 | Claude Code | max | report received 2026-12-27 |
-| GPT 6.3 Astra | Codex | high, by token limit | report received 2026-12-27 |
-| Grok 4.7 | Grok | not recorded | report received 2026-12-27 |
-| Kaio Vinícios, maintainer | — | — | pending |
+| Reviewer | Tool | Effort | Status | Format | Release |
+| --- | --- | --- | --- | --- | --- |
+| Claude Opus 5.6 | Claude Code | max | report received 2026-12-27 | publish after fixes | publish after fixes |
+| GPT 6.3 Astra | Codex | high, by token limit | report received 2026-12-27 | publish after clarifying the text | do not publish |
+| Grok 4.7 | Grok | not recorded | report received 2026-12-27 | publish | publish after fixes |
+| Kaio Vinícios, maintainer | — | — | pending | — | — |
 
 Each model got the [same prompt](v1-review-prompt.md) and no access to the other reports. The
 GPT report could not confirm its own model name or effort, so both come from the maintainer. All
@@ -59,19 +59,23 @@ whole of `file-format.md`, and `stream.py` changed again with ADR-0072.
 come before the version 2 vectors are frozen. Each model gets the [second prompt](v1-review-2-prompt.md)
 and no report of either round.
 
-| Reviewer | Tool | Effort | Status |
-| --- | --- | --- | --- |
-| Claude Opus 5.6 | Claude Code | max | complete, 2026-12-30 |
-| GPT 6.3 Astra | Codex 0.180.0 | xhigh | **partial**, 2026-12-30 |
-| Grok 4.7 | Grok Build 2.0.21 | xhigh, its highest | complete, 2026-12-30 |
-| Kaio Vinícios, maintainer | — | — | pending |
+| Reviewer | Tool | Effort | Status | Format | Release |
+| --- | --- | --- | --- | --- | --- |
+| Claude Opus 5.6 | Claude Code | max | complete, 2026-12-30 | publish | publish after fixes |
+| GPT 6.3 Astra | Codex 0.180.0 | xhigh | **partial**, 2026-12-30 | publish after fixes to the text | **do not publish** |
+| Grok 4.7 | Grok Build 2.0.21 | xhigh, its highest | complete, 2026-12-30 | publish | publish |
+| Kaio Vinícios, maintainer | — | — | pending | — | — |
+
+The verdicts are about the commit below, before the [corrections](#answers). No external model has read the
+corrected code.
 
 **The three decoders agree.** Each model wrote a decoder from the text of the format alone. All three
 matched the 18 cases, the long case and the 35 rejections. No finding changes the bytes of version 2.
 
 **The GPT review is partial.** The filter of OpenAI stopped it twice. It ran after the maintainer added a
 statement of purpose and authorisation to the start message. The model still declined the attacks that the
-prompt asks for, and its report says that it is not a complete review. It counts with this limit
+prompt asks for. Its report says: "Do not count it as a complete adversarial sign-off under ADR-0073." The
+maintainer counts it with this limit
 ([ADR-0085](../decisions.md#adr-0085-count-the-partial-second-review-by-gpt)). Claude and Grok did every attack.
 
 After the review the generator of the vectors got three more cases, for the limits of an external record
