@@ -269,14 +269,14 @@ def test_reference_context_limits(cases):
 def test_reference_writer(cases, name):
     case = cases[name]
     dek, salt = (bytes.fromhex(case[field]) for field in ("dek_hex", "salt_hex"))
-    derived = envelope.schedule(dek, salt)
+    vault, binding, _ = inputs(case)
+    digest = context.context_hash(context.canonicalize(binding))
+    derived = envelope.schedule(dek, salt, digest)
     assert bytes(derived.body_key).hex() == case["body_key_hex"]
     assert bytes(derived.nonce_prefix).hex() == case["nonce_prefix_hex"]
     assert derived.commitment.hex() == case["commitment_hex"]
-    vault, binding, _ = inputs(case)
-    digest = context.context_hash(context.canonicalize(binding))
-    tag = envelope.context_tag(dek, salt, digest)
-    assert tag.hex() == case["context_tag_hex"]
+    assert derived.context_tag.hex() == case["context_tag_hex"]
+    assert envelope.commitment(dek, salt).hex() == case["commitment_hex"]
     parts = vault._seal_parts(
         BytesIO(bytes.fromhex(case["plaintext_hex"])),
         context.canonicalize(binding),

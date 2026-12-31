@@ -47,18 +47,24 @@ def case(request):
 
 @pytest.mark.req("US-007.AC1")
 def test_schedule_literals(case):
-    dek, expected, _, _ = case
-    keys = envelope.schedule(dek, SALT)
-    assert tuple(map(bytes, keys)) == expected
+    dek, expected, core, _ = case
+    keys = envelope.schedule(dek, SALT, DIGEST)
+    assert tuple(map(bytes, keys)) == (*expected, core.context_tag)
     assert tuple(map(bytes, (keys.body_key, keys.nonce_prefix))) == expected[:2]
     # The header holds the commitment, so it is not a secret.
     assert keys.commitment == expected[2]
 
 
 @pytest.mark.req("US-007.AC1")
+def test_commitment_alone(case):
+    dek, expected, _, _ = case
+    assert envelope.commitment(dek, SALT) == expected[2]
+
+
+@pytest.mark.req("US-007.AC1")
 def test_schedule_rendering(case):
     dek, expected, _, _ = case
-    keys = envelope.schedule(dek, SALT)
+    keys = envelope.schedule(dek, SALT, DIGEST)
     for rendered in (str(keys), repr(keys)):
         for secret in (dek, *expected[:2]):
             assert secret.hex() not in rendered
@@ -113,7 +119,9 @@ def test_context_comparison(monkeypatch, offset):
 @pytest.mark.req("US-007.AC6")
 def test_context_tag(case):
     dek, _, core, _ = case
-    assert envelope.context_tag(dek, SALT, DIGEST) == core.context_tag
+    keys = envelope.schedule(dek, SALT, DIGEST)
+    # The header holds the tag, so it is not a secret.
+    assert keys.context_tag == core.context_tag
 
 
 @pytest.mark.req("US-007.AC3")
@@ -127,9 +135,7 @@ def test_wrap_local_payload(case):
     assert envelope.wrap_local(KEK, core, dek) == expected
     other_start = 64 if dek[0] == 0 else 0
     other = bytes(range(other_start, other_start + 32))
-    other_core = Core(
-        1, SALT, envelope.schedule(other, SALT).commitment, core.context_tag, 66
-    )
+    other_core = Core(1, SALT, envelope.commitment(other, SALT), core.context_tag, 66)
     envelope.wrap_local(KEK, other_core, other)
     payload = envelope.wrap_local(KEK, core, dek)
     assert Header(core, CustodyRecord(KEY_ID, payload)).to_bytes()[105:] == (

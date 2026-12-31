@@ -163,10 +163,9 @@ class Vault:
     def _seal_parts(
         self, src: BinaryIO, canonical: bytes, dek: envelope.Secret, salt: bytes
     ) -> Generator[bytes, None, Receipt]:
-        keys = envelope.schedule(dek, salt)
         digest = context_hash(canonical)
-        tag = envelope.context_tag(dek, salt, digest)
-        header = self._header(dek, salt, keys.commitment, tag)
+        keys = envelope.schedule(dek, salt, digest)
+        header = self._header(dek, salt, keys.commitment, keys.context_tag)
         if self._check_wraps and header.core.custody == 2:
             # A file that nobody can open must not look sealed (ADR-0081).
             self._rotation().confirm(header)
@@ -212,12 +211,11 @@ class Vault:
             raise UsageError(field="key", reason="unexpected_key")
         header = _read_header(src)
         dek = self._recover(header, key)
-        keys = envelope.schedule(dek, header.core.salt)
-        envelope.check_commitment(keys.commitment, header.core.commitment)
         digest = context_hash(canonical)
+        keys = envelope.schedule(dek, header.core.salt, digest)
+        envelope.check_commitment(keys.commitment, header.core.commitment)
         # After the commitment, so that a wrong key is never reported as a context.
-        tag = envelope.context_tag(dek, header.core.salt, digest)
-        envelope.check_context(tag, header.core.context_tag)
+        envelope.check_context(keys.context_tag, header.core.context_tag)
         return keys.body_key, keys.nonce_prefix, _body_aad(header.core, digest)
 
     def _recover(

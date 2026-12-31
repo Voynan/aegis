@@ -36,10 +36,10 @@ def test_seal_material(mode, custody_source, monkeypatch, partial_sink):
         core = fmt.Core.from_bytes(raw[:105])
         header_len = 105 + core.custody_len
         header = fmt.Header.from_bytes(raw[:header_len])
-        filekeys = envelope.schedule(dek, salt)
-        assert (core.salt, core.commitment) == (salt, filekeys.commitment)
         digest = context.context_hash(context.canonicalize(CTX))
-        assert core.context_tag == envelope.context_tag(dek, salt, digest)
+        filekeys = envelope.schedule(dek, salt, digest)
+        assert (core.salt, core.commitment) == (salt, filekeys.commitment)
+        assert core.context_tag == filekeys.context_tag
         aad = sha256(fmt.L_HDR + raw[:105]).digest() + digest
         assert (
             stream.decrypt_chunk(

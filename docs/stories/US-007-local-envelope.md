@@ -8,7 +8,7 @@ prd: PRD-003
 
 The [v2 key hierarchy](../file-format.md#3-key-hierarchy) governs these operations.
 
-- **US-007.AC1** — The schedule reproduces the three v2 outputs in order and redacts derived keys in ordinary rendering.
+- **US-007.AC1** — The schedule reproduces the four v2 outputs in order and redacts derived keys in ordinary rendering. A caller that needs only the commitment gets it without the other keys.
 - **US-007.AC2** — Commitment comparison uses constant time and a mismatch raises `KeyMismatch(reason="commitment")`.
 - **US-007.AC3** — The KEK ID and complete local payload match the A1 derivation for each committed DEK, including a shared KEK and salt. Rewrapping identical inputs reproduces the record.
 - **US-007.AC4** — Local unwrap recovers the exact DEK and rejects an invalid or transplanted payload with `KeyMismatch(reason="unwrap")`.

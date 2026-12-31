@@ -8,6 +8,7 @@ from io import BytesIO
 import pytest
 
 from aegis import BytesKey, CallerHeld, ConfigurationError, KeyMismatch, Vault, envelope
+from aegis.context import context_hash
 
 
 @pytest.mark.req("US-013.AC2")
@@ -47,7 +48,7 @@ def test_public_secret_hygiene(caplog):
     receipt = vault.seal(BytesIO(data), dst, context={})
     key = receipt.key
     blob = dst.getvalue()
-    schedule = envelope.schedule(key, blob[7:39])
+    schedule = envelope.schedule(key, blob[7:39], context_hash(b""))
     with pytest.raises(KeyMismatch) as wrong:
         vault.unseal_bytes(blob, context={}, key=secret)
     with pytest.raises(ConfigurationError) as invalid:
