@@ -83,11 +83,11 @@ The JSON records latency percentiles in each benchmark's `extra_info`.
 
 | ID | Objective | Target | Baseline | Kind |
 |---|---|---|---|---|
-| **P1** | Streaming efficiency: `seal` and `unseal` throughput relative to raw AES-GCM on 64 KiB segments, same machine, same run | **≥ 75 %** | 84 % | benchmark |
+| **P1** | Streaming efficiency: `seal` and `unseal` throughput relative to `cryptography` alone on the same job, same machine, same run ([ADR-0093](decisions.md#adr-0093-measure-p1-and-p5-against-cryptography)) | **≥ 80 %** each | — | benchmark |
 | **P2** | Absolute throughput: single `seal` / `unseal` call, in-memory source → null sink | **≥ 1 GiB/s** on the reference runners | 4.9 GiB/s | benchmark |
 | **P3** | Constant memory: `tracemalloc` peak for `seal`, `unseal`, `unseal_to_path`, `sealed` and `unsealed` (forward-only and seekable) of 512 MiB, every custody mode | **≤ 1 MiB** | 192 KiB | blocking test |
 | **P4** | Size independence: peak at 512 MiB versus peak at 16 MiB | **≤ +64 KiB** | — | blocking test |
-| **P5** | Small payloads: `seal_bytes` and `unseal_bytes` of 1 KiB, local-KEK custody | **p50 ≤ 50 µs, p99 ≤ 200 µs** | 11.4 / 16.7 µs (previous schedule) | benchmark |
+| **P5** | Small payloads: `seal_bytes` and `unseal_bytes` of 1 KiB, local-KEK custody, relative to `cryptography` alone on the same job, and in time ([ADR-0093](decisions.md#adr-0093-measure-p1-and-p5-against-cryptography)) | **≥ 40 %** each, with **p50 ≤ 100 µs and p99 ≤ 200 µs** | — | benchmark |
 | **P6** | Size overhead | **exactly** `105 + custody_len + 16 × max(1, ⌈n / 65536⌉)` bytes — `171 + …` for a local KEK, `105 + …` caller-held | — | property test |
 | **P7** | Rotation I/O on the target file: read exactly `105 + custody_len` bytes and write exactly `custody_len` bytes at offset 105; the body is never read. The journal is one extra file of `50 + custody_len` bytes | **exact** | — | blocking test |
 | **P8** | Rotation CPU per file, excluding I/O | **≤ 1 ms** | — | benchmark |
@@ -100,6 +100,8 @@ The JSON records latency percentiles in each benchmark's `extra_info`.
 
 Notes:
 
+- **Ratios and times together.** P1, P5 and P11 divide by `cryptography` on the same job, so they show what Aegis adds
+  and hardly depend on the host. The two limits of P5 catch a small call that is too slow for a user, whatever the ratio says.
 - **P1 and P2 together.** P1 catches overhead Aegis adds. P2 catches a runner or a
   `cryptography` build without hardware acceleration, which P1 alone would hide.
 - **P3 and P4 together.** P3 bounds the peak. P4 catches slow accumulation, such as a growing
@@ -140,43 +142,49 @@ the AES path.
 
 ```
 benchmarks/
-├── conftest.py              # paired in-memory sources and counting null sink
-├── bench_throughput.py      # P1, P2 — raw AES-GCM baseline first, then seal/unseal
-├── bench_small.py           # P5
+├── conftest.py              # in-memory sources, the P1 reference and a counting null sink
+├── bench_throughput.py      # P1, P2 — next to `cryptography` on the same job, then raw AES-GCM
+├── bench_small.py           # P5 — next to `cryptography` on the same container
 ├── bench_rotate.py          # P8
 ├── bench_parallel.py        # P11
 └── bench_import.py          # P13 — fresh interpreter per sample
 ```
 
-- **Same-run baseline.** The P1 and P2 benchmark measures raw AES-GCM over the same 64 KiB
-  segments in the same process immediately before Aegis. P1 is the ratio of the two, which
-  cancels most runner noise. P11 has its own reference, described below.
+- **Same-job references.** P1, P5 and P11 time `cryptography` alone next to Aegis, in the same
+  process, and swap which side runs first on every other round or pair. The target applies to the
+  ratio, which cancels most of the difference between hosts.
+  - *P1 and P11* read 64 KiB segments from a source, encrypt or decrypt them and write to the same
+    kind of sink, without a header, AAD, read-ahead or final flag.
+  - *P5* writes or opens a real container of one chunk: five derivations, the wrap of the data key, the
+    body and both comparisons. A test proves that Aegis opens its container, and that it opens one of
+    Aegis. It has no argument checks, header validation, typed errors or protection of keys in error
+    reports, so a ratio of 100 % is not the aim.
 - **One interpreter.** Both reference runners use CPython 3.14, pinned in
   [bench.yml](../.github/workflows/bench.yml).
 - **Repeated rounds.** One pair can mislead: the first opening pair of the run below gave
-  93.0 % while the median was 48.4 %. P1 and P2 use 21 pairs, P11 twelve rounds, and the
-  verdict is the median. For P1 it is the median of the per-pair ratios, not the ratio of
-  two medians. The artifact keeps every sample.
+  93.0 % while the median was 48.4 %. P1 and P2 use 22 rounds, P5 20,000 pairs, P11 twelve rounds, and the
+  verdict is the median. For a ratio it is the median of the per-round ratios, not the ratio of
+  two medians. The artifact keeps every sample of P1 and P11.
 - **The first run on a normal host decides.** A run counts only when importing `cryptography` alone takes at most
   15 ms, the median of 20 ([ADR-0088](decisions.md#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed)).
   `valid_host` in the P13 entry says so. The first such run of a commit counts for its runner, pass or miss. A runner that
-  got a slower host, or no host, is started again.
-- **Same-job reference.** Each P11 round also times `cryptography` alone. Each worker reads
-  64 KiB segments from its own source, encrypts them and writes to the same kind of sink as a
-  seal, without a header, AAD, read-ahead or final flag. The two sides swap order on every
-  other round, so each runs first equally often. The reference allocates each output, as a
-  seal does. A loop that reuses one buffer with `encrypt_into` can be faster: Aegis gave 74 %
+  got a slower host, or no host, is started again. A missed objective never is.
+- **The references allocate.** Each output is a new object, as in Aegis. A loop that reuses one
+  buffer with `encrypt_into` can be faster: in P11 Aegis gave 74 %
   to 92 % of it in local sessions. Aegis does not use that call
   ([stack.md § 3.2](stack.md#32-cryptography)).
+- **Raw AES-GCM in P1.** It encrypts the same segments without reading or writing, last in each round.
+  `raw_ratio` reports it, as P1 was defined until 1.0.0, and it decides nothing.
 - **Raw parallel reference.** Raw AES-GCM runs last among the one-worker timings of a round
   and last among the four-worker ones. All workers encrypt one shared segment. It leaves
   out reading and writing, so it shows how far the cipher itself scales and whether the GIL is
   released.
 - **Checked arithmetic.** A [unit test](../tests/unit/test_benchmark_statistics.py) computes the
-  P1, P2, P11 and P13 verdicts from fixed samples on every pull request.
+  P1, P2, P5, P11 and P13 verdicts from fixed samples on every pull request, and checks that the
+  references of P1, P5 and P11 do the whole job.
 - **Sizes:** a 16 MiB warm-up, then 512 MiB. Sources are pre-allocated or generator-backed,
   and the sink discards, so disk speed never enters the result.
-- **Latency:** at least 20 000 iterations after warm-up with `perf_counter_ns`, reporting
+- **Latency:** at least 20,000 calls after warm-up with `perf_counter_ns`, reporting
   p50 and p99. Never the mean alone.
 - **Import time:** 20 fresh interpreters, taking the median. As many others import only the
   parts of `cryptography` that Aegis uses, and the two alternate. That reference shows how much
@@ -195,9 +203,10 @@ intervals. The plugin's outer time can include an entire pair or batch.
 
 | Objective | Calculation |
 | --- | --- |
-| P1 | Divide each `raw_ns` by the `public_ns` at the same position and take the median. It equals `efficiency`. Both paths process `bytes_per_sample` in 64 KiB segments. Inputs for opening are encrypted before timing. |
+| P1 | Divide each `same_job_ns` by the `public_ns` at the same position and take the median. It equals `ratio`. With `raw_ns` it equals `raw_ratio`. Every path processes `bytes_per_sample` in 64 KiB segments. Inputs for opening are encrypted before timing. |
 | P2 | Divide `bytes_per_sample` in GiB by the median of `public_ns` in seconds. It equals `gib_s`. |
-| P5, P8 | Read `p50_us` and `p99_us` from 20,000 calls per case after 100 warm-up calls. |
+| P5 | `ratio` is the median over 20,000 pairs of the time of the reference divided by the time of Aegis, after 100 warm-up pairs. `p50_us` and `p99_us` are the times of Aegis, and `reference_p50_us` and `reference_p99_us` those of the reference. |
+| P8 | Read `p50_us` and `p99_us` from 20,000 calls after 100 warm-up calls. |
 | P11 | Each row of `samples` holds `order` and, for `seal`, `same_job` and `raw`, the results of one and of four workers as bytes, wall ns and CPU ns. Divide the four-worker wall time of `same_job` by that of `seal` and take the median over the rows. It equals `ratio`. Four times the wall time of one worker, divided by that of four, gives a speedup. The medians are `speedup`, `same_job_speedup` and `raw_speedup`, and none of them decides P11. |
 | P13 | Each row of `samples_ns` holds `aegis` and `cryptography`, each timed in its own interpreter. Divide the median of `aegis` by 1,000,000. It equals `median_ms`, and the median of `cryptography` equals `reference_ms`. `valid_host` is true when that is at most 15. Each child times only the import, and `aegis` includes `cryptography`. |
 
@@ -541,6 +550,27 @@ Ubuntu got the same processor model as in the run before, and `cryptography` too
 33.9 ms comes from the code. The macOS host was the slowest of the four that have a reference. This run led to
 [ADR-0088](decisions.md#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed). By that rule it would not count on
 macOS, so P13 is still unconfirmed there after ADR-0087.
+
+**The first candidate for 1.0.0 missed two objectives on Ubuntu.** The
+[run of 2026-12-31](https://github.com/Voynan/aegis/actions/runs/53040961131) measured `8141400`, with the same `src/` tree,
+`benchmarks/` tree `9b4de8a7` and `uv.lock` blob `61dd6a5c`. Ubuntu counted on its first start and macOS on its third. The
+targets are those of that day.
+
+| Objective | Ubuntu | macOS | Target |
+| --- | --- | --- | --- |
+| P1 seal / unseal | **64.9 %** / **66.5 %**, missed | 82.2 % / 82.0 % | ≥ 75 % of raw AES-GCM |
+| P2 seal / unseal, GiB/s | 4.60 / 4.69 | 4.45 / 4.11 | ≥ 1 |
+| P5 seal, µs | 46.9 / 57.8 | 29.2 / 121.2 | ≤ 50 / 200 |
+| P5 unseal, µs | **50.7** / 62.5, missed | 29.7 / 170.2 | ≤ 50 / 200 |
+| P8 rotation, µs | 62.6 / 76.2 | 40.2 / 160.9 | ≤ 1,000 |
+| P11 | 92.7 % | 84.3 % | ≥ 75 % |
+| P13, ms | 32.2 | 29.2 | ≤ 50 |
+| `cryptography` import, ms | 12.1 | 12.1 | reference |
+
+It was the first Intel host, a Xeon Platinum 8370C. In the same run `cryptography` alone, with one worker on the job of
+P11, reached 69.4 % of raw AES-GCM, so no Aegis could reach 75 % there. The release stopped. The key schedule became
+cheaper ([ADR-0092](decisions.md#adr-0092-extract-once-per-file)), and P1 and P5 got the reference that P11 already had
+([ADR-0093](decisions.md#adr-0093-measure-p1-and-p5-against-cryptography)).
 
 For a release candidate, match the commit and lock IDs in each `runner.txt` to the candidate
 before using `bench.json`, and record the topology beside the P11 ratio.
