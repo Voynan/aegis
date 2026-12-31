@@ -267,6 +267,27 @@ def test_rotate_rejection(protected_path, rotating_kms, fault, error, reason):
     assert list(protected_path.parent.iterdir()) == [protected_path]
 
 
+@pytest.mark.req("US-007.AC1")
+@pytest.mark.parametrize("operation", ["rotate", "rewrap"])
+def test_rotation_derives_only_the_commitment(tmp_path, monkeypatch, operation):
+    path, real, labels = tmp_path / "file", envelope.HKDFExpand, []
+    path.write_bytes(Vault(key=BytesKey(OLD)).seal_bytes(DATA, context=CTX))
+
+    def record(algorithm, length, info):
+        labels.append(info)
+        return real(algorithm, length, info)
+
+    monkeypatch.setattr(envelope, "HKDFExpand", record)
+    vault = Vault(key=BytesKey(NEW, previous=[OLD]))
+    if operation == "rotate":
+        assert vault.rotate(path).outcome == "rotated"
+    else:
+        with path.open("rb") as src:
+            vault.rewrap(src, BytesIO())
+    # Rotation never opens the body, so the key of the body never exists.
+    assert set(labels) == {fmt.INFO_COMMITMENT}
+
+
 @pytest.mark.req("US-016.AC2")
 @pytest.mark.parametrize("n", [66, 82])
 def test_rotate_replaces_record(tmp_path, rotating_kms, n):

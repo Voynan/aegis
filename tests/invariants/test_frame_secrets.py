@@ -157,16 +157,6 @@ class Kms:
         return self.unwrapped
 
 
-class _NoMemory:
-    """Fail in the second step of HKDF, after the first one gave its secret."""
-
-    def __init__(self, *args):
-        pass
-
-    def derive(self, key):
-        raise MemoryError
-
-
 def _damaged(blob, index):
     data = bytearray(blob)
     data[index] ^= 1
@@ -206,7 +196,6 @@ def world(tmp_path, monkeypatch):
     caller.seal(BytesIO(data), held, context=CONTEXT)
     sealed = local.seal_bytes(data, context=CONTEXT)
     return SimpleNamespace(
-        patch=monkeypatch,
         secrets=[*SECRETS, _wrapping_key(OLD, sealed), _wrapping_key(NEW, sealed)],
         path=tmp_path,
         data=data,
@@ -225,11 +214,6 @@ def _rotate_damaged(world):
     path = world.path / "file"
     path.write_bytes(_damaged(world.file, 130))
     world.both.rotate(path)
-
-
-def _expansion_fails(world, call):
-    world.patch.setattr(envelope, "HKDFExpand", _NoMemory)
-    call()
 
 
 def _rotate(world):
@@ -478,20 +462,6 @@ CASES = {
         OSError,
         lambda w: _finished(w, lambda reader: reader.close(), _FailingClose),
     ),
-    "seal, derivation fails": (
-        MemoryError,
-        lambda w: _expansion_fails(
-            w, lambda: w.local.seal_bytes(w.data, context=CONTEXT)
-        ),
-    ),
-    "open, derivation fails": (
-        MemoryError,
-        lambda w: _expansion_fails(w, lambda: _open(w, w.file)),
-    ),
-    "rotate, derivation fails": (
-        MemoryError,
-        lambda w: _expansion_fails(w, lambda: _rotate(w)),
-    ),
     "rotate, damaged record": (KeyMismatch, _rotate_damaged),
     "rewrap, damaged record": (
         KeyMismatch,
@@ -539,6 +509,51 @@ def test_failed_call_hides_keys(world, case):
     expected, call = CASES[case]
     with pytest.raises(expected) as caught:
         call(world)
+    assert exposed(caught.value, world.secrets) == set()
+
+
+def _fail_at(monkeypatch, step):
+    """Fail one step of the schedule: 0 is the extraction, 1 to 4 the expansions."""
+    real, steps = (envelope.HKDF, envelope.HKDFExpand), iter(range(5))
+
+    class Extract:
+        def __new__(cls, *args):
+            return real[0](*args)  # the key that wraps the data key
+
+        @staticmethod
+        def extract(*args):
+            if next(steps) == step:
+                raise MemoryError
+            return real[0].extract(*args)
+
+    class Expand:
+        def __init__(self, *args):
+            self.args = args
+
+        def derive(self, key):
+            if next(steps) == step:
+                raise MemoryError
+            return real[1](*self.args).derive(key)
+
+    monkeypatch.setattr(envelope, "HKDF", Extract)
+    monkeypatch.setattr(envelope, "HKDFExpand", Expand)
+
+
+@pytest.mark.req("US-013.AC6")
+@pytest.mark.parametrize(
+    ("operation", "step"),
+    [(name, step) for name in ("seal", "open") for step in range(5)]
+    + [("rotate", 0), ("rotate", 1)],
+)
+def test_failed_derivation_hides_keys(world, monkeypatch, operation, step):
+    calls = {
+        "seal": lambda: world.local.seal_bytes(world.data, context=CONTEXT),
+        "open": lambda: _open(world, world.file),
+        "rotate": lambda: _rotate(world),
+    }
+    _fail_at(monkeypatch, step)
+    with pytest.raises(MemoryError) as caught:
+        calls[operation]()
     assert exposed(caught.value, world.secrets) == set()
 
 
