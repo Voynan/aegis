@@ -31,6 +31,12 @@ def source(**changes):
     return SimpleNamespace(**{**fields, **changes})
 
 
+def source_without(name):
+    provider = source()
+    delattr(provider, name)
+    return provider
+
+
 def env(monkeypatch, value):
     monkeypatch.setenv("TEST_AEGIS_KEY", value)
     return EnvKey("TEST_AEGIS_KEY")
@@ -52,6 +58,9 @@ def env(monkeypatch, value):
         ("capacity", "invalid", lambda: Vault(key=source(capacity=0))),
         ("key", "protocol", lambda: Vault(key=source(wrap=None))),
         ("key", "protocol", lambda: Vault(key=source(unwrap=None))),
+        ("capacity", "invalid", lambda: Vault(key=source_without("capacity"))),
+        ("key", "protocol", lambda: Vault(key=source_without("wrap"))),
+        ("key", "protocol", lambda: Vault(key=source_without("unwrap"))),
     ],
 )
 def test_configuration_reasons(field, reason, call):
@@ -103,6 +112,12 @@ def test_unknown_key_names_the_available_ones(fake_kms):
         assert caught.value.file_key_id == kek_id(KEY)
         assert caught.value.file_custody == 1
         assert caught.value.available_key_ids == available
+    external = Vault(key=fake_kms).seal_bytes(b"", context={})
+    with pytest.raises(UnknownKek) as caught:
+        ring.unseal_bytes(external, context={})
+    assert caught.value.file_key_id == b"P" * 16
+    assert caught.value.file_custody == 2
+    assert caught.value.available_key_ids == ring_ids
 
 
 @pytest.mark.req("US-011.AC1")
@@ -142,3 +157,12 @@ def test_final_mark_of_a_short_block(monkeypatch):
         with pytest.raises(UnsealFailed) as caught:
             use(BytesIO(blob), context={})
         assert type(caught.value) is UnsealFailed
+
+
+@pytest.mark.req("US-013.AC6")
+def test_name_that_may_be_a_misplaced_key():
+    """A frame shows neither the name of the variable nor what it held."""
+    with pytest.raises(ConfigurationError) as caught:
+        EnvKey("TEST_AEGIS_NOT_SET")
+    frame = caught.traceback[-1].frame
+    assert repr(frame.f_locals["name"]) == "<redacted>"

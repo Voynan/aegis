@@ -36,6 +36,22 @@ def test_provider_id_size(rotating_kms):
     assert exc.value.field == "key_id"
 
 
+class ProviderBytes(bytes):
+    """What a client library may return in place of plain bytes."""
+
+
+@pytest.mark.req("US-011.AC3")
+def test_provider_with_its_own_bytes_type(fake_kms):
+    wrap, unwrap = fake_kms.wrap, fake_kms.unwrap
+    fake_kms.key_id = ProviderBytes(fake_kms.key_id)
+    fake_kms.wrap = lambda *args: tuple(map(ProviderBytes, wrap(*args)))
+    fake_kms.unwrap = lambda *args: ProviderBytes(unwrap(*args))
+    vault = Vault(key=fake_kms)
+    receipt = vault.seal(BytesIO(DATA), dst := BytesIO(), context=CTX)
+    assert type(receipt.key_id) is bytes
+    assert vault.unseal_bytes(dst.getvalue(), context=CTX) == DATA
+
+
 @pytest.mark.req("US-015.AC2", "US-016.AC1", "US-016.AC4")
 @pytest.mark.parametrize("operation", ["rotate", "rewrap"])
 @pytest.mark.parametrize(

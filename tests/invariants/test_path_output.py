@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from aegis import BytesKey, UnsealFailed, Vault, disk, stream
+from aegis import BytesKey, TruncatedFile, UnsealFailed, Vault, disk, stream
 
 
 def watch_output(monkeypatch, failure, data, dest):
@@ -102,3 +102,21 @@ def test_temporary_name(tmp_path, monkeypatch):
     vault.unseal_to_path(BytesIO(blob), tmp_path / "document", context={})
     assert len(names) == 1
     assert re.fullmatch(r"\.aegis-\w+\.tmp", names[0])
+
+
+@pytest.mark.req("US-011.AC6")
+@pytest.mark.skipif(os.name != "posix", reason="Windows keeps an open file")
+def test_failure_after_the_temporary_file_is_gone(tmp_path):
+    """The caller sees why opening failed, and not that the clean-up had no work."""
+    vault = Vault(key=BytesKey(bytes(range(32))))
+    blob = vault.seal_bytes(bytes(65537), context={})
+
+    class Source(BytesIO):
+        def read(self, size=-1):
+            for temporary in tmp_path.glob(".aegis-*.tmp"):
+                temporary.unlink()
+            return super().read(size)
+
+    with pytest.raises(TruncatedFile):
+        vault.unseal_to_path(Source(blob[:-17]), tmp_path / "plain", context={})
+    assert list(tmp_path.iterdir()) == []
