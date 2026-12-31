@@ -32,7 +32,7 @@ from aegis import format as fmt
 PACKAGE = Path(aegis.__file__).parent
 OLD, NEW, DEK, SALT = (sha256(name).digest() for name in (b"old", b"new", b"dek", b"s"))
 WEAK = b"weak key, thirty-two bytes long!"
-KEYS = envelope.schedule(DEK, SALT)
+KEYS = envelope.schedule(DEK, SALT, bytes(32))
 # Real bytes: a redacted value would match every redacted variable, or nothing.
 SECRETS = [
     bytes(key) for key in (OLD, NEW, DEK, WEAK, KEYS.body_key, KEYS.nonce_prefix)
@@ -555,7 +555,7 @@ def _outer(key):
         list,
         lambda key: [(key,)],
         lambda key: {"k": key},
-        lambda key: envelope.FileKeys(key, b"", b""),
+        lambda key: envelope.FileKeys(key, b"", b"", b""),
         _HiddenBytes,
         lambda key: _HiddenText(base64.b64encode(key).decode()),
         _holder,

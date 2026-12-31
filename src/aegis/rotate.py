@@ -102,8 +102,8 @@ class _Rotation:
     def verify(self, header: fmt.Header) -> envelope.Secret:
         """Check the recovered key against the original core."""
         dek = self.recover(header, None)
-        keys = envelope.schedule(dek, header.core.salt)
-        envelope.check_commitment(keys.commitment, header.core.commitment)
+        actual = envelope.commitment(dek, header.core.salt)
+        envelope.check_commitment(actual, header.core.commitment)
         if (
             not isinstance(self.source, (_LocalKeys, CallerHeld))
             and self.source.capacity != header.core.custody_len - fmt.PAYLOAD_OFFSET

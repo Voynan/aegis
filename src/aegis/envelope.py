@@ -56,30 +56,32 @@ class FileKeys(NamedTuple):
     body_key: Secret
     nonce_prefix: Secret
     commitment: bytes
+    context_tag: bytes
 
 
 def _derive(key: SupportsBytes, salt: bytes, info: bytes, length: int) -> Secret:
     return Secret(HKDF(hashes.SHA256(), length, salt, info).derive(bytes(key)))
 
 
-def schedule(dek: SupportsBytes, salt: bytes) -> FileKeys:
-    """Derive the body key, nonce prefix and stored commitment."""
+def schedule(dek: SupportsBytes, salt: bytes, digest: bytes) -> FileKeys:
+    """Derive the body key, nonce prefix, commitment and context tag of one file."""
     return FileKeys(
         _derive(dek, salt, fmt.INFO_BODY_KEY, 32),
         _derive(dek, salt, fmt.INFO_NONCE_PREFIX, 7),
         bytes(_derive(dek, salt, fmt.INFO_COMMITMENT, 32)),
+        bytes(_derive(dek, salt, fmt.INFO_CONTEXT + digest, 32)),
     )
+
+
+def commitment(dek: SupportsBytes, salt: bytes) -> bytes:
+    """Derive only the commitment, for a caller that never opens the body."""
+    return bytes(_derive(dek, salt, fmt.INFO_COMMITMENT, 32))
 
 
 def check_commitment(actual: bytes, expected: bytes) -> None:
     """Verify the header commitment before opening the body."""
     if not hmac.compare_digest(actual, expected):
         raise KeyMismatch(reason="commitment")
-
-
-def context_tag(dek: SupportsBytes, salt: bytes, digest: bytes) -> bytes:
-    """Bind the file to the hash of its canonical context."""
-    return bytes(_derive(dek, salt, fmt.INFO_CONTEXT + digest, 32))
 
 
 def check_context(actual: bytes, expected: bytes) -> None:
