@@ -85,14 +85,18 @@ def _pairs(public, reference):
 
 
 def summarize(public_ns, reference_ns):
-    """Reduce the pairs to the P5 verdicts and the times of the reference."""
+    """Reduce the pairs to the P5 verdicts and the times of both sides."""
     pairs = zip(reference_ns, public_ns, strict=True)
+    p99, reference_p99 = (
+        quantiles(samples, n=100)[-1] for samples in (public_ns, reference_ns)
+    )
     return {
         "ratio": median(reference / public for reference, public in pairs),
+        "p99_ratio": reference_p99 / p99,
         "p50_us": median(public_ns) / 1000,
-        "p99_us": quantiles(public_ns, n=100)[-1] / 1000,
+        "p99_us": p99 / 1000,
         "reference_p50_us": median(reference_ns) / 1000,
-        "reference_p99_us": quantiles(reference_ns, n=100)[-1] / 1000,
+        "reference_p99_us": reference_p99 / 1000,
     }
 
 

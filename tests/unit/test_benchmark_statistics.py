@@ -139,6 +139,8 @@ def test_small_verdict_is_the_median_of_ratios():
     )
     assert verdict == {
         "ratio": pytest.approx(0.5),
+        # The slowest calls of each side, wherever they fell, and not a pair of them.
+        "p99_ratio": pytest.approx(109.2 / 246),
         "p50_us": 125.0,
         "p99_us": pytest.approx(246.0),
         "reference_p50_us": 60.0,
