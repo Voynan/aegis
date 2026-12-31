@@ -651,7 +651,7 @@ shows how to store an upload and serve a download under WSGI and ASGI with const
 | The library | SemVer. Public API = what `aegis/__init__.py` exports (§ 2.2). |
 | The file format | An independent byte. See [file-format.md § 8](file-format.md#8-changing-this-format). |
 | Frozen vectors | Immutable. Changing them **is** a format change. |
-| Python | 3.11+ at 1.0: every CPython that still receives security fixes ([ADR-0023](decisions.md#adr-0023-python-floor-follows-cpythons-support-window)). A drop is a minor release, announced one release ahead. |
+| Python | 3.12 to 3.15 at 1.0: the four newest CPython versions ([ADR-0090](decisions.md#adr-0090-support-the-four-newest-versions-of-python)). A drop is a minor release, announced one release ahead. |
 | `cryptography` | A floor, never a ceiling pin, so security updates flow to users. |
 
 Anything not exported from `aegis/__init__.py` is private and may change in a patch release. The
@@ -1062,7 +1062,8 @@ the journal separately
 **Q44 — Python 3.10 reaches end of life on 2026-10-31. *Resolved.*** A security library should not
 advertise an interpreter that stops receiving security fixes before its first release. Decision:
 floor 3.11, matrix 3.11–3.14
-([ADR-0023](decisions.md#adr-0023-python-floor-follows-cpythons-support-window), accepted).
+([ADR-0023](decisions.md#adr-0023-python-floor-follows-cpythons-support-window), accepted). For 1.0,
+[ADR-0090](decisions.md#adr-0090-support-the-four-newest-versions-of-python) moved both to 3.12 and 3.12–3.15.
 
 **Q45 — Subclasses of accepted context types. *Resolved.*** `IntEnum`, `StrEnum` and Django's
 `SafeString` pass `isinstance` checks although the spec rejects `Enum`, and a subclass can change

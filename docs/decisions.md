@@ -36,7 +36,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0020](#adr-0020-context-is-required-but-may-be-empty) | `context` is required but may be empty | accepted |
 | [0021](#adr-0021-the-cli-is-built-on-click) | The CLI is built on `click` | accepted |
 | [0022](#adr-0022-hatchling-as-the-build-backend) | Hatchling as the build backend | accepted |
-| [0023](#adr-0023-python-floor-follows-cpythons-support-window) | Python floor follows CPython's support window | accepted |
+| [0023](#adr-0023-python-floor-follows-cpythons-support-window) | Python floor follows CPython's support window | superseded by [0090](#adr-0090-support-the-four-newest-versions-of-python) |
 | [0024](#adr-0024-uv-for-development-and-ci) | `uv` for development and CI | accepted — floor job amended by 0040 |
 | [0025](#adr-0025-the-package-lives-in-src) | The package lives in `src/` | accepted |
 | [0026](#adr-0026-the-library-draws-every-data-key-key-sources-only-wrap-and-unwrap) | The library draws every data key; key sources only wrap and unwrap | accepted — amended by [0076](#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one) |
@@ -103,6 +103,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0087](#adr-0087-load-only-the-modules-that-an-import-needs) | Load only the modules that an import needs | accepted |
 | [0088](#adr-0088-count-a-benchmark-run-only-on-a-host-of-normal-speed) | Count a benchmark run only on a host of normal speed | accepted |
 | [0089](#adr-0089-keep-the-core-symmetric-and-leave-ml-kem-to-key-sources) | Keep the core symmetric and leave ML-KEM to key sources | accepted |
+| [0090](#adr-0090-support-the-four-newest-versions-of-python) | Support the four newest versions of Python | accepted |
 
 ---
 
@@ -2888,6 +2889,43 @@ better one. In a trial, ML-KEM-768 and ML-KEM-1024 worked with the frozen format
 - *Include an ML-KEM source in 1.0.* It would delay the release and make another public interface permanent.
 - *A hybrid suite in the format.* The local master key is symmetric, so there is no public key to protect.
 - *Say nothing.* The question will come, and a user with an RSA key would not learn of the risk.
+
+---
+
+## ADR-0090: Support the four newest versions of Python
+
+**Status.** Accepted by the maintainer on 2026-12-31. Supersedes
+[ADR-0023](#adr-0023-python-floor-follows-cpythons-support-window).
+
+**Context.** ADR-0023 promised every CPython version that still receives security fixes, and named 3.11–3.14 for 1.0.
+CPython 3.15.0 came out on 2026-10-09, so the rule now gives five versions. `pip` already installs Aegis on 3.15,
+because `requires-python` has no upper limit, and CI never tested it. A fifth version adds three jobs to every run,
+one of them on macOS, where GitHub often has no free runner.
+
+**Decision.** Each minor release supports the four newest CPython versions that are final on its date. For 1.0 they
+are **3.12 to 3.15**. Patch releases keep the range of their minor release. `requires-python` is the oldest supported
+version. Dropping a version stays a minor release, announced one release ahead. The announcement comes first: until a
+release has made it, the oldest version stays, even if there are five for a while.
+
+**Why.** The newest Python is what many people get when they install one today, so it has to be tested. Four versions keep
+CI at its present size, and all four receive security fixes for almost two years more. It is easier to accept an
+older version later than to withdraw one after 1.0.
+
+**Consequences.**
+- Aegis does not install on 3.11, which receives security fixes until 2027-10-31 and is the system Python of
+  Debian 12. Those users need a newer Python.
+- `pip` skips a release that does not fit and takes an older one that does. The empty `0.0.0` accepts 3.11, so it
+  has to be yanked on PyPI before 1.0.0. Then `pip` stops with an error that names the version of Python.
+- On 2026-12-31 all 2,375 tests passed on macOS with 3.12.15 and 3.15.0, and with the oldest allowed
+  dependencies on 3.12. The hosted matrix covers Linux and Windows.
+- The lint rule `UP047` asks for the generic syntax of 3.12 in four functions, one of them in `keys.py`. It is ignored in
+  1.0, because reviewed code keeps its form.
+- Benchmarks stay on 3.14, to compare with the earlier runs.
+
+**Alternatives considered.**
+- *Five versions.* It keeps the promise of ADR-0023 and makes every run longer.
+- *Keep 3.11 installable and test it on Linux only.* No new job, but a weaker promise than for the other versions.
+- *Leave 3.15 out.* `pip` would still install Aegis on it, untested.
 
 ---
 

@@ -108,9 +108,9 @@ reason, recorded in [decisions.md](decisions.md).
   working. No release wrote version 1.
 - **Reading a future version fails loudly** with `UnsupportedVersion` and the message
   "upgrade aegis" — never with a partial or garbage decryption.
-- **Python support** follows CPython's own support window
-  ([ADR-0023](decisions.md#adr-0023-python-floor-follows-cpythons-support-window)): every
-  version that still receives security fixes — 3.11 to 3.14 for a 1.0 before 2027-10-31.
+- **Python support** covers the four newest CPython versions on the date of a minor release
+  ([ADR-0090](decisions.md#adr-0090-support-the-four-newest-versions-of-python)) — 3.12 to 3.15 for 1.0.
+  A version leaves only after a release has announced it.
   Dropping a version is a minor Aegis release, announced one release ahead.
 
 ## 7. Project shape

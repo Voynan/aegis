@@ -447,7 +447,7 @@ report timeouts separately.
 
 | Axis | Values |
 |---|---|
-| Python | 3.11, 3.12, 3.13, 3.14 ([ADR-0023](decisions.md#adr-0023-python-floor-follows-cpythons-support-window)) |
+| Python | 3.12, 3.13, 3.14, 3.15 ([ADR-0090](decisions.md#adr-0090-support-the-four-newest-versions-of-python)) |
 | OS | Linux, macOS, Windows (Windows matters: `os.replace`, `fsync`, no `pwrite`, line endings) |
 | `cryptography` | oldest supported (`uv pip install --resolution lowest-direct`, [ADR-0040](decisions.md#adr-0040-the-floor-job-installs-the-published-floors-not-the-lock)) + newest (`uv.lock`) |
 

@@ -251,7 +251,7 @@ finding that touches the format.
 - The README says plainly that the library has **not** been independently audited.
 
 **DoD:** `pip install aegis-voynan` works on a clean machine on every supported Python
-(3.11–3.14); the frozen vectors pass against the published wheel.
+(3.12–3.15); the frozen vectors pass against the published wheel.
 
 After 1.0.0, two senior engineers validate the project. Corrections ship as 1.0.x releases.
 

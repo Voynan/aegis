@@ -77,7 +77,7 @@ The ones that shape the code, in one place:
   contributing.md § 7 in writing. The maintainer, who is also the author, was the sole human
   reviewer for the M2 implementation (ADR-0067) and M4 vectors (ADR-0052), with three AI reviews
   for each.
-- **Project:** Python 3.11–3.14 (ADR-0023), `click` (ADR-0021), Hatchling (ADR-0022),
+- **Project:** Python 3.12–3.15 (ADR-0090), `click` (ADR-0021), Hatchling (ADR-0022),
   `.hypothesis/` ignored with failures pinned as `@example` (Q17). Milestone specs and
   plans live in `docs/dev/superpowers/`, git-ignored (ADR-0039); `diagrams.md` is kept in step with the documents (contributing.md § 6).
 
@@ -566,7 +566,7 @@ See [v2-django.md](v2-django.md).
 - [ ] Change the classifier in `pyproject.toml` from `1 - Planning` to `5 - Production/Stable`.
 - [ ] Choose the key type of the release tag with the [dates of NIST](../security.md#42-quantum-computers) in mind.
 - [ ] A signed tag on a commit of `main` with its own passed `ci-ok` triggers `release.yml`;
-  `pip install aegis-voynan` works on a clean machine on Python 3.11–3.14.
+  `pip install aegis-voynan` works on a clean machine on Python 3.12–3.15.
 - [ ] 👤 After 1.0.0, two senior engineers validate the project. Corrections ship as 1.0.x.
 
 ## 5. Invariants to keep true all the way to 1.0

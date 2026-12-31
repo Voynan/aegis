@@ -30,7 +30,7 @@ Outside reviews and reports from real use are welcome.
 
 ## Try the checkout
 
-From the repository root with Python 3.11–3.14 and uv, run the following.
+From the repository root with Python 3.12–3.15 and uv, run the following.
 
 ```sh
 uv sync --locked --all-extras
