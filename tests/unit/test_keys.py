@@ -90,6 +90,15 @@ def test_bad_transport(tmp_path, monkeypatch, value):
             assert caught.value.reason == "encoding"
 
 
+@pytest.mark.req("US-009.AC2")
+@pytest.mark.parametrize("name", ["", "no\0name", "no\ud800name"])
+def test_impossible_names(name):
+    for source, reason in [(keys.EnvKey, "missing"), (keys.FileKey, "unreadable")]:
+        with pytest.raises(errors.ConfigurationError) as caught:
+            source(name)
+        assert (caught.value.field, caught.value.reason) == ("key", reason)
+
+
 @pytest.mark.req("US-009.AC3")
 def test_equal_rings():
     ring = keys.BytesKey(KEK, previous=[PREVIOUS])

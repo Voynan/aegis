@@ -128,11 +128,14 @@ def _decode(encoded: Secret) -> Secret:
 
 
 def _env_key(name: _Name) -> Secret:
-    # Checked first, because a KeyError would carry the name.
-    if os.fspath(name) not in os.environ:
+    encoded = None
+    with suppress(KeyError, UnicodeEncodeError):
+        # An error for the value would carry its text. _decode refuses the "?" instead.
+        encoded = Secret(os.environ[os.fspath(name)].encode("ascii", "replace"))
+    # Both errors carry the name, so neither may become the context of this error.
+    if encoded is None:
         raise ConfigurationError(field="key", reason="missing")
-    # A UnicodeEncodeError would carry the text. _decode refuses the "?" instead.
-    return _decode(Secret(os.environ[os.fspath(name)].encode("ascii", "replace")))
+    return _decode(encoded)
 
 
 class EnvKey(_LocalKeys):
@@ -150,10 +153,11 @@ class EnvKey(_LocalKeys):
 
 def _file_key(path: _Name) -> Secret:
     encoded = None
-    with suppress(OSError), Path(path).open("rb") as source:
+    # A path with a null character or without an encoding raises ValueError.
+    with suppress(OSError, ValueError), Path(path).open("rb") as source:
         # 44 base64 characters, optional CRLF, and one byte to detect excess.
         encoded = Secret(source.read(47))
-    # The OSError carries the path, so it must not become the context of this error.
+    # These errors carry the path, so none may become the context of this error.
     if encoded is None:
         raise ConfigurationError(field="key", reason="unreadable")
     ending = b"\r\n" if bytes(encoded).endswith(b"\r\n") else b"\n"
