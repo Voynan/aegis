@@ -22,12 +22,16 @@ _TEXTS = {
     ("key", "caller_key_required"): "The key file must have exactly 32 bytes.",
     ("dst", "alias"): "The input and the output are the same file.",
     ("dst", "exists"): "The file already exists.",
+    ("dst", "reserved"): (
+        "A name that ends in .aegis-rotate is reserved for the journals of rotation."
+    ),
     ("dst", "invalid_write"): "The output did not accept the data.",
     ("src", "invalid_read"): "The input must be a blocking stream of bytes.",
     ("path", "file_required"): "The path must name a file.",
     ("path", "missing"): "Give a path.",
     ("path", "journal"): (
-        "The .aegis-rotate journal beside the file cannot be used. Nothing was changed."
+        "The .aegis-rotate file beside this file is not a journal that rotation can "
+        "use. Nothing was changed."
     ),
     ("context", "assignment"): "Write NAME=VALUE, or only NAME for --context-null.",
     ("context", "duplicate"): "The same name is given twice.",

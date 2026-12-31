@@ -205,6 +205,7 @@ def mixed_tree(root, sources):
         (root / "d", "skipped_external", "no"),
         (root / "e", "rotated", "no"),
         (root / "f", "already_current", "no"),
+        (root / "z.aegis-rotate", "skipped_journal", "no"),
     ]
 
 
@@ -240,7 +241,7 @@ def test_rotate_mixed_tree(
         for key, value in RING.items():
             monkeypatch.setenv(key, value)
         assert main(args) == 0
-        assert visited == [path for path, _, _ in targets]
+        assert visited == [path for path, _, _ in targets[:-1]]
         assert all(vault is vaults[0] for vault in vaults)
         output = capsys.readouterr().out
 
@@ -250,7 +251,7 @@ def test_rotate_mixed_tree(
         for path, outcome, flag in targets
     ]
     assert summary(counts) == {
-        "total": 6,
+        "total": 7,
         "rotated": 2,
         "already_current": 1,
         "skipped_caller_held": 1,
@@ -258,6 +259,7 @@ def test_rotate_mixed_tree(
         "skipped_non_aegis": 1,
         "skipped_link": 0,
         "skipped_special": 0,
+        "skipped_journal": 1,
         "recovered": 1,
         "failures": 0,
     }
@@ -266,6 +268,32 @@ def test_rotate_mixed_tree(
         assert primary.unseal_bytes(path.read_bytes(), context=CTX) == PAYLOAD
     assert (root / "z.aegis-rotate").read_bytes() == b"reserved"
     assert not (root / "a" / "one.aegis-rotate").exists()
+
+
+@pytest.mark.req("US-021.AC3")
+def test_remaining_journal_names_are_reported(tmp_path, run_cli):
+    root = tmp_path / "tree"
+    root.mkdir()
+    (root / "lost").write_bytes(b"AEG\0broken")
+    (root / "lost.aegis-rotate").write_bytes(b"aegis-rotate-v1\0")
+    (root / "folder.aegis-rotate").mkdir()
+    container = root / "report.aegis-rotate"
+    container.write_bytes(local())
+    original = container.read_bytes()
+    result = run_cli(
+        "rotate", "tree", "--recursive", "--previous-env", "PREVIOUS", env=RING
+    )
+    assert result.returncode == 3
+    *entries, counts = result.stdout.decode().splitlines()
+    names = ("folder", "lost", "report")
+    assert entries == [
+        f"skipped_journal recovered=no path={str(Path('tree', name))!a}"
+        for name in (f"{name}.aegis-rotate" for name in names)
+    ]
+    counts = summary(counts)
+    assert (counts["total"], counts["failures"]) == (4, 1)
+    assert counts["skipped_journal"] == 3
+    assert container.read_bytes() == original
 
 
 @pytest.mark.req("US-021.AC3")
