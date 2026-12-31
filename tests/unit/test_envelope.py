@@ -61,6 +61,29 @@ def test_commitment_alone(case):
     assert envelope.commitment(dek, SALT) == expected[2]
 
 
+@pytest.mark.req("NFR-002")
+def test_schedule_extracts_once(monkeypatch, case):
+    dek, expected, core, _ = case
+    real, calls = envelope.HKDF, []
+
+    class Counted:
+        """Count the two ways to run the first step of HKDF, and do the real work."""
+
+        def __new__(cls, *args):
+            calls.append("whole derivation")
+            return real(*args)
+
+        @staticmethod
+        def extract(*args):
+            calls.append("extract")
+            return real.extract(*args)
+
+    monkeypatch.setattr(envelope, "HKDF", Counted)
+    keys = envelope.schedule(dek, SALT, DIGEST)
+    assert calls == ["extract"]
+    assert tuple(map(bytes, keys)) == (*expected, core.context_tag)
+
+
 @pytest.mark.req("US-007.AC1")
 def test_schedule_rendering(case):
     dek, expected, _, _ = case
