@@ -7,7 +7,6 @@ from hashlib import sha256
 from io import BytesIO
 from os import urandom
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from typing import BinaryIO, cast
 
 from . import disk, envelope, stream
@@ -364,6 +363,9 @@ class Vault:
                 after the destination has already been replaced.
         """
         key, held = None, _caller_key(key)
+        # Only this method needs it, and it is slow to load (ADR-0087).
+        from tempfile import NamedTemporaryFile
+
         destination = disk.require_file(path)
         source = _binary(src)
         inputs = self._open_body(source, context=context, key=held)

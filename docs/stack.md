@@ -109,10 +109,9 @@ clear it). `HKDF.extract` would save two HMACs per file, and P5 meets its target
 | `fcntl` | `F_FULLFSYNC` on macOS, in `disk.py` ([ADR-0077](decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)) |
 | `os`, `stat` | CLI file identity and [non-following metadata](https://docs.python.org/3.11/library/os.html#os.lstat), including [Windows junction tags](https://docs.python.org/3.11/library/stat.html#stat.IO_REPARSE_TAG_MOUNT_POINT) |
 | `binascii`, `base64` | strict KEK decoding with `binascii`, whose functions have no Python frame that could show a key ([ADR-0015](decisions.md#adr-0015-keks-in-environment-variables-are-base64), [ADR-0080](decisions.md#adr-0080-keep-keys-in-objects-that-hold-no-readable-bytes)). `base64` writes the key of `aegis keygen` |
-| `io`, `tempfile` | stream handling and the readers; the temporary file of `unseal_to_path`, in the destination directory |
+| `io`, `tempfile` | stream handling and the readers; the temporary file of `unseal_to_path`, in the destination directory. `tempfile` loads with the first call ([ADR-0087](decisions.md#adr-0087-load-only-the-modules-that-an-import-needs)) |
 | `dataclasses` | frozen `Header`, `Receipt`, `FileInfo`, `RotationResult` |
 | `typing` | `Protocol` for `KeySource` |
-| `logging` | the `aegis` logger with a `NullHandler` |
 | `importlib.metadata` | `aegis.__version__`, resolved lazily so it costs nothing at import |
 
 **Platform note.** `os.pwrite` does not exist on Windows; rotation falls back to one `seek` and

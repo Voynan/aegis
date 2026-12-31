@@ -1,7 +1,5 @@
 """Aegis: streaming envelope encryption for files at rest."""
 
-import logging
-
 from .errors import (
     AegisError,
     ConfigurationError,
@@ -47,8 +45,6 @@ __all__ = [
     "Vault",
     "inspect",
 ]
-
-logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 # Keep the lazy version visible to static type checkers.
 TYPE_CHECKING = False

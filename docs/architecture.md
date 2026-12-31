@@ -514,9 +514,8 @@ production leaks:
 
 Also:
 
-- **Logging** goes through `logging.getLogger("aegis")` with a `NullHandler`. The library never
-  configures the host's logging and never logs a secret. `DEBUG` records may contain sizes,
-  versions, the custody mode, `key_id` and chunk counts — nothing else.
+- **Aegis writes no log records.** It does not import `logging` and never configures the host's logging
+  ([ADR-0087](decisions.md#adr-0087-load-only-the-modules-that-an-import-needs)).
 - **Aegis does not clear keys from memory.** Python `bytes` are immutable and the interpreter copies
   freely; "wiping" a key with `ctypes` would be theatre. A memory dump can hold keys, and that
   adversary is out of scope ([security.md § 3](security.md#3-what-aegis-does-not-defend-against)).

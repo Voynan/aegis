@@ -83,7 +83,5 @@ def test_public_secret_hygiene(caplog):
             assert token.hex() not in rendered
             assert base64.b64encode(token).decode() not in rendered
         assert data.decode() not in rendered
-    assert any(
-        isinstance(handler, logging.NullHandler)
-        for handler in logging.getLogger("aegis").handlers
-    )
+    assert not [r for r in caplog.records if r.name.startswith("aegis")]
+    assert not logging.getLogger("aegis").handlers

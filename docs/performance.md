@@ -515,6 +515,10 @@ side by side on one Apple M1, with CPython 3.14.7:
 - **A small call costs about 6 µs more** than before the reviews. The context tag of version 2 and the opaque
   keys are the price. P5 has a margin of 2.7 µs on the slower Ubuntu host.
 
+**The import then became a third faster.** Aegis no longer loads `logging`, and loads `tempfile` only in
+`unseal_to_path` ([ADR-0087](decisions.md#adr-0087-load-only-the-modules-that-an-import-needs)). On the same Apple M1 the
+median went from 38.2 to 25.2 ms. The next hosted run has to confirm P13.
+
 For a release candidate, match the commit and lock IDs in each `runner.txt` to the candidate
 before using `bench.json`, and record the topology beside the P11 ratio.
 

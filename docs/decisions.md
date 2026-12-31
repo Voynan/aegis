@@ -100,6 +100,7 @@ open question of [architecture.md § 16](architecture.md#16-open-questions).
 | [0084](#adr-0084-give-damaged-files-an-exit-code-of-their-own) | Give damaged files an exit code of their own | accepted |
 | [0085](#adr-0085-count-the-partial-second-review-by-gpt) | Count the partial second review by GPT | accepted |
 | [0086](#adr-0086-accept-and-freeze-the-version-2-vectors) | Accept and freeze the version 2 vectors | accepted |
+| [0087](#adr-0087-load-only-the-modules-that-an-import-needs) | Load only the modules that an import needs | accepted |
 
 ---
 
@@ -2770,6 +2771,37 @@ for it, and none asked for other bytes.
   cost no version number. The maintainer chose to review last, when the bytes no longer move.
 - *Freeze only what the reviewers read.* Decoders without the limits of the external record, or that call every
   damaged end a cut file, would pass.
+
+---
+
+## ADR-0087: Load only the modules that an import needs
+
+**Status.** Accepted by the maintainer on 2026-12-30.
+
+**Context.** Two [hosted runs](performance.md#hosted-evidence) in a row missed
+[P13](performance.md#3-objectives) on `macos-latest`, the last one with 54.8 ms against 50 ms. The hosts were slow, and the
+code had not become slower. But the release candidate has to pass on whatever host it gets. A third of the
+import went to two modules of the standard library. `logging` only served to give the `aegis` logger a
+`NullHandler`, and Aegis writes no log record. `tempfile` serves `unseal_to_path` alone.
+
+**Decision.**
+- Aegis does not import `logging`. It has no handler on the `aegis` logger and writes no records.
+- `unseal_to_path` imports `tempfile` when it is called, after it hides the caller's key.
+
+**Why.** On an Apple M1 with CPython 3.14.7, the median of 60 imports falls from 38.2 to 25.2 ms. `cryptography`
+alone takes 7.8 ms of that.
+
+**Consequences.**
+- The first call of `unseal_to_path` in a process takes about 7 ms more. Many programs have already loaded `tempfile`.
+- An application sees no difference in its logs, because there were no records before.
+- A test fails when the import loads one of the two modules again, and another when Aegis writes a record.
+- If Aegis ever writes records, it needs the `NullHandler` again and a new decision about what they may contain.
+
+**Alternatives considered.**
+- *Raise the target.* The import would stay slow for everyone, and a slower host could still miss it.
+- *Delay only `tempfile`.* The import takes 31.6 ms. That leaves less margin on a slow host, to keep a handler that does
+  nothing.
+- *Write the temporary file without `tempfile`.* Aegis would have to choose names and permissions safely by itself.
 
 ---
 
