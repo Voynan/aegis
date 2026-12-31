@@ -24,7 +24,7 @@ locked in `uv.lock` are those of **2026-10-19**, when M0 created it.
 
 | Layer | Choice | Version policy |
 |---|---|---|
-| Language | CPython | 3.11–3.14 ([ADR-0023](decisions.md#adr-0023-python-floor-follows-cpythons-support-window)) |
+| Language | CPython | 3.12–3.15 ([ADR-0090](decisions.md#adr-0090-support-the-four-newest-versions-of-python)) |
 | Cryptography | `cryptography` | `>=50.0`, no ceiling ([ADR-0069](decisions.md#adr-0069-raise-the-cryptography-floor-to-500)) |
 | Build backend | Hatchling | pinned in `[build-system]` ([ADR-0022](decisions.md#adr-0022-hatchling-as-the-build-backend)) |
 | Project and environment tool | `uv` | `required-version`, pinned in CI ([ADR-0024](decisions.md#adr-0024-uv-for-development-and-ci)) |
@@ -45,25 +45,25 @@ locked in `uv.lock` are those of **2026-10-19**, when M0 created it.
 
 ### 3.1 Python
 
-**Decision ([ADR-0023](decisions.md#adr-0023-python-floor-follows-cpythons-support-window),
-accepted 2026-10-18):** each release supports every CPython that still receives security fixes
-on its release date — **3.11 to 3.14** for a 1.0 before 2027-10-31. The CI matrix is 3.11–3.14.
+**Decision ([ADR-0090](decisions.md#adr-0090-support-the-four-newest-versions-of-python), accepted 2026-12-31):** each minor
+release supports the four newest CPython versions that are final on its date — **3.12 to 3.15** for 1.0. The CI
+matrix is the same, and `requires-python` excludes anything older.
 
 | Version | Released | End of life |
 |---|---|---|
-| 3.10 | 2021-10 | **2026-10-31** — before any Aegis release; not supported |
-| 3.11 | 2022-10 | 2027-10-31 |
+| 3.11 | 2022-10 | 2027-10-31 — not supported |
 | 3.12 | 2023-10 | 2028-10-31 |
 | 3.13 | 2024-10 | 2029-10-31 |
 | 3.14 | 2025-10 | 2030-10-31 |
+| 3.15 | 2026-10 | 2031-10-31 |
 
-- A 3.10 floor would have meant shipping a security library whose minimum interpreter no longer
-  gets security fixes on release day.
-- Strict SPEC 0 (versions released in the last three years) would put the floor at 3.13 by 1.0,
-  excluding Debian 12 (3.11) and many deployments the target users run.
+- Every supported version still receives security fixes.
+- The system Python of Debian 12 is 3.11. There, install a newer Python first, for example with `uv python install`.
+- `requires-python` has no upper limit, so `pip` also installs Aegis on versions that came after a release. They are
+  not tested until a release lists them.
 
 CI installs interpreters with `uv python install`, so the matrix does not depend on what a
-runner image ships. Free-threaded builds (`3.13t`, `3.14t`) are not in the 1.0 matrix.
+runner image ships. Free-threaded builds (`3.13t` to `3.15t`) are not in the 1.0 matrix.
 
 ### 3.2 `cryptography`
 
@@ -173,11 +173,11 @@ name = "aegis-voynan"
 version = "0.0.0"
 description = "A simple, secure and streaming-friendly file encryption library built on modern cryptography."
 readme = "README.md"                 # the PyPI page
-requires-python = ">=3.11"          # ADR-0023
+requires-python = ">=3.12"          # ADR-0090
 license = "MIT"
 authors = [{ name = "Kaio Vinícios" }]
 keywords = ["encryption", "aes-gcm", "envelope-encryption", "streaming", "kms"]
-classifiers = [ … ]                  # Planning; Python 3.11–3.14; Security :: Cryptography; Typed
+classifiers = [ … ]                  # Planning; Python 3.12–3.15; Security :: Cryptography; Typed
                                      # no license classifier: `license` is an SPDX expression (PEP 639)
 dependencies = ["cryptography>=50.0"]
 
@@ -280,7 +280,8 @@ Everything lives in `pyproject.toml`; there are no `ruff.toml`, `mypy.ini`, `pyt
 #### `ruff`
 
 `target-version` is not set: `ruff` reads it from `requires-python`, so `UP` rewrites code to
-the floor's syntax and moves with it when ADR-0023 is decided. The line length is the default
+the floor's syntax and moves with it. `UP047` is ignored in 1.0: it asks for the generic syntax of 3.12 in four
+functions, one of them in `keys.py`, and reviewed code keeps its form. The line length is the default
 (88), because the default is the choice nobody argues about.
 
 ```toml
@@ -308,6 +309,7 @@ select = [
 ignore = [
   "W191", "D206", "D300",               # conflict with `ruff format`
   "D105", "D107",                       # dunder methods and __init__: the class docstring covers them
+  "UP047",                              # the generic syntax of 3.12: reviewed code keeps its form in 1.0
 ]
 
 [tool.ruff.lint.pydocstyle]
@@ -447,8 +449,8 @@ floor job is the one exception: it installs the published floors without the loc
 
 ## 9. Open items
 
-- **ADR-0021** (`click`), **ADR-0022** (Hatchling) and **ADR-0023** (Python 3.11–3.14):
-  accepted on 2026-10-18.
+- **ADR-0021** (`click`), **ADR-0022** (Hatchling) and **ADR-0023** (Python):
+  accepted on 2026-10-18. ADR-0090 replaced ADR-0023 on 2026-12-31.
 - **Q8** and **Q9** (rotation on Windows, torn writes) are decided by
   [ADR-0035](decisions.md#adr-0035-rotation-write-path-torn-write-journal-public-calls-recursive-runs);
   **Q17** (`.hypothesis/` is ignored) and **Q18** (a `0.0.0` placeholder reserves the name) by

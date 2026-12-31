@@ -105,7 +105,7 @@ decided or moved to the V2 plan. Q27–Q46 were raised by the review of 2026-10-
 | Keys and custody | Q2, Q28, Q33, Q37 | ADR-0015, 0029 |
 | Rotation | Q8, Q9, Q11, Q15, Q43 | ADR-0035, 0053–0055 |
 | CLI | Q13, Q14, Q24 | ADR-0036, 0059–0066 |
-| Project and process | Q17, Q18, Q19, Q44 | ADR-0037, 0023 |
+| Project and process | Q17, Q18, Q19, Q44 | ADR-0037, 0023, 0090 |
 | Claims corrected | Q34, Q35 | security.md §§ 1, 3, 5.2 |
 | Moved to V2 | Q4, Q16, Q39, Q41, Q42 | ADR-0034, [dev/v2-django.md](dev/v2-django.md) |
 
