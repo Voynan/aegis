@@ -22,6 +22,11 @@ def load_hypothesis_profile(environ: Mapping[str, str]) -> None:
 
 load_hypothesis_profile(os.environ)
 
+# A terminal can force colours. The programs that the tests start would then put colour
+# codes into the text that the tests compare.
+for _name in ("FORCE_COLOR", "MYPY_FORCE_COLOR", "CLICOLOR_FORCE"):
+    os.environ.pop(_name, None)
+
 
 @pytest.fixture(scope="session")
 def fragmented_reader():
@@ -62,6 +67,32 @@ def partial_sink():
             return len(accepted)
 
     return Sink
+
+
+@pytest.fixture
+def filling_kms():
+    """A provider whose payloads always have the full capacity."""
+    from aegis import KeyMismatch
+
+    class Provider:
+        key_id = b"F" * 16
+
+        def __init__(self, capacity):
+            self.capacity = capacity
+            self.records = {}
+
+        def wrap(self, dek, aad):
+            token = bytes([len(self.records) + 1]) * self.capacity
+            self.records[token] = (self.key_id, aad, dek)
+            return self.key_id, token
+
+        def unwrap(self, key_id, payload, aad):
+            wrapped_by, wrapped_for, dek = self.records.get(payload, (b"", b"", b""))
+            if (wrapped_by, wrapped_for) != (key_id, aad):
+                raise KeyMismatch(reason="unwrap")
+            return dek
+
+    return Provider
 
 
 @pytest.fixture
