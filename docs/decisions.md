@@ -2663,6 +2663,8 @@ success.
   syncs a file on such a volume without an error. It reports `EROFS` when the volume
   [became read-only after an error](https://github.com/torvalds/linux/blob/master/fs/sync.c), and then
   the key may not be on the disk.
+- On Windows, the key file is opened for writing, without changing it. The system refuses to sync a file
+  that is open only for reading. A key file with the read-only attribute is not synced there.
 
 **Why.** The command says that it is done, and the user acts on it: they delete the plaintext or the old
 key.

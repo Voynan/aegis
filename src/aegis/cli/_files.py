@@ -165,8 +165,12 @@ def sync_key_file(path: str) -> None:
     """Rotation makes files depend on this key, so the key must be durable first."""
     if not stat.S_ISREG(os.stat(path).st_mode):
         return
+    access = os.O_RDONLY
+    if os.name != "posix":
+        # Windows syncs only what is open for writing. Text mode could cut the file.
+        access = os.O_RDWR | getattr(os, "O_BINARY", 0)
     with _where_allowed():
-        fd = os.open(path, os.O_RDONLY)
+        fd = os.open(path, access)
         try:
             sync(fd)
         finally:
