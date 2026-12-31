@@ -265,8 +265,10 @@ everyone who has the public key has that right, so the DEK alone is enough.
 
 - Whoever holds the DEK of a file can still replace its content under the **same** context.
 - An external source that ignores `custody_aad` gives no protection against a changed tag (§ 3.4).
-- A caller-held file has no wrap. Whoever knows its key can also rewrite the tag, and the file then
-  opens under another context with the same key. A damaged tag in such a file raises `ContextMismatch`.
+- A caller-held file has no wrap. Whoever knows its key can also build another file, with any content,
+  that opens under another context with the same key. Rewriting the tag of the original is not enough,
+  because every chunk also authenticates the context (§ 4.3). A damaged tag in such a file raises
+  `ContextMismatch`.
 
 The tag reveals nothing about the context without the DEK. With the DEK, a guess can be checked, as
 it already could against the chunks.
@@ -616,8 +618,9 @@ journal = b"aegis-rotate-v1\x00" ‖ u16be(custody_len) ‖ record ‖ SHA256(ev
 It is 50 + `custody_len` bytes long, 116 for a local KEK. The label names the version of the
 journal, not of the container. A record in the journal is used only if it recovers a DEK that
 matches the commitment. A journal that is incomplete or fails its checksum is never used, and is
-deleted only after the record in the file opens. A file under this name that does not start as a
-journal is left alone ([ADR-0082](decisions.md#adr-0082-delete-only-journals-and-report-reserved-names)).
+deleted only after the record in the file opens. A file whose checksum fails counts as an incomplete journal when its
+first 16 bytes, without the zero bytes at their end, are a prefix of the label. That includes an empty file. Any other
+file under this name is left alone ([ADR-0082](decisions.md#adr-0082-delete-only-journals-and-report-reserved-names)).
 If `<path>` is a symbolic link, the journal is
 beside the file that it points to.
 [ADR-0077](decisions.md#adr-0077-keep-recovery-evidence-and-sync-to-the-medium)
