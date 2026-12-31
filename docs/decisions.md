@@ -2650,9 +2650,13 @@ success.
   standard output that the shell redirects. `seal` also syncs the directory of a named container.
 - `rotate` syncs the file of `--key-file` and its directory before it changes the first file.
 - Rotation syncs the directory after it deletes a journal.
-- Where the system refuses a sync, because of a permission, a read-only volume or a volume that
-  cannot do it, the command goes on. This holds for the directory of a container and for the key file
-  of a rotation. An I/O error always fails the command with 6.
+- Where the system refuses a sync, because of a permission or a volume that cannot do it, the command
+  goes on. This holds for the directory of a container and for the key file of a rotation. An I/O error
+  always fails the command with 6.
+- A read-only volume counts as a refusal only on macOS, where `F_FULLFSYNC` fails on each one. Linux
+  syncs a file on such a volume without an error. It reports `EROFS` when the volume
+  [became read-only after an error](https://github.com/torvalds/linux/blob/master/fs/sync.c), and then
+  the key may not be on the disk.
 
 **Why.** The command says that it is done, and the user acts on it: they delete the plaintext or the old
 key.

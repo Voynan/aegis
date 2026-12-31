@@ -16,7 +16,7 @@ from threading import Thread
 import click
 import pytest
 
-from aegis import BytesKey, CallerHeld, TruncatedFile, Vault
+from aegis import BytesKey, CallerHeld, TruncatedFile, Vault, disk
 from aegis.cli import _files
 from aegis.cli.__main__ import main
 
@@ -521,13 +521,16 @@ def rotation(tmp_path, monkeypatch):
     [
         (None, 0),
         (errno.EACCES, 0),
-        (errno.EROFS, 0),
+        (errno.EPERM, 0),
         (errno.EBADF, 0),
+        (errno.EINVAL, 0),
+        (errno.ENOTSUP, 0),
+        (errno.ENOTTY, 0),
         (errno.EIO, 6),
     ],
 )
 def test_new_key_reaches_the_disk_before_rotation(
-    rotation, monkeypatch, syncs, code, status, recursive
+    rotation, monkeypatch, capsys, syncs, code, status, recursive
 ):
     path, folder, vault = rotation
     before = path.read_bytes()
@@ -544,8 +547,63 @@ def test_new_key_reaches_the_disk_before_rotation(
     assert names == ["new.key", *after_key]
     if status:
         assert path.read_bytes() == before
+        assert "--key-file" in capsys.readouterr().err
     else:
         assert vault.unseal_bytes(path.read_bytes(), context={}) == b"data"
+
+
+@pytest.mark.req("US-021.AC5")
+@pytest.mark.parametrize(("platform", "status"), [("darwin", 0), ("linux", 6)])
+@pytest.mark.parametrize("name", ["new.key"] + ["keys"] * POSIX)
+def test_key_on_a_read_only_volume(
+    rotation, monkeypatch, syncs, platform, status, name
+):
+    # Linux reports this only for a volume that became read-only after an error.
+    path, folder, _ = rotation
+    before = path.read_bytes()
+    syncs(folder / "new.key", folder, **{name.replace(".", "_"): errno.EROFS})
+    monkeypatch.setattr(disk, "sync", lambda fd: None)
+    monkeypatch.setattr(sys, "platform", platform)
+    command = ["rotate", str(path), "--key-file", str(folder / "new.key")]
+    assert main([*command, "--previous-file", str(folder / "old.key")]) == status
+    assert (path.read_bytes() == before) is bool(status)
+
+
+@pytest.mark.req("US-021.AC5")
+@pytest.mark.parametrize("name", ["new.key", "."])
+def test_key_that_cannot_be_opened_for_the_sync(rotation, monkeypatch, name):
+    path, folder, vault = rotation
+    opened = os.open
+
+    def refuse(target, *args, **options):
+        if Path(target) == folder / name:
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+        return opened(target, *args, **options)
+
+    monkeypatch.setattr(os, "open", refuse)
+    command = ["rotate", str(path), "--key-file", str(folder / "new.key")]
+    assert main([*command, "--previous-file", str(folder / "old.key")]) == 0
+    assert vault.unseal_bytes(path.read_bytes(), context={}) == b"data"
+
+
+@pytest.mark.req("US-021.AC5")
+@pytest.mark.xfail(not POSIX, strict=True, reason="the key is open only for reading")
+def test_system_accepts_the_sync_of_a_key(rotation, monkeypatch):
+    # The command goes on after a refused sync, so a refusal would stay unseen.
+    path, folder, _ = rotation
+    refused, sync = [], _files.sync
+
+    def observe(fd):
+        try:
+            sync(fd)
+        except OSError as error:
+            refused.append(error)
+            raise
+
+    monkeypatch.setattr(_files, "sync", observe)
+    command = ["rotate", str(path), "--key-file", str(folder / "new.key")]
+    assert main([*command, "--previous-file", str(folder / "old.key")]) == 0
+    assert refused == []
 
 
 @pytest.mark.req("US-021.AC5")
