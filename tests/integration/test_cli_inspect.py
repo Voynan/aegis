@@ -1,6 +1,8 @@
 """Keyless metadata, including unavailable sizes and process diagnostics."""
 
 import re
+import subprocess
+import sys
 from io import BytesIO
 
 import pytest
@@ -99,6 +101,33 @@ def test_cli_status(run_cli, args, payload, code):
 )
 def test_cli_status_mapping(error, code):
     assert _exit_code(error) == code
+
+
+@pytest.mark.req("US-018.AC4")
+@pytest.mark.parametrize("name", ["sealed", "plain"])
+def test_inspect_into_one_log(tmp_path, name):
+    # The shell writes this as: aegis inspect FILE > log 2>&1
+    vault = aegis.Vault(key=aegis.CallerHeld())
+    vault.seal(BytesIO(b"data"), sealed := BytesIO(), context={})
+    (tmp_path / "sealed").write_bytes(sealed.getvalue())
+    (tmp_path / "plain").write_bytes(b"data")
+    log = tmp_path / "log"
+    with log.open("wb") as output:
+        result = subprocess.run(  # noqa: S603 - current installation
+            [sys.executable, "-m", "aegis.cli", "inspect", name],
+            cwd=tmp_path,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+            check=False,
+            timeout=20,
+        )
+    text = log.read_text()
+    if name == "sealed":
+        assert result.returncode == 0
+        assert fields(text)["plaintext"].startswith("4 bytes")
+    else:
+        assert result.returncode == 3
+        assert "signature" in text
 
 
 @pytest.mark.req("US-018.AC4")

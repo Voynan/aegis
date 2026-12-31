@@ -268,6 +268,27 @@ def test_message_names_the_full_disk(folder, full, capsys, command, place):
     )
 
 
+class BrokenPipe(BytesIO):
+    def write(self, data):
+        raise BrokenPipeError(32, "Broken pipe")
+
+
+@pytest.mark.req("US-018.AC5")
+@pytest.mark.parametrize(
+    "command",
+    [
+        "inspect sealed",
+        "keygen --force",
+        "rotate sealed --key-env GOOD",
+        "rotate sealed --recursive --key-env GOOD",
+    ],
+)
+def test_message_names_the_failed_report(folder, monkeypatch, capsys, command):
+    monkeypatch.setattr(sys, "stdout", TextIOWrapper(BrokenPipe(), write_through=True))
+    assert main(command.split()) == 6
+    assert capsys.readouterr().err == "standard output: I/O failure, Broken pipe\n"
+
+
 @pytest.mark.req("US-018.AC5")
 @pytest.mark.parametrize(
     "command",

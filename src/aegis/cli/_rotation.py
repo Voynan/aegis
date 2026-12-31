@@ -5,12 +5,10 @@ import stat
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-import click
-
 from aegis import AegisError, NotAnAegisFile, UnknownKek, Vault
 
 from . import _exit_code
-from ._files import diagnostic, reject_aliases
+from ._files import diagnostic, echo, reject_aliases
 
 
 def _journal(path: Path) -> Path:
@@ -42,7 +40,7 @@ def rotate_one(vault: Vault, path: Path, *, recursive: bool) -> tuple[str, bool]
 
 def report(path: Path, outcome: str, recovered: bool) -> None:
     flag = "yes" if recovered else "no"
-    click.echo(f"{outcome} recovered={flag} path={str(path)!a}")
+    echo(f"{outcome} recovered={flag} path={str(path)!a}")
 
 
 def _is_link(info: os.stat_result) -> bool:
@@ -150,9 +148,7 @@ def rotate_tree(
             recoveries += recovered
             report(path, outcome, recovered)
         fields = " ".join(f"{name}={count}" for name, count in counts.items())
-        click.echo(
-            f"summary total={sum(counts.values())} {fields} recovered={recoveries}"
-        )
+        echo(f"summary total={sum(counts.values())} {fields} recovered={recoveries}")
     except OSError:
         # A broken report pipe cannot supersede a prior target failure.
         if not first_code:

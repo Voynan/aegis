@@ -56,6 +56,15 @@ def reject_aliases(src: str, dst: str | None, key_paths: Sequence[Path]) -> None
         raise UsageError(field="key", reason="alias")
 
 
+def protect_input(src: str) -> None:
+    """Reject only a report or a diagnostic that would go into the input."""
+    data = _identities(src, sys.stdin)
+    if sys.stderr is not None and data & _identities("-", sys.stderr):
+        raise RedirectError(field="stderr", reason="alias")
+    if data & _identities("-", sys.stdout):
+        raise UsageError(field="dst", reason="alias")
+
+
 def protect_reports(paths: Iterable[Path]) -> None:
     """Check a rotation's files only for reports redirected to regular files."""
     outputs = _identities("-", sys.stdout)
@@ -142,6 +151,12 @@ def place(path: str, standard: str) -> Iterator[None]:
     except OSError as error:
         error.add_note(standard if path == "-" else ascii(path))
         raise
+
+
+def echo(line: str) -> None:
+    """Write one line of a report, and name the stream if that fails."""
+    with place("-", "standard output"):
+        click.echo(line)
 
 
 class _Input:
