@@ -307,8 +307,10 @@ class KeySource(Protocol):
 At construction, the vault checks the key ID, the integer capacity (1–4,078)
 and that both methods are callable. Invalid configuration raises
 `ConfigurationError`. A result of `wrap()` that is not a valid ID with a payload that fits raises
-`UsageError` before output. Rotation also opens the new record before it writes
-([ADR-0076](decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one)). Provider byte counts must match the underlying buffers.
+`UsageError` before output. Sealing and rotation also open the new record before they write
+([ADR-0076](decisions.md#adr-0076-check-a-new-wrap-before-it-replaces-the-old-one),
+[ADR-0081](decisions.md#adr-0081-open-the-wrapped-key-before-sealing)). `check_wraps=False` turns this
+off for sealing. Provider byte counts must match the underlying buffers.
 Before writing either output, rotation verifies that the encoded header
 occupies exactly `105 + custody_len` bytes. An unwrap result other than exactly 32 bytes raises
 `KeyMismatch(reason="unwrap")` before the commitment check.

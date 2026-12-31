@@ -220,18 +220,82 @@ def test_seal_records_the_returned_id(fake_kms):
     assert vault.unseal_bytes(dst.getvalue(), context=CTX) == DATA
 
 
-@pytest.mark.req("US-011.AC3")
-def test_seal_needs_no_unwrap(fake_kms):
-    opener = aegis.Vault(key=fake_kms)
+def _seal(vault, src, dst):
+    vault.seal(src, dst, context=CTX)
 
-    class SealOnly:
-        key_id, capacity, wrap = fake_kms.key_id, fake_kms.capacity, fake_kms.wrap
+
+def _sealed(vault, src, dst):
+    with vault.sealed(src, context=CTX) as reader:
+        while part := reader.read(16):
+            dst.write(part)
+
+
+def _seal_bytes(vault, src, dst):
+    dst.write(vault.seal_bytes(src.getvalue(), context=CTX))
+
+
+SEALS = pytest.mark.parametrize("seal", [_seal, _sealed, _seal_bytes])
+
+
+@pytest.mark.req("US-011.AC9")
+@SEALS
+@pytest.mark.parametrize("fault", ["payload", "key", "aad", "id", "length"])
+def test_seal_refuses_a_wrap_that_does_not_open(fake_kms, seal, fault):
+    class Broken(type(fake_kms)):
+        def wrap(self, dek, aad):
+            if fault == "payload":
+                return self.key_id, b"not a token"
+            if fault == "key":
+                return super().wrap(bytes(32), aad)
+            if fault == "aad":
+                return super().wrap(dek, bytes(32))
+            key_id, payload = super().wrap(dek, aad)
+            return (b"?" * 16 if fault == "id" else key_id), payload
 
         def unwrap(self, key_id, payload, aad):
-            raise PermissionError
+            dek = super().unwrap(key_id, payload, aad)
+            return dek[:31] if fault == "length" else dek
 
-    blob = aegis.Vault(key=SealOnly()).seal_bytes(DATA, context=CTX)
-    assert opener.unseal_bytes(blob, context=CTX) == DATA
+    class Unread(BytesIO):
+        def read(self, size=-1, /):
+            raise AssertionError("read the plaintext before the check")
+
+    dst = BytesIO()
+    with pytest.raises(errors.UsageError) as exc:
+        seal(aegis.Vault(key=Broken()), Unread(DATA), dst)
+    assert (exc.value.field, exc.value.reason) == ("payload", "invalid_wrap")
+    assert not dst.getvalue()
+
+
+class _SealOnly:
+    """A service that has the permission to wrap and not the one to unwrap."""
+
+    def __init__(self, kms):
+        self.key_id, self.capacity, self.wrap = kms.key_id, kms.capacity, kms.wrap
+
+    def unwrap(self, key_id, payload, aad):
+        raise PermissionError
+
+
+@pytest.mark.req("US-011.AC9")
+@SEALS
+def test_seal_without_permission_to_unwrap(fake_kms, seal):
+    dst = BytesIO()
+    with pytest.raises(PermissionError):
+        seal(aegis.Vault(key=_SealOnly(fake_kms)), BytesIO(DATA), dst)
+    assert not dst.getvalue()
+    seal(aegis.Vault(key=_SealOnly(fake_kms), check_wraps=False), BytesIO(DATA), dst)
+    assert aegis.Vault(key=fake_kms).unseal_bytes(dst.getvalue(), context=CTX) == DATA
+
+
+@pytest.mark.req("US-011.AC9")
+def test_seal_opens_only_external_wraps(custody_source, monkeypatch):
+    def forbidden(*args):
+        raise AssertionError("opened a wrap that Aegis made")
+
+    monkeypatch.setattr(envelope, "unwrap_local", forbidden)
+    for mode in ("caller", "local"):
+        aegis.Vault(key=custody_source[mode]).seal(BytesIO(DATA), BytesIO(), context={})
 
 
 @pytest.mark.req("US-011.AC3")
@@ -311,7 +375,8 @@ def test_external_provider_opens_file_under_previous_key(fake_kms):
     receipt = vault.seal(BytesIO(DATA), fresh, context=CTX)
     assert receipt.key_id == current.key_id
     assert vault.unseal_bytes(fresh.getvalue(), context=CTX) == DATA
-    assert opened_ids == [previous.key_id, current.key_id]
+    # The seal opens its new record once before it writes (ADR-0081).
+    assert opened_ids == [previous.key_id, current.key_id, current.key_id]
 
 
 @pytest.mark.req("US-009.AC3", "US-011.AC4")

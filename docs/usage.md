@@ -317,8 +317,12 @@ vault = Vault(key=MyKms(...))
   ([security.md § 3](security.md#3-what-aegis-does-not-defend-against)).
 - **Keep the capacity.** Rotation needs a source with the capacity of the one that sealed the file.
   Choose it with room for later keys. The maximum is 4,078 bytes.
-- **Permissions.** Sealing only wraps. Rotation also unwraps, with the old key and with the new one,
-  because it opens each new record before it replaces the old one.
+- **Permissions.** Sealing wraps, and then unwraps once to prove that the new file can be opened. It
+  does this before it reads your data or writes a byte. If the record does not open, it raises
+  `UsageError` with the reason `invalid_wrap`. For a service that may not unwrap, use
+  `Vault(key=MyKms(...), check_wraps=False)`
+  ([ADR-0081](decisions.md#adr-0081-open-the-wrapped-key-before-sealing)). Rotation always unwraps,
+  with the old key and with the new one, because it opens each new record before it replaces the old one.
 - **When rotation raises `UsageError` with the reason `invalid_wrap`.** The new record did not open, or
   `wrap` used the key that the file already has while `key_id` names another. The old record stays.
   Refresh the source and retry.
@@ -326,8 +330,8 @@ vault = Vault(key=MyKms(...))
   `KeyMismatch` when your KMS rejects the payload as an invalid ciphertext.
 
 Run this check once at startup. It finds a source that cannot open what it wraps, or that ignores
-`aad`. It needs permission to unwrap, so a service that only seals should run it elsewhere, for
-example at deployment:
+`aad`. It needs permission to unwrap. A service that seals with `check_wraps=False` should run it
+elsewhere, for example at deployment:
 
 ```python
 import os
