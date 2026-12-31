@@ -733,7 +733,7 @@ The file is a JSON object. Every field that ends in `_hex` holds bytes as lowerc
 |---|---|
 | `format_version`, `generated`, `note` | `2`, a date, and the status of the file |
 | `external_fixture` | How the synthetic external source of the cases answers |
-| `cases` | 18 files: three custody modes and six sizes |
+| `cases` | 21 files: three custody modes and six sizes, the smallest and the largest external record, and the limits of a context |
 | `large` | One caller-held file of 300 chunks |
 | `negative` | Inputs that a reader **MUST** refuse |
 
@@ -745,7 +745,7 @@ The file is a JSON object. Every field that ends in `_hex` holds bytes as lowerc
 | `dek_hex`, `salt_hex` | The inputs that a real seal draws at random |
 | `kek_hex` | `local-kek` only: the master key |
 | `key_id_hex`, `capacity` | `external` only: the ID and the capacity of the source |
-| `context` | A list of `[key, type, value]`. The type is `str`, `bytes`, `int`, `bool` or `null`. The value of a `bytes` entry is hexadecimal |
+| `context` | A list of `[key, type, value]`. The type is `str`, `bytes`, `int`, `bool` or `null`. The value of a `bytes` entry is hexadecimal. An `int` is a number, or a decimal string where many JSON readers would lose digits |
 | `body_key_hex`, `nonce_prefix_hex`, `commitment_hex`, `context_tag_hex` | The derived values |
 | `plaintext_hex`, `expected_container_hex` | The content and the whole container |
 

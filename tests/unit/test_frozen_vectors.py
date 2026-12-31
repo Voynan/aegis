@@ -19,12 +19,14 @@ from aegis import context, envelope
 
 TESTS = Path(__file__).resolve().parents[1]
 GENERATOR = TESTS / "candidate" / "generate_v2.py"
-CANDIDATE_SHA256 = "655f4bb90c88200aa8c5d63ca900a28a4c19fd5e238efbba3f5bff942839a218"
+CANDIDATE_SHA256 = "8442238e4784a4a42c0f31b974f927108dbdbd3f166b2f73b340d3fcaa290e3f"
 REFERENCE_V1 = TESTS / "vectors" / "v1.json"
 V1_SHA256 = "d3d0c116cdda7f3c6f65f73c517de42ed607285b7a1c6cabb09ac5c6608edde4"
 MODES = ("caller-held", "local-kek", "external")
 SIZES = (0, 1, 65535, 65536, 65537, 131072)
-NAMES = tuple(f"{mode}/{size}" for mode in MODES for size in SIZES)
+SIZED = tuple(f"{mode}/{size}" for mode in MODES for size in SIZES)
+LIMITS = ("external/capacity-1", "external/capacity-4078", "caller-held/context-limits")
+NAMES = SIZED + LIMITS
 ERROR_GROUPS = {
     "NotAnAegisFile": ("empty-file", "bad-magic"),
     "MalformedHeader": (
@@ -79,9 +81,12 @@ class ReferenceSource:
         self.key_id = bytes.fromhex(case["key_id_hex"])
         self.capacity = case["capacity"]
         self.dek = bytes.fromhex(case["dek_hex"])
+        container = bytes.fromhex(case["expected_container_hex"])
+        self.payload_len = int.from_bytes(container[121:123], "big")
 
     def token(self, dek, aad):
-        return sha256(b"aegis-kat-external\x00" + dek + aad).digest()
+        token = sha256(b"aegis-kat-external\x00" + dek + aad).digest()
+        return (token * (self.payload_len // 32 + 1))[: self.payload_len]
 
     def wrap(self, dek, aad):
         return self.key_id, self.token(dek, aad)
@@ -97,9 +102,10 @@ class ReferenceSource:
 
 
 def binding_of(entries):
+    # The limits of an int are strings in the JSON, because a number could lose digits.
+    read = {"bytes": bytes.fromhex, "int": int}
     return {
-        key: bytes.fromhex(value) if kind == "bytes" else value
-        for key, kind, value in entries
+        key: read.get(kind, lambda same: same)(value) for key, kind, value in entries
     }
 
 
@@ -179,7 +185,7 @@ def test_reference_inventory(raw, corpus):
     keys = [{c[f] for c in part["cases"] for f in fields} for part in (corpus, frozen)]
     assert keys[0].isdisjoint(keys[1])
     for mode in MODES:
-        group = [c for c in corpus["cases"] if c["mode"] == mode]
+        group = [c for c in corpus["cases"] if c["mode"] == mode and c["name"] in SIZED]
         assert sorted(len(bytes.fromhex(c["plaintext_hex"])) for c in group) == list(
             SIZES
         )
@@ -190,6 +196,26 @@ def test_reference_inventory(raw, corpus):
             and {"\uff5e", "\U0001f600"} <= {key for key, _, _ in c["context"]}
             for c in group
         )
+
+
+@pytest.mark.req("US-014.AC2")
+@pytest.mark.parametrize("capacity", [1, 4078])
+def test_reference_record_limits(cases, capacity):
+    """The smallest and the largest record that the format allows, without padding."""
+    case = cases[f"external/capacity-{capacity}"]
+    assert case["capacity"] == capacity
+    container = bytes.fromhex(case["expected_container_hex"])
+    assert int.from_bytes(container[103:105], "big") == 18 + capacity
+    assert int.from_bytes(container[121:123], "big") == capacity
+
+
+@pytest.mark.req("US-014.AC2")
+def test_reference_context_limits(cases):
+    binding = binding_of(cases["caller-held/context-limits"]["context"])
+    values = [(type(value), value) for value in binding.values()]
+    assert "" in binding
+    for limit in (False, "", b"", -(2**63), 2**63 - 1):
+        assert (type(limit), limit) in values
 
 
 @pytest.mark.req("US-014.AC2")
