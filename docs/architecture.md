@@ -217,7 +217,7 @@ read-only `receipt` is `None` until successful EOF and stays `None` after early 
 custody its read-only `key` exists once the first byte was read
 ([ADR-0078](decisions.md#adr-0078-save-the-callers-key-before-the-container)).
 A failed refill cannot be retried as a successful EOF. `unsealed()` performs § 5.2 up to and
-including the commitment check when it is called. With a seekable source it then authenticates
+including the check of the context tag when it is called. With a seekable source it then authenticates
 the final chunk ([file-format.md § 6.3](file-format.md#63-random-access)) before returning, so a
 caller never receives a byte of a truncated file. A reader takes ownership only
 when opening succeeds. Closing its chunk iterator before the first read also
@@ -348,7 +348,8 @@ class AwsKms:
         try:
             return self._kms.decrypt(CiphertextBlob=payload, KeyId=self._arns[key_id],
                                      EncryptionContext={"aegis": aad.hex()})["Plaintext"]
-        except self._kms.exceptions.InvalidCiphertextException:
+        except (self._kms.exceptions.InvalidCiphertextException,
+                self._kms.exceptions.IncorrectKeyException):
             raise KeyMismatch(reason="unwrap") from None
 ```
 
@@ -385,15 +386,15 @@ a test, not a README claim ([tests.md § 5](tests.md#5-layer-4--constant-memory-
 
 Two rules that keep it true:
 
-- Never `src.read()` without a size argument. Never build a `list` of chunks. Never `b"".join`
+- Never `read()` without a size argument, on a source or on a reader of Aegis: it returns the whole rest. Never build a `list` of chunks. Never `b"".join`
   the body.
 - `seal_bytes` / `unseal_bytes` are the deliberate exceptions: the caller already holds the
   whole plaintext, so they are implemented over `BytesIO` and documented as O(n).
 
 Throughput is bounded by AES-GCM, which is hardware-accelerated on any CPU with AES-NI or ARMv8
 crypto extensions, and by chunk overhead, which at 64 KiB is negligible. The fixed cost per file
-is two random draws, three HKDF derivations, one wrap or unwrap, a constant-time comparison and
-two hashes. Targets, the measured baseline and the release gates are in
+is two random draws, four HKDF derivations and a fifth for a local wrap, one wrap or unwrap, both when
+`seal` checks an external wrap, and a few hashes and constant-time comparisons. Targets, the measured baseline and the release gates are in
 [performance.md](performance.md).
 
 ## 8. Concurrency
@@ -408,7 +409,8 @@ two hashes. Targets, the measured baseline and the release gates are in
   Independent files can rotate concurrently under the same vault if its source
   is thread-safe. [Rotation recovery](decisions.md#adr-0054-reconcile-interrupted-rotation-before-a-new-write)
 - Encryption is CPU-bound. To use more cores for it, run whole `seal` calls in a
-  `ProcessPoolExecutor`. A `ThreadPoolExecutor` keeps other work responsive and gains less.
+  `ProcessPoolExecutor`. A vault with local keys cannot be pickled, so each worker process builds its own.
+  A `ThreadPoolExecutor` keeps other work responsive and gains less.
   `cryptography` releases the GIL while it encrypts a chunk
   ([ADR-0069](decisions.md#adr-0069-raise-the-cryptography-floor-to-500)), and the Python work
   between chunks still holds it. [P11](performance.md#3-objectives) compares whole seals in
@@ -474,7 +476,10 @@ contract of 1.x. Texts are not ([ADR-0079](decisions.md#adr-0079-settle-the-publ
 
 `ConfigurationError` and `UsageError` should be impossible to reach in a correct integration;
 both indicate a bug in the calling code, and both are raised as early as the information
-allows: at construction, or before the first byte of a stream is read.
+allows. That is at construction, or before the first byte of a stream is read, for everything that the
+arguments alone decide. The behaviour of a stream shows only later. If a destination stops accepting
+data in the middle, `UsageError` with the reason `invalid_write` comes after part of the output was
+written.
 
 ## 10. Secret hygiene
 

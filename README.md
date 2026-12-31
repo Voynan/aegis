@@ -24,7 +24,8 @@ and [frozen v1 reference](https://github.com/Voynan/aegis/blob/main/docs/dev/m4-
 with three AI reviews reported for each. A [final review](https://github.com/Voynan/aegis/blob/main/docs/security.md#41-the-accepted-risk)
 of both modules and the [format](https://github.com/Voynan/aegis/blob/main/docs/file-format.md)
 by three AI models and the maintainer is pending. No person outside the project
-has reviewed them in full. Aegis has had [no independent audit](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
+has reviewed them in full. Claude, an AI model, helped to write the code, and AI models can share blind
+spots. Aegis has had [no independent audit](https://github.com/Voynan/aegis/blob/main/docs/security.md#10-audit-status).
 
 ## Try the checkout
 

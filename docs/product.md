@@ -91,7 +91,7 @@ reason, recorded in [decisions.md](decisions.md).
 | Alternative | Where it wins | Why Aegis exists anyway |
 |---|---|---|
 | **`cryptography` (raw `AESGCM`)** | Maximum control | Leaves every hard decision to you: nonce management, chunking, key storage, AAD. That is exactly the set of decisions that go wrong. |
-| **`Fernet`** | Simple, in the same package | Loads the whole plaintext into memory, has no envelope encryption, no AAD, no rotation story, and base64-encodes its output (+33 %). |
+| **`Fernet`** | Simple, in the same package | Loads the whole plaintext into memory, has no envelope encryption and no AAD, and base64-encodes its output (+33 %). `MultiFernet` rotates a key by encrypting the whole token again. |
 | **`age` / pyrage** | The best security story — zero original cryptography, interoperable with the `age` CLI | Its X25519 identity model distorts the ergonomics exactly at key custody, which is the heart of this library, and rules out a custom AAD. Adds a native wheel. |
 | **Google Tink `StreamingAEAD`** | Audited, keysets and rotation built in | Imports Tink's conceptual weight — keysets, templates, primitives — against our simplicity requirement. The product would become "an easier way to use Tink", which is a different product. |
 | **Cloud KMS SDKs** | Keys never leave the HSM | Solve key custody but not file format, streaming, or per-record binding. Aegis is complementary: implement `KeySource` over your KMS and the file carries its wrapped key. |
