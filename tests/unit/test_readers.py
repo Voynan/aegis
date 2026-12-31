@@ -341,3 +341,49 @@ def test_reader_uses_one_cipher(seekable, monkeypatch):
     monkeypatch.setattr(stream, "AESGCM", cipher)
     assert len(VAULT.unsealed(source, context={}).read()) == 3 * 65536
     assert cipher.call_count == 1
+
+
+@pytest.mark.req("US-012.AC2")
+def test_pipe_has_no_position():
+    with VAULT.unsealed(Pipe(VAULT.seal_bytes(b"data", context={})), context={}) as r:
+        assert r.read(2) == b"da"
+        with pytest.raises(UnsupportedOperation):
+            r.tell()
+
+
+@pytest.mark.req("US-012.AC5")
+@pytest.mark.parametrize("source", [BytesIO, Pipe])
+@pytest.mark.parametrize(
+    "use",
+    [
+        lambda r: r.readable(),
+        lambda r: r.seekable(),
+        lambda r: r.tell(),
+        lambda r: r.seek(0),
+        lambda r: r.read(1),
+    ],
+    ids=["readable", "seekable", "tell", "seek", "read"],
+)
+def test_closed_reader(source, use):
+    reader = VAULT.unsealed(source(VAULT.seal_bytes(b"data", context={})), context={})
+    reader.close()
+    # UnsupportedOperation is a ValueError too, and says something else.
+    with pytest.raises(ValueError) as caught:  # noqa: PT011
+        use(reader)
+    assert type(caught.value) is ValueError
+
+
+@pytest.mark.req("US-012.AC5")
+def test_chunks_of_one_byte():
+    reader = VAULT.unsealed(BytesIO(VAULT.seal_bytes(b"data", context={})), context={})
+    assert list(reader.chunks(1)) == [b"d", b"a", b"t", b"a"]
+
+
+@pytest.mark.req("US-012.AC4")
+@pytest.mark.parametrize("offset", [1.0, "1", None])
+def test_seek_takes_only_integers(offset):
+    blob = VAULT.seal_bytes(b"data", context={})
+    with VAULT.unsealed(BytesIO(blob), context={}) as reader:
+        with pytest.raises(TypeError):
+            reader.seek(offset)
+        assert reader.tell() == 0

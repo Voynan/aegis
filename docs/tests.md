@@ -423,7 +423,8 @@ evidence: 100 % on `stream.py` means every branch ran, not that every attack was
 is what layer 3 is for.
 
 **Mutation testing.** The [nightly job](../.github/workflows/nightly.yml)
-runs `mutmut` on `stream.py`, `envelope.py`, `format.py` and `context.py`.
+runs `mutmut` on the four modules of the format, `stream.py`, `envelope.py`, `format.py` and
+`context.py`, and on `vault.py`, `keys.py`, `readers.py`, `rotate.py` and `disk.py`.
 The [selection](../pyproject.toml) includes the relevant unit, property,
 adversarial, I/O and frozen-vector tests. Investigate each survivor for a
 missing assertion. Add a test for an observable difference or document why

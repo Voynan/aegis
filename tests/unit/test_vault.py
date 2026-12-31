@@ -465,3 +465,12 @@ def test_generate_kek(monkeypatch):
     assert isinstance(aegis.BytesKey(first), aegis.BytesKey)
     with pytest.raises(BlockingIOError):
         aegis.Vault.generate_kek()
+
+
+@pytest.mark.req("US-011.AC3")
+@pytest.mark.parametrize("capacity", [1, 4078])
+def test_external_capacity_limits(filling_kms, capacity):
+    vault = aegis.Vault(key=filling_kms(capacity))
+    blob = vault.seal_bytes(DATA, context=CTX)
+    assert int.from_bytes(blob[103:105], "big") == 18 + capacity
+    assert vault.unseal_bytes(blob, context=CTX) == DATA

@@ -80,6 +80,8 @@ def test_rotation_record_size(
         call(*args)
     assert type(exc.value) is error
     assert exc.value.reason == reason
+    if error is UsageError:
+        assert exc.value.field == {"capacity": "key", "invalid_wrap": "payload"}[reason]
     assert dst.getvalue() == b""
     assert path.read_bytes() == before
     assert list(tmp_path.iterdir()) == [path]
@@ -241,6 +243,8 @@ def test_rotate_rejection(protected_path, rotating_kms, fault, error, reason):
         Vault(key=ring).rotate(protected_path)
     assert type(exc.value) is error
     assert exc.value.reason == reason
+    if error is UsageError:
+        assert exc.value.field == {"capacity": "key", "invalid_wrap": "payload"}[reason]
     assert protected_path.read_bytes() == blob
     assert list(protected_path.parent.iterdir()) == [protected_path]
 
