@@ -17,8 +17,9 @@ git-ignored.
 
 - [ ] 👤 Two senior engineers validate [1.0.0](https://pypi.org/project/aegis-voynan/1.0.0/). Corrections ship as 1.0.x. M0–M6, M8 and
   [M9](#m9--10) are complete. M7 belongs to V2.
-- [ ] Give the type checks in `tests/unit/test_package.py` and `tests/unit/test_keys.py` a cache of their own. They share `.mypy_cache`
-  with `uv run mypy`, and mypy can stop with `database is locked` when both run at once.
+- [x] The type checks in `tests/unit/test_package.py` and `tests/unit/test_keys.py` share `.mypy_cache` with `uv run mypy`, and mypy 2.4.1
+  could stop with `database is locked` when both ran at once. mypy 2.5.0 uses another cache in that case
+  ([PR #50](https://github.com/Voynan/aegis/pull/50)), so the tests stay as they are — 2026-12-31.
 
 ### Completed prerequisites
 
